@@ -17,9 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useLocation } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import {
+  isSystemSettingsNavLoaded,
+  subscribeSystemSettingsNav,
+} from '@/components/layout/config/system-settings.config'
 import { resolveSidebarView } from '@/components/layout/lib/sidebar-view-registry'
 import type {
   NavGroup,
@@ -57,6 +61,12 @@ export function useSidebarView(): ResolvedSidebarView {
   const badges: SidebarBadges = { modelPricing: modelPricingBadge }
   const rootSidebarData = useSidebarData(badges)
   const configFilteredRoot = useSidebarConfig(rootSidebarData.navGroups)
+  // the System Settings groups load on demand; render again when they are in
+  useSyncExternalStore(
+    subscribeSystemSettingsNav,
+    isSystemSettingsNavLoaded,
+    isSystemSettingsNavLoaded
+  )
 
   const rootNavGroups = useMemo<NavGroup[]>(() => {
     const role = userRole ?? ROLE.GUEST

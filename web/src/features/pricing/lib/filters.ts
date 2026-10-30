@@ -119,6 +119,16 @@ export function getModelQuotaType(
 }
 
 /**
+ * The billing bucket the filter bar counts a model in. Same answer as
+ * getModelQuotaType, which filterByQuotaType uses, so counts and results agree.
+ */
+export function getModelBillingType(
+  model: PricingModel
+): QuotaTypeOption | undefined {
+  return getModelQuotaType(model)
+}
+
+/**
  * Filter models by quota type
  */
 export function filterByQuotaType(
