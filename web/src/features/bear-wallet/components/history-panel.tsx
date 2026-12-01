@@ -34,16 +34,34 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getUserBillingHistory } from '@/features/wallet/api'
-import type { PaymentMethod, TopupRecord } from '@/features/wallet/types'
+import type {
+  ApiResponse,
+  BillingHistoryResponse,
+  PaymentMethod,
+  TopupRecord,
+} from '@/features/wallet/types'
 import { toIntlLocale } from '@/i18n/languages'
+import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-import { HISTORY_PAGE_SIZE, walletKeys } from '../constants'
+import { HISTORY_PAGE_SIZE, TOPUP_HISTORY_URL, walletKeys } from '../constants'
 import { orderTime, usd } from '../lib/format'
 import type { Pack } from '../lib/packs'
 import { yuan } from '../lib/rules'
 import { PacksList } from './packs-list'
+
+/** One page of all the user's orders, newest first */
+async function getAllTopups(
+  page: number,
+  pageSize: number
+): Promise<ApiResponse<BillingHistoryResponse>> {
+  const params = new URLSearchParams({
+    p: page.toString(),
+    page_size: pageSize.toString(),
+  })
+  const res = await api.get(`${TOPUP_HISTORY_URL}?${params.toString()}`)
+  return res.data
+}
 
 const SKELETON_ROWS = ['w-24', 'w-32', 'w-20'] as const
 
@@ -94,13 +112,13 @@ export function HistoryPanel(props: {
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const queryClient = useQueryClient()
   const sectionRef = useRef<HTMLElement>(null)
-  // One fixed-size page per "Show more": New API caps page_size at 100, so
+  // One fixed-size page per "Show more": pay-bridge caps page_size at 100, so
   // growing one page instead would stop at the 100th order.
   const history = useInfiniteQuery({
     queryKey: [...walletKeys.history, 'list'],
     queryFn: async ({ pageParam }) => {
       const res = requireServerSuccess(
-        await getUserBillingHistory(pageParam, HISTORY_PAGE_SIZE)
+        await getAllTopups(pageParam, HISTORY_PAGE_SIZE)
       )
       return res.data ?? { items: [], total: 0 }
     },
@@ -147,7 +165,7 @@ export function HistoryPanel(props: {
         <TableCell colSpan={6} className='p-0 whitespace-normal'>
           <ErrorState
             title={t('Failed to load')}
-            // 近 30 天充值 reads the same orders; retry it too.
+            // 近 30 天充值 shares the query key prefix; retry it too.
             onRetry={() =>
               void queryClient.invalidateQueries({
                 queryKey: walletKeys.history,

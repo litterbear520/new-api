@@ -31,6 +31,13 @@ export type WalletTab = (typeof WALLET_TABS)[number]
 
 export const HISTORY_PAGE_SIZE = 20
 
+/**
+ * All of the user's orders, from pay-bridge: New API shows users only the
+ * orders they created in the last 30 days (topUpQueryWindowSeconds in
+ * model/topup.go)
+ */
+export const TOPUP_HISTORY_URL = '/pay/topups'
+
 /** pay-bridge grants the bonus, so its rules are the ones to show */
 export const PAY_RULES_URL = '/pay/rules'
 

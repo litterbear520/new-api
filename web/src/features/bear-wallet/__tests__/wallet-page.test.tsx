@@ -173,7 +173,12 @@ beforeEach(() => {
       })
     }
     if (url === '/api/subscription/plans') return ok(plans)
-    if (url.startsWith('/api/user/topup/self?')) {
+    // New API (the last 30 days) and pay-bridge (all orders) answer alike
+    // here; a test that tells them apart overrides one.
+    if (
+      url.startsWith('/api/user/topup/self?') ||
+      url.startsWith('/pay/topups?')
+    ) {
       if (historyFails) return { data: { success: false, message: 'busy' } }
       // Paged like New API: page_size is capped at 100.
       const query = new URL(url, 'http://localhost').searchParams
@@ -268,6 +273,26 @@ describe('wallet', () => {
     expect(
       await screen.findByRole('dialog', { name: 'Top up' })
     ).toBeInTheDocument()
+  })
+
+  it('lists orders older than 30 days, which New API hides', async () => {
+    const reply = vi.mocked(api.get).getMockImplementation()
+    if (!reply) throw new Error('api.get is not mocked')
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url.startsWith('/api/user/topup/self?')) {
+        return ok({ items: [], total: 0 })
+      }
+      return reply(url, config)
+    })
+    await renderWallet(returning)
+    const history = screen.getByRole('region', { name: 'Top-up history' })
+    expect(await within(history).findAllByText('USR7NOold')).toHaveLength(2)
+    expect(
+      within(history).queryByText('No top-ups yet.')
+    ).not.toBeInTheDocument()
+    expect(vi.mocked(api.get)).toHaveBeenCalledWith(
+      '/pay/topups?p=1&page_size=20'
+    )
   })
 
   it('tops up in a dialog: ¥100 with its bonus by default', async () => {
@@ -609,7 +634,7 @@ describe('wallet', () => {
     const reply = vi.mocked(api.get).getMockImplementation()
     if (!reply) throw new Error('api.get is not mocked')
     vi.mocked(api.get).mockImplementation(async (url, config) => {
-      if (url.startsWith('/api/user/topup/self?p=2&')) {
+      if (url.startsWith('/pay/topups?p=2&')) {
         await new Promise<void>((resolve) => {
           answer = resolve
         })
