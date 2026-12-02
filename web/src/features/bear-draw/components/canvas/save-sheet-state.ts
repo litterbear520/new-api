@@ -22,7 +22,17 @@ For commercial licensing, please contact support@quantumnous.com
  * so the canvas's 下载 action can open it.
  */
 
-export type SavePicture = { id: string; label: string; w: number; h: number }
+/**
+ * A picture the sheet shows: `w` × `h` its shape while it is read, `read`
+ * its bytes (as it looks on the canvas, export.ts savePicture).
+ */
+export type SavePicture = {
+  key: string
+  label: string
+  w: number
+  h: number
+  read: () => Promise<Blob | null>
+}
 
 let shown: SavePicture[] = []
 const listeners = new Set<() => void>()

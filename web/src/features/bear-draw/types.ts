@@ -212,6 +212,32 @@ export type CanvasCamera = { x: number; y: number; s: number }
 /** A part of a picture, each value 0..1 of the picture's own size. */
 export type Rect01 = { x: number; y: number; w: number; h: number }
 
+/** The sliders of 调色 (T-21 … T-24), in the panel's order. */
+export type AdjustKey =
+  | 'light'
+  | 'exposure'
+  | 'contrast'
+  | 'highlights'
+  | 'shadows'
+  | 'whites'
+  | 'blacks'
+  | 'vibrance'
+  | 'saturation'
+  | 'temperature'
+  | 'tint'
+  | 'sharpness'
+  | 'clarity'
+  | 'grain'
+  | 'vignette'
+  | 'softLight'
+  | 'glow'
+
+/**
+ * A picture's 调色 settings: whole numbers in each slider's range, only
+ * those that are not 0 (scene/adjustments.ts).
+ */
+export type Adjustments = Partial<Record<AdjustKey, number>>
+
 /**
  * What every canvas object has. `x`, `y`, `w`, `h` are the box it shows in,
  * in world units, before `rotation` (degrees, about the box centre).
@@ -250,7 +276,8 @@ export type ImageItem = ItemBase & {
   flipX?: boolean
   flipY?: boolean
   crop?: Rect01
-  adjustments?: Record<string, number>
+  /** 调色, never empty: a picture without it has no field. */
+  adjustments?: Adjustments
 }
 
 /** A frame: a titled area that owns objects and can lay them out itself. */

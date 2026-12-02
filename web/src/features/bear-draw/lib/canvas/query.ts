@@ -21,8 +21,8 @@ import { union } from '../scene/layout'
 import { lockedIn, selectionRoots, visibleItems } from '../scene/ops'
 import { rotatedBox } from '../scene/rotation'
 import type { Corner, Ctx, FrameRec, MarkRec, NodeRec } from './context'
-import { markAnchor } from './geometry'
-import type { MarkState, Point, Rect, SelectionKind } from './types'
+import { clamp, MAX_S, MIN_S, markAnchor } from './geometry'
+import type { Camera, MarkState, Point, Rect, SelectionKind } from './types'
 
 /* Read-only questions about the canvas state (no side effects). */
 
@@ -70,6 +70,9 @@ export function ticket(c: Ctx, still?: () => boolean): () => boolean {
   const epoch = c.epoch
   return () => c.alive && c.epoch === epoch && (still?.() ?? true)
 }
+
+/** The pictures' own tools may change the canvas (also on narrow cards). */
+export const editsPictures = (c: Ctx): boolean => !c.readOnly || c.pictureTools
 
 export const firstOf = <T>(set: Set<T>): T | undefined =>
   set.values().next().value
@@ -199,3 +202,69 @@ export function containable(c: Ctx): string[] | null {
   const ok = roots.every((it) => shown.has(it) && !lockedIn(c.scene, it.id))
   return ok ? roots.map((it) => it.id) : null
 }
+
+/**
+ * A picture tool's view of its picture: the camera that shows object `id`
+ * whole and centred in `room` (screen px), at the zoom it has unless it
+ * does not fit, or (`grow`) as large as fits up to 100%. Null when it is
+ * in the room already (unless `grow`) or there is no room.
+ */
+export function cameraShowing(
+  c: Ctx,
+  id: string,
+  room: Rect,
+  grow: boolean
+): Camera | null {
+  const r = drawnRect(c, id)
+  if (!r || room.w < 40 || room.h < 40) return null
+  const on = sRect(c, r.x, r.y, r.w, r.h)
+  const within =
+    on.x >= room.x &&
+    on.y >= room.y &&
+    on.x + on.w <= room.x + room.w &&
+    on.y + on.h <= room.y + room.h
+  if (within && !grow) return null
+  const fits = Math.min(room.w / r.w, room.h / r.h)
+  const s = clamp(Math.min(fits, grow ? 1 : c.cam.s), MIN_S, MAX_S)
+  return {
+    s,
+    x: room.x + room.w / 2 - (r.x + r.w / 2) * s,
+    y: room.y + room.h / 2 - (r.y + r.h / 2) * s,
+  }
+}
+
+/**
+ * A picture with its toolbar `below` px under it (gap and bar), in `room`
+ * (screen px): the camera that moves the view up just far enough for the
+ * bar, or, when the picture and its bar are taller than the room, zooms
+ * out until they fit, the picture's top at the room's and its middle where
+ * it was across. Null when the bar fits already, or there is no room.
+ */
+export function cameraLifting(
+  cam: Camera,
+  on: Rect,
+  room: Rect,
+  below: number
+): Camera | null {
+  const over = on.y + on.h + below - (room.y + room.h)
+  if (over <= 0 || room.h - below < 40) return null
+  if (on.h + below <= room.h) return { ...cam, y: cam.y - over }
+  const s = clamp((cam.s * (room.h - below)) / on.h, MIN_S, MAX_S)
+  const k = s / cam.s
+  const cx = on.x + on.w / 2
+  return { s, x: cx - (cx - cam.x) * k, y: room.y - (on.y - cam.y) * k }
+}
+
+/**
+ * How far past the picture 裁剪's handles take a press (canvas.css): a
+ * finger's 44 px about a handle's middle, else its own 6 px.
+ */
+export function cropReach(c: Ctx): number {
+  if (c.picture?.kind !== 'crop') return 0
+  const coarse =
+    typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  return c.pictureTools || coarse ? 22 : 6
+}
+
+/** The gap between a picture and its toolbar: clear of 裁剪's handles. */
+export const pictureBarGap = (c: Ctx): number => Math.max(24, cropReach(c) + 12)

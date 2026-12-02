@@ -16,18 +16,32 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { turnOf } from '../scene/look'
 import { lockedIn } from '../scene/ops'
 import { CHANGES_CANVAS } from './actions'
-import type { Ctx } from './context'
+import type { Ctx, NodeRec } from './context'
 import { esc, focusEl, translate } from './dom'
 import { BARS_BOTTOM, clamp } from './geometry'
 import { ICONS } from './icons'
+import { hasPictureBar, pictureActions } from './image-bar'
 import type { CanvasLabels } from './labels'
-import { containable, firstOf, gRect, selNode } from './query'
+import {
+  cameraLifting,
+  containable,
+  drawnRect,
+  firstOf,
+  gRect,
+  pictureBarGap,
+  selNode,
+  sRect,
+} from './query'
 import { setTabStop } from './roving'
 import type { ActionSpec, Rect, SelectionKind } from './types'
 
-/* The floating glass toolbar above the selection. */
+/*
+ * The floating glass toolbar above the selection; below one finished
+ * picture while the canvas can be changed, with its tools (image-bar.ts).
+ */
 
 export function imageActions(L: CanvasLabels): ActionSpec[] {
   return [
@@ -155,7 +169,10 @@ function allActions(c: Ctx, kind: SelectionKind): ActionSpec[] {
   const hasSource = parent?.status === 'ready'
   let ready = 0
   for (const x of c.nodes.values()) if (x.status === 'ready') ready++
-  const list = (c.o.imageActions ?? imageActions(c.L)).filter(
+  const all = hasPictureBar(c, n)
+    ? pictureActions(c.L, c.readOnly)
+    : (c.o.imageActions ?? imageActions(c.L))
+  const list = all.filter(
     (a) =>
       (a.statuses ?? ['ready']).includes(n.status) &&
       (a.id !== 'compare-source' || hasSource) &&
@@ -178,13 +195,16 @@ function buttonHtml(list: ActionSpec[], a: ActionSpec, i: number): string {
   return `${sep}<button type="button" class="${cls}" data-act="${esc(a.id)}" title="${esc(a.title || a.label)}" aria-label="${esc(a.label)}">${a.icon ?? ''}${text}</button>`
 }
 
+/** What a control on the toolbar does: its action, or its picture tool. */
 const actOf = (b: Element | null | undefined) =>
-  b instanceof HTMLElement ? (b.dataset.act ?? null) : null
+  b instanceof HTMLElement
+    ? (b.dataset.act ?? b.dataset.ptool ?? b.dataset.pic ?? null)
+    : null
 
 const actButton = (tb: HTMLElement, act: string | null) =>
   act
-    ? ([...tb.querySelectorAll<HTMLElement>('[data-act]')].find(
-        (b) => b.dataset.act === act
+    ? ([...tb.querySelectorAll<HTMLElement>('[data-act], [data-pic]')].find(
+        (b) => actOf(b) === act
       ) ?? null)
     : null
 
@@ -197,16 +217,23 @@ function buildToolbar(c: Ctx, kind: SelectionKind): boolean {
   const keep = actOf(
     focused ? document.activeElement : tbActs.querySelector('[tabindex="0"]')
   )
-  tbActs.innerHTML = list.map((a, i) => buttonHtml(list, a, i)).join('')
+  const n = kind === 'image' ? selNode(c) : null
+  const picture = hasPictureBar(c, n)
+  if (picture) c.fx.fillPictureBar(n, list)
+  else tbActs.innerHTML = list.map((a, i) => buttonHtml(list, a, i)).join('')
   tb.setAttribute(
     'aria-label',
     kind === 'image' ? c.L.pictureActions : c.L.objectActions
   )
   const same = actButton(tbActs, keep)
   setTabStop(tb, same)
-  if (focused) focusEl(same ?? tbActs.querySelector('button') ?? c.d.el)
+  // A tool's bar may have taken the focus itself (the crop form).
+  const taken = tbActs.contains(document.activeElement)
+  if (focused && !taken) {
+    focusEl(same ?? tbActs.querySelector('button') ?? c.d.el)
+  }
   measureToolbar(c)
-  return list.length > 0
+  return picture || list.length > 0
 }
 
 function measureToolbar(c: Ctx) {
@@ -261,8 +288,12 @@ export function placeToolbar(
   if (!kind || !bb || offScreen || quiet) {
     hideToolbar(c)
     if (!quiet) c.tbFocus = null
+    if (!kind) c.tbRoom = ''
     return
   }
+  const n = kind === 'image' ? selNode(c) : null
+  const picture = hasPictureBar(c, n)
+  if (!picture) c.tbRoom = ''
   // A picture's state, else what the object is and whether it is locked.
   const states = [...c.sel].map((id) => {
     const n = c.nodes.get(id)
@@ -271,7 +302,8 @@ export function placeToolbar(
     return `${id}:${c.objs.get(id)?.it.kind ?? 'g'}${lock}`
   })
   const contain = kind === 'multi' && containable(c) ? '+' : ''
-  const key = `${kind}${contain}|${states.join(',')}`
+  const tools = picture ? `|${c.fx.pictureKey(n)}` : ''
+  const key = `${kind}${contain}|${states.join(',')}${tools}`
   if (key !== c.tbKey) {
     c.tbKey = key
     tb.dataset.has = buildToolbar(c, kind) ? '1' : ''
@@ -289,20 +321,16 @@ export function placeToolbar(
   const tbH = c.tbH
   const x = clamp(bb.x + bb.w / 2 - tbW / 2, 8, Math.max(8, W - tbW - 8))
   if (kind === 'object') {
-    placeBelow(c, x, bb)
+    placeBelow(c, x, bb, 16)
+    return
+  }
+  if (picture && n) {
+    placePictureBar(c, x, bb, n)
     return
   }
   const gap = kind === 'frame' ? 38 : 12
   const y0 = bb.y - tbH - gap
-  let y = y0
-  // Keep frame titles readable: go above a title band it would cover.
-  for (const g of c.frames.values()) {
-    const r = gRect(c, g)
-    const top = r.y - 30
-    if (x < r.x + r.w && x + tbW > r.x && y < r.y && y + tbH > top) {
-      y = top - tbH - 6
-    }
-  }
+  let y = clearTitles(c, x, y0)
   // Never under the page's bars at the top.
   const top = BARS_BOTTOM
   if (y < top && y0 >= top) y = y0
@@ -318,14 +346,81 @@ export function placeToolbar(
   if (c.tbFocus) refocus(c)
 }
 
+/** The toolbar at x, y, moved up above any frame title band it would cover. */
+function clearTitles(c: Ctx, x: number, y0: number): number {
+  let y = y0
+  for (const g of c.frames.values()) {
+    const r = gRect(c, g)
+    const top = r.y - 30
+    if (x < r.x + r.w && x + c.tbW > r.x && y < r.y && y + c.tbH > top) {
+      y = top - c.tbH - 6
+    }
+  }
+  return y
+}
+
 /**
- * A text's, shape's, line's or group's toolbar (C-63): under the
- * selection, above it near the bottom bars; never under the top bars.
+ * Which bar a picture shows (its tools, 裁剪's form or 旋转翻转's), and
+ * its turn: the view makes room under it once for each. Null while
+ * 裁剪's code loads and its form is not there yet.
  */
-function placeBelow(c: Ctx, x: number, bb: Rect) {
-  const below = bb.y + bb.h + 16
-  const above = bb.y - c.tbH - 16
-  const y = below + c.tbH > c.H - 72 ? above : below
+function pictureBarKey(c: Ctx, n: NodeRec): string | null {
+  const m = c.picture
+  if (m?.kind === 'crop' && !m.tool) return null
+  const bar = m?.kind === 'crop' || m?.kind === 'transform' ? m.kind : 'tools'
+  return `${n.id}|${bar}|${turnOf(n.it.rotation)}`
+}
+
+/**
+ * A picture's bar, centred 24 px under it as on the original site (T-01).
+ * When a bar first shows, or another bar or a turn takes its place, and
+ * there is no room under the picture, the view moves up to make it (zooms
+ * out only when the picture and its bar are taller than the canvas): the
+ * tool showing its picture, as 裁剪 does (crop.ts reveal), not an edit.
+ * Once the user has moved the view, it is left alone.
+ */
+function placePictureBar(c: Ctx, x: number, bb: Rect, n: NodeRec) {
+  const gap = pictureBarGap(c)
+  const key = pictureBarKey(c, n)
+  if (key && key !== c.tbRoom && !c.quiet) {
+    c.tbRoom = key
+    const top = BARS_BOTTOM + 8
+    const room = { x: 0, y: top, w: c.W, h: c.H - 72 - top }
+    // A tool moving the view already (裁剪) has made room itself; where
+    // it jumped to (reduced motion) is read afresh, not from `bb`.
+    const r = drawnRect(c, n.id)
+    const on = r && sRect(c, r.x, r.y, r.w, r.h)
+    const to =
+      on && !c.camAnim ? cameraLifting(c.cam, on, room, gap + c.tbH) : null
+    if (to) {
+      c.fitTarget = null
+      c.fx.animateCam(to)
+      // Placed from the next frame on, under the picture as it moves.
+      return
+    }
+  }
+  placeBelow(c, x, bb, gap, true)
+}
+
+/**
+ * A text's, shape's, line's or group's toolbar (C-63), and a picture's
+ * (placePictureBar): under the selection, above it near the bottom bars;
+ * never under the top bars.
+ */
+function placeBelow(c: Ctx, x: number, bb: Rect, gap: number, picture = false) {
+  const below = bb.y + bb.h + gap
+  const above = bb.y - c.tbH - gap
+  let y = below + c.tbH > c.H - 72 ? above : below
+  if (y === above && picture) {
+    // While the view moves to make room, the bar rides under the picture.
+    // Else a picture's bar leaves its set's title readable; with no room
+    // above that either, it sits over the picture's lower part, clear of
+    // its handles and of the bars at the bottom.
+    const clear = clearTitles(c, x, above)
+    const over = Math.min(c.H - 72, bb.y + bb.h - 16) - c.tbH
+    if (c.camAnim) y = below
+    else y = clear >= BARS_BOTTOM ? clear : over
+  }
   const top = clamp(y, BARS_BOTTOM, Math.max(BARS_BOTTOM, c.H - c.tbH - 8))
   c.d.tb.style.transform = translate(Math.round(x), Math.round(top))
   c.d.tb.classList.add('is-on')

@@ -17,9 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { Ctx } from './context'
-import { isShown, markNode } from './query'
+import { editsPictures, isShown, markNode } from './query'
 import { setTabStop } from './roving'
-import type { Tool } from './types'
+import type { ReadOnly, Tool } from './types'
 import { MAKE_TOOLS, TOOLS } from './ui'
 
 /* The selection and the active tool. */
@@ -46,6 +46,8 @@ export function createSelection(c: Ctx) {
     const same = ids.length === c.sel.size && ids.every((id) => c.sel.has(id))
     if (same) return
     c.sel = new Set(ids)
+    // A menu on the objects selected before would act on them.
+    if (c.menuEl && c.menuEl.dataset.k !== 'zoom') c.fx.closeMenu(true)
     for (const n of c.nodes.values()) {
       n.el.classList.toggle('is-sel', c.sel.has(n.id))
     }
@@ -53,6 +55,7 @@ export function createSelection(c: Ctx) {
       o.el.classList.toggle('is-sel', c.sel.has(o.id))
     }
     if (c.tool === 'mark') c.fx.renderPanel()
+    c.fx.checkPicture()
     c.fx.invalidate()
     c.o.onSelect?.([...c.sel])
   }
@@ -74,20 +77,31 @@ export function createSelection(c: Ctx) {
       if (!markNode(c)) c.fx.toast(c.L.markFirst, 2600)
     }
     c.fx.renderPanel()
+    c.fx.checkPicture()
     c.fx.invalidate()
   }
 
   /** Only looking: the tools and buttons that change the canvas go away. */
-  function setReadOnly(on: boolean) {
-    if (on === c.readOnly) return
+  function setReadOnly(mode: ReadOnly) {
+    const on = mode !== false
+    const pictures = mode === 'pictures'
+    if (on === c.readOnly && pictures === c.pictureTools) return
+    c.pictureTools = pictures
+    c.d.el.classList.toggle('is-picture-tools', pictures)
+    if (on !== c.readOnly) lookOnly(on)
+    showSteps()
+    c.fx.checkPicture()
+    c.tbKey = ''
+    c.fx.invalidate()
+  }
+
+  function lookOnly(on: boolean) {
     c.readOnly = on
     const d = c.d
     for (const b of d.ui.querySelectorAll<HTMLButtonElement>('[data-edit]')) {
+      if (b === d.undoBtn || b === d.redoBtn) continue
       b.hidden = on
-      // 撤销 and 重做 stay off while there is nothing to take back.
-      const k = b.dataset.ui
-      const step = k === 'undo' || k === 'redo' ? c.steps[k] : true
-      b.disabled = on || !step
+      b.disabled = on
     }
     if (on && MAKE_TOOLS.includes(c.tool)) setTool('select')
     setTabStop(d.tools)
@@ -104,15 +118,27 @@ export function createSelection(c: Ctx) {
       if (type && STOPPED_WHEN_LOOKING.has(type)) c.fx.endGesture('cancel')
       c.fx.closeMenu()
     }
-    c.tbKey = ''
-    c.fx.invalidate()
   }
 
   /** Whether there is a step to undo and one to redo (the page keeps them). */
   function setSteps(steps: { undo: boolean; redo: boolean }) {
     c.steps = { undo: steps.undo, redo: steps.redo }
-    c.d.undoBtn.disabled = c.readOnly || !steps.undo
-    c.d.redoBtn.disabled = c.readOnly || !steps.redo
+    showSteps()
+  }
+
+  /**
+   * 撤销 and 重做 go with the pictures' tools (on narrow cards too), off
+   * while there is nothing to take back.
+   */
+  function showSteps() {
+    const on = editsPictures(c)
+    for (const [b, step] of [
+      [c.d.undoBtn, c.steps.undo],
+      [c.d.redoBtn, c.steps.redo],
+    ] as const) {
+      b.hidden = !on
+      b.disabled = !on || !step
+    }
     setTabStop(c.d.foot)
   }
 

@@ -36,16 +36,6 @@ import type { ActionPayload, MenuItem, SelectionKind } from './types'
 
 type Entry = Exclude<MenuItem, { sep: true }>
 
-/** Already on the picture toolbar, so left out of its ⋯ menu. */
-const ON_TOOLBAR = new Set([
-  'edit',
-  'mark',
-  'compare',
-  'compare-source',
-  'download',
-  'copy-prompt',
-])
-
 /** The command key as this system shows it. */
 const MAC =
   typeof navigator !== 'undefined' &&
@@ -265,12 +255,12 @@ export function createMenuItems(c: Ctx) {
     const kind = selKind(c)
     let items = menuItems(kind)
     if (kind === 'image') {
-      // an edited picture's toolbar has 对比原图 only: 对比… stays in ⋯
+      // What the picture's toolbar has is left out (an edited picture's
+      // has 对比原图 only: 对比… stays here).
+      const bar = c.d.tbActs
       const onBar = (id: string) =>
-        ON_TOOLBAR.has(id) &&
-        !(
-          id === 'compare' &&
-          items.some((it) => !it.sep && it.id === 'compare-source')
+        [...bar.querySelectorAll<HTMLElement>('[data-act]')].some(
+          (b) => b.dataset.act === id
         )
       items = items.filter((it) => it.sep || !it.id || !onBar(it.id))
     }

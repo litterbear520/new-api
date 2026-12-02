@@ -80,6 +80,9 @@ export function createMenus(c: Ctx) {
     }
     m.remove()
     c.menuEl = null
+    if (c.menuOpener?.hasAttribute('aria-expanded')) {
+      c.menuOpener.setAttribute('aria-expanded', 'false')
+    }
     c.menuOpener = null
     d.zoomBtn.setAttribute('aria-expanded', 'false')
   }
@@ -138,13 +141,29 @@ export function createMenus(c: Ctx) {
     })
     d.ui.append(m)
     const mw = m.offsetWidth
-    const mh = m.offsetHeight
+    let mh = m.offsetHeight
     let x = at.x
     let y = at.y
     if (at.align === 'center') x -= mw / 2
     else if (at.align === 'right') x -= mw
     if (at.above) y -= mh
-    if (y + mh > c.H - 8) y = Math.max(8, at.y - mh - 12)
+    if (y + mh > c.H - 8) {
+      const bar =
+        trigger && d.tb.contains(trigger) ? d.tb.getBoundingClientRect() : null
+      if (!bar) {
+        y = Math.max(8, at.y - mh - 12)
+      } else {
+        // Above the toolbar it opened from, not over it; with room on
+        // neither side, on the roomier one, scrolling.
+        const bottom = bar.top - c.rect.top - 6
+        const room = Math.max(bottom - 8, c.H - 8 - at.y)
+        if (mh > room) {
+          mh = room
+          m.style.maxHeight = `${mh}px`
+        }
+        y = mh <= bottom - 8 ? bottom - mh : at.y
+      }
+    }
     m.style.transform = translate(
       clamp(x, 8, c.W - mw - 8),
       clamp(y, 8, c.H - mh - 8)
@@ -197,7 +216,9 @@ export function createMenus(c: Ctx) {
   d.ui.addEventListener('click', (e) => {
     const b = closest(e.target, 'button')
     if (!b || !d.ui.contains(b)) return
-    if (b.closest('.bd-cv-panel, .bd-cv-menu, .bd-cv-cmp')) return
+    if (b.closest('.bd-cv-panel, .bd-cv-menu, .bd-cv-cmp, .bd-cv-dlg-scrim')) {
+      return
+    }
     const tool = TOOLS.find((t) => t === b.dataset.tool)
     if (tool) {
       c.fx.setTool(tool)

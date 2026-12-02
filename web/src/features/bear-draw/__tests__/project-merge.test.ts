@@ -134,6 +134,31 @@ describe('merging two tabs’ changes to one project', () => {
     ])
   })
 
+  test('调色 here and the same picture moved, cropped or adjusted otherwise there: both stay with the picture (T-28)', () => {
+    const mine = {
+      ...base,
+      scene: canvas(node('n1', { adjustments: { exposure: 30 } }), n2),
+    }
+    const moved = {
+      ...base,
+      scene: canvas(
+        node('n1', { x: 40, y: 50 }),
+        node('n2', { adjustments: { tint: -8 } })
+      ),
+    }
+    const merged = mergeProjects(base, mine, moved)
+    expect(merged?.scene.items).toEqual([
+      node('n1', { x: 40, y: 50, adjustments: { exposure: 30 } }),
+      node('n2', { adjustments: { tint: -8 } }),
+    ])
+    // Both tabs changed the same settings in different ways: no merge.
+    const other = {
+      ...base,
+      scene: canvas(node('n1', { adjustments: { exposure: -10 } }), n2),
+    }
+    expect(mergeProjects(base, mine, other)).toBeNull()
+  })
+
   test('a background chosen here and a picture finished there both stay', () => {
     const mine = { ...base, scene: { ...base.scene, background: '#fdf2d8' } }
     const theirs = {

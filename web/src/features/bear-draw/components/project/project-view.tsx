@@ -215,7 +215,7 @@ function ProjectScreen(props: { project: Project }) {
               project={p}
               dark={night}
               hidden={!canvasOn}
-              readOnly={narrow}
+              narrow={narrow}
               chatHidden={layout === 'canvas'}
               canvasRef={canvas.setHandle}
               onShowChat={() => {

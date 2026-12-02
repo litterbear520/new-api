@@ -29,7 +29,7 @@ import { SKIPPED_PICTURES_TEXT, storeFailedText } from '../../lib/attachments'
 import { image, imagesIn } from '../../lib/canvas-model'
 import type { MarkInfo } from '../../lib/canvas/types'
 import { storeMarked, uploadToCanvas } from '../../lib/engine'
-import { exportGroup } from '../../lib/export'
+import { exportGroup, savePicture } from '../../lib/export'
 import { editedPair } from '../../lib/lineage'
 import type { ProjectLayout } from '../../types'
 import { blocksDownloads, openSaveSheet } from '../canvas/save-sheet-state'
@@ -124,11 +124,9 @@ export function useProjectActions(o: Options) {
       if (!project || packing.current) return
       // WeChat and QQ ignore downloads: the long-press sheet on the canvas
       if (blocksDownloads(navigator.userAgent)) {
-        const ready = imagesIn(project.scene, groupId).flatMap((n) =>
-          n.status === 'ready' && n.img
-            ? [{ id: n.img.id, label: n.label, w: n.img.w, h: n.img.h }]
-            : []
-        )
+        const ready = imagesIn(project.scene, groupId)
+          .filter((n) => n.status === 'ready' && n.img)
+          .map(savePicture)
         if (!ready.length) {
           toast(t('This set has no finished pictures yet'))
           return

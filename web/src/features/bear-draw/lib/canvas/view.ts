@@ -258,6 +258,7 @@ export function createView(c: Ctx) {
     renderHover()
     renderGhosts()
     renderSelection(c)
+    c.picture?.tool?.place?.()
     renderBadges()
     if (c.miniOn) c.fx.drawMini()
     const zt = `${Math.round(s * 100)}%`

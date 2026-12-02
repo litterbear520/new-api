@@ -20,7 +20,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
-import { blobToDataUrl, fullImageBlob } from '@/features/draw/lib/images'
+import { blobToDataUrl } from '@/features/draw/lib/images'
 
 import {
   openSaveSheet,
@@ -35,8 +35,8 @@ import {
  * as data URLs: the apps' long-press menu can't fetch a blob: URL.
  */
 
-async function dataUrl(id: string): Promise<string | null> {
-  const blob = await fullImageBlob(id).catch(() => null)
+async function dataUrl(p: SavePicture): Promise<string | null> {
+  const blob = await p.read().catch(() => null)
   return blob ? blobToDataUrl(blob).catch(() => null) : null
 }
 
@@ -55,7 +55,7 @@ export function SaveSheet() {
   useEffect(() => {
     if (!pictures.length) return
     let live = true
-    void Promise.all(pictures.map((p) => dataUrl(p.id))).then((urls) => {
+    void Promise.all(pictures.map(dataUrl)).then((urls) => {
       if (live) setLoaded({ of: pictures, urls })
     })
     return () => {
@@ -79,21 +79,21 @@ export function SaveSheet() {
           const url = urls?.[i]
           if (urls && !url) {
             return (
-              <p key={p.id} className='text-muted-foreground text-sm'>
+              <p key={p.key} className='text-muted-foreground text-sm'>
                 {t('Download failed')}
               </p>
             )
           }
           return url ? (
             <img
-              key={p.id}
+              key={p.key}
               src={url}
               alt={p.label}
               className='h-auto w-full rounded-md'
             />
           ) : (
             <div
-              key={p.id}
+              key={p.key}
               className='bg-muted w-full animate-pulse rounded-md'
               style={{ aspectRatio: `${p.w} / ${p.h}` }}
             />

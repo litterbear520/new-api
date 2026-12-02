@@ -21,7 +21,8 @@
     ".tanstack",
     ".eslintrc.cjs",
     "src/components/ui",
-    "src/routeTree.gen.ts"
+    "src/routeTree.gen.ts",
+    "src/features/bear-draw/lib/vendor"
   ],
   "rules": {
     "curly": ["error", "multi-line"],

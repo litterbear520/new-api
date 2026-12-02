@@ -24,10 +24,14 @@ import type {
   NodeStatus,
   Part,
   Project,
+  Rect01,
   Scene,
 } from '../types'
 import { images, updateImage } from './canvas-model'
+import { adjustmentsOf, keptAdjustments } from './scene/adjustments'
+import { cropIn } from './scene/look'
 import { legacyFromScene, sceneFromLegacy } from './scene/migrate'
+import { validCrop } from './scene/ops'
 import { sanitizeScene } from './scene/sanitize'
 import { settleScene } from './scene/settle'
 import { announce } from './tab-sync'
@@ -224,9 +228,28 @@ const isNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
 const isRect = (v: unknown) =>
   isFields(v) && [v.x, v.y, v.w, v.h].every(isNumber)
 
+/** How far outside the file a stored crop may reach and still be taken in. */
+const CROP_SLACK = 1e-9
+
+/**
+ * A crop a hair outside the file, as float arithmetic left some before
+ * crops were kept inside it (look.ts cropIn): taken back in.
+ */
+function cropNear(v: unknown): Rect01 | undefined {
+  if (!isRect(v)) return undefined
+  const r = v as Rect01
+  const near =
+    r.x >= -CROP_SLACK &&
+    r.y >= -CROP_SLACK &&
+    r.x + r.w <= 1 + CROP_SLACK &&
+    r.y + r.h <= 1 + CROP_SLACK
+  const fixed = cropIn(r)
+  return near && validCrop(fixed) ? fixed : undefined
+}
+
 /**
  * A field's check, and the value it takes when it is missing or fails it;
- * a field with no value to take is dropped instead.
+ * a field with no value to take (none, or undefined) is dropped instead.
  */
 type Rule = [ok: (v: unknown) => boolean, or?: (x: Fields) => unknown]
 
@@ -259,8 +282,13 @@ const RULES = new Map<unknown, Record<string, Rule>>([
       sized: [isFlag],
       flipX: [isFlag],
       flipY: [isFlag],
-      crop: [isRect],
-      adjustments: [isFields],
+      // A part of the picture with some area: anything else shows nothing.
+      crop: [
+        (v) => isRect(v) && validCrop(v as Rect01),
+        (x) => cropNear(x.crop),
+      ],
+      // 调色: sliders this build does not know, or values out of range, go.
+      adjustments: [keptAdjustments, (x) => adjustmentsOf(x.adjustments)],
     },
   ],
   [
@@ -319,9 +347,11 @@ function storedItem(x: unknown): Item | null {
   for (const [k, [ok, or]] of Object.entries({ ...BASE, ...rules })) {
     const v = x[k]
     if (v === undefined ? !or : ok(v)) continue
+    const fixed = or?.(x)
+    if (v === undefined && fixed === undefined) continue
     out ??= { ...x }
-    if (or) out[k] = or(x)
-    else delete out[k]
+    if (fixed === undefined) delete out[k]
+    else out[k] = fixed
   }
   return (out ?? x) as Item
 }

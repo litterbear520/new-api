@@ -17,6 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import type { AdjustKey } from '../../types'
+import type { AdjustGroup } from '../scene/adjustments'
+import type { ImageToolId } from './image-tools'
+
 /**
  * Every piece of UI text the canvas shows. The page passes translated
  * strings (t(...)); the defaults are the English i18n keys.
@@ -139,6 +143,51 @@ export type CanvasLabels = {
   escClose: string
   divider: string
   compareView: string
+  /** The picture toolbar (image-bar.ts) and its tools. */
+  quickEdit: string
+  toolNames: Record<ImageToolId, string>
+  /** After a tool's name: it does nothing yet (T-03). */
+  comingSoon: string
+  moreObjectActions: string
+  moreTools: string
+  customizeTools: string
+  customizeNote: string
+  showToolNames: string
+  restoreDefaults: string
+  cancel: string
+  save: string
+  close: string
+  toolbarPreview: string
+  reorderHint: string
+  unpin: (name: string) => string
+  /** 翻转与旋转 (T-30, T-31). */
+  backToTools: string
+  rotation: string
+  rotate90: string
+  flipX: string
+  flipY: string
+  /** 裁剪 (T-10 … T-14). */
+  cropRatio: string
+  custom: string
+  cropWidth: string
+  cropHeight: string
+  cropArea: string
+  /** The crop form's confirm button. */
+  apply: string
+  /** 调色 (T-20 … T-27); its title is toolNames.adjust. */
+  adjustReset: string
+  adjustAuto: string
+  adjustGroups: Record<AdjustGroup, string>
+  adjustSliders: Record<AdjustKey, string>
+  /** 矢量化 (T-40 … T-43); its title is toolNames.vectorize. */
+  vectorizing: string
+  vectorPaths: (n: number) => string
+  vectorFailed: string
+  colorCount: string
+  downloadSvg: string
+  vectorPreview: string
+  /** After the name in the SVG's file name (项目名-矢量.svg). */
+  vectorFile: string
 }
 
 export const DEFAULT_LABELS: CanvasLabels = {
@@ -251,6 +300,81 @@ export const DEFAULT_LABELS: CanvasLabels = {
   escClose: 'Esc to close',
   divider: 'Compare divider',
   compareView: 'Compare view',
+  quickEdit: 'Quick edit',
+  toolNames: {
+    upscale: 'Make sharper',
+    removeBg: 'Remove background',
+    splitLayers: 'Split into layers',
+    expand: 'Expand and change ratio',
+    erase: 'Smart erase',
+    crop: 'Crop',
+    adjust: 'Adjust colors',
+    angles: 'Multiple angles',
+    vectorize: 'Vectorize',
+    editText: 'Change text in picture',
+    transform: 'Flip and rotate',
+    moveObject: 'Move an element',
+    mockup: 'Real-object mockup',
+  },
+  comingSoon: 'Coming soon',
+  moreObjectActions: 'More object actions',
+  moreTools: 'More image tools',
+  customizeTools: 'Customize toolbar',
+  customizeNote:
+    'Choose the tools to pin to the toolbar. Drag them in the preview below to reorder.',
+  showToolNames: 'Show tool names',
+  restoreDefaults: 'Restore defaults',
+  cancel: 'Cancel',
+  save: 'Save',
+  close: 'Close',
+  toolbarPreview: 'Toolbar preview',
+  reorderHint: 'Drag to reorder, or use the left and right arrow keys',
+  unpin: (name) => `Remove ${name}`,
+  backToTools: 'Back to picture tools',
+  rotation: 'Rotation',
+  rotate90: 'Rotate 90°',
+  flipX: 'Flip horizontally',
+  flipY: 'Flip vertically',
+  cropRatio: 'Crop ratio',
+  custom: 'Custom',
+  cropWidth: 'Crop width',
+  cropHeight: 'Crop height',
+  cropArea: 'Crop area',
+  apply: 'Apply',
+  adjustReset: 'Reset',
+  adjustAuto: 'Auto',
+  adjustGroups: {
+    light: 'Lighting',
+    color: 'Color',
+    detail: 'Fine detail',
+    effects: 'Effects',
+  },
+  adjustSliders: {
+    light: 'Brightness',
+    exposure: 'Exposure',
+    contrast: 'Contrast',
+    highlights: 'Highlights',
+    shadows: 'Shadows',
+    whites: 'Whites',
+    blacks: 'Blacks',
+    vibrance: 'Vibrance',
+    saturation: 'Saturation',
+    temperature: 'Color temperature',
+    tint: 'Tint',
+    sharpness: 'Sharpen',
+    clarity: 'Clarity',
+    grain: 'Grain',
+    vignette: 'Vignette',
+    softLight: 'Soft light',
+    glow: 'Glow',
+  },
+  vectorizing: 'Vectorizing…',
+  vectorPaths: (n) => `Done. Paths: ${n}`,
+  vectorFailed: 'Vectorizing failed. Try another number of colors.',
+  colorCount: 'Number of colors',
+  downloadSvg: 'Download SVG',
+  vectorPreview: 'Vector preview',
+  vectorFile: 'vector',
 }
 
 /** Labels with the given ones on top; undefined entries keep the old text. */

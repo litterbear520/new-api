@@ -127,6 +127,9 @@ export function createPointer(c: Ctx) {
     if (e.button === 2) return
     c.fx.closeMenu()
     if (c.renaming) c.fx.commitRename()
+    // 裁剪 takes a press off the picture too (not one that pans the view).
+    const panning = e.button !== 0 || c.tool === 'hand' || c.spaceDown
+    if (!panning && c.picture?.tool?.press?.(e)) return
     measure(c)
     const pt = local(c, e)
     if (e.pointerType === 'touch' && touch.down(e.pointerId, pt)) return

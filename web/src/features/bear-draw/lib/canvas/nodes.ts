@@ -17,8 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { Item } from '../../types'
+import { PLACED, sameLook } from '../scene/look'
 import type { Ctx, KindView, NodeRec } from './context'
 import { farFrom, h, placeAt, reduced } from './dom'
+import { showLook } from './media'
 import type { Point } from './types'
 
 /* Pictures: one element each, kept by id while the scene changes. */
@@ -68,6 +70,9 @@ export function createNodes(c: Ctx) {
       tok: 0,
       sizedW: -1,
       sizedH: -1,
+      adjKey: null,
+      adj: null,
+      adjFile: null,
       dead: false,
     }
     c.nodes.set(it.id, n)
@@ -86,12 +91,13 @@ export function createNodes(c: Ctx) {
     if (!n || it.kind !== 'image') return false
     const was = n.it
     n.it = it
-    // Marks belong to the picture they were drawn on.
-    if (was.img?.id !== it.img?.id && n.marks.length) {
+    // Marks belong to the picture they were drawn on, as it showed then.
+    if (!sameLook(it, was, PLACED) && n.marks.length) {
       n.marks = []
       c.fx.saveMarks(n)
       c.fx.renderMarks(n)
     }
+    if (n.imgEl && !sameLook(it, was, ['crop', 'flip'])) showLook(n.imgEl, it)
     if (n.imgEl && it.label !== was.label) n.imgEl.alt = it.label
     const box = { x: at?.x ?? it.x, y: at?.y ?? it.y, w: it.w, h: it.h }
     const moved = farFrom(n.ax, n.ay, n.dw, n.dh, box)
@@ -107,16 +113,17 @@ export function createNodes(c: Ctx) {
         n.svg?.setAttribute('viewBox', `0 0 1000 ${(1000 * n.dh) / n.dw}`)
       }
     }
-    const looks =
+    const shows =
       it.status !== was.status ||
       it.img !== was.img ||
       it.label !== was.label ||
       it.natural !== was.natural
     // The waiting slot and the failed card show the name; a new size may want the full file.
-    if (looks || sized) {
+    if (shows || sized) {
       const named = it.label !== was.label && n.status !== 'ready'
       c.fx.refreshPicture(n, named, true)
     }
+    c.fx.syncAdjusted(n)
     return moved
   }
 
@@ -124,6 +131,7 @@ export function createNodes(c: Ctx) {
     const n = c.nodes.get(id)
     if (!n) return
     n.el.remove()
+    c.fx.syncAdjusted(n, true)
     n.dead = true
     c.nodes.delete(id)
   }

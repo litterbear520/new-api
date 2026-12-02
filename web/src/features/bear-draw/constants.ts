@@ -219,4 +219,6 @@ export const STORAGE_KEYS = {
   chatW: 'bear-draw.chatW',
   migrated: 'bear-draw.migrated',
   mood: 'bear-draw.mood',
+  /** The picture toolbar's pinned tools (lib/canvas/image-tools.ts). */
+  imageTools: 'bear-draw.imageTools',
 } as const

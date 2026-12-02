@@ -36,7 +36,10 @@ export function setTabStop(bar: HTMLElement, to?: Element | null) {
   if (hasFocusgroup()) return
   const list = items(bar)
   const stop = list.find((b) => b === to) ?? list[0]
-  for (const b of list) b.tabIndex = b === stop ? 0 : -1
+  // Buttons that are off too: one turned on later is no second stop.
+  for (const b of bar.querySelectorAll<HTMLButtonElement>('button')) {
+    b.tabIndex = b === stop ? 0 : -1
+  }
 }
 
 export function rovingToolbar(bar: HTMLElement) {

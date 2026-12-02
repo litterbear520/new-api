@@ -27,6 +27,7 @@ import {
   type NewImage,
   updateImage,
 } from '../lib/canvas-model'
+import { cropped } from '../lib/scene/look'
 import {
   adjustItem,
   bringToFront,
@@ -581,3 +582,96 @@ function randomScene(seed: number): Scene {
   for (const it of s.items) if (r() < 0.15) s = setLocked(s, it.id, true)
   return settleScene(s)
 }
+
+describe('a picture cropped, mirrored and turned (T-15, T-34)', () => {
+  /** A free picture and one in a set, both cropped, mirrored and turned. */
+  function edited(): Scene {
+    let s = drawn()
+    s = updateImage(s, 'c', (it) => ({
+      ...it,
+      ...cropped(it, { x: 0.25, y: 0, w: 0.5, h: 0.5 }),
+      flipX: true,
+      rotation: 30,
+    }))
+    s = updateImage(s, 'a', (it) => ({
+      ...it,
+      ...cropped(it, { x: 0, y: 0, w: 1, h: 0.5 }),
+      flipY: true,
+    }))
+    return settleScene(s)
+  }
+  const look = (s: Scene, id: string) => {
+    const it = image(s, id)
+    return it && [it.crop, it.flipX, it.flipY, it.rotation, it.w, it.h]
+  }
+
+  test('saved and opened again (a reload), it looks the same', async () => {
+    const s = edited()
+    await saveProject(1, project(s), null)
+    const back = (await opens()).scene
+    for (const id of ['a', 'c']) expect(look(back, id), id).toEqual(look(s, id))
+  })
+
+  test('the live build drew a set meanwhile: the crop, mirroring and turn come back', async () => {
+    const s = edited()
+    const back = await throughLive(s, (p) => liveDraws(p, 'g3', ['x']))
+    for (const id of ['a', 'c']) expect(look(back, id), id).toEqual(look(s, id))
+    expect(image(back, 'x')?.frameId).toBe('g3')
+  })
+
+  test('the live build moved the cropped picture: its place wins, the crop stays', async () => {
+    const s = edited()
+    const back = await throughLive(s, (p) => ({
+      ...p,
+      nodes: p.nodes.map((n) => (n.id === 'c' ? { ...n, x: 7000, y: 50 } : n)),
+    }))
+    expect(image(back, 'c')).toMatchObject({ x: 7000, y: 50 })
+    expect(look(back, 'c')).toEqual(look(s, 'c'))
+  })
+
+  test('the live build deleted it: it stays deleted', async () => {
+    const back = await throughLive(edited(), (p) => ({
+      ...p,
+      nodes: p.nodes.filter((n) => n.id !== 'c'),
+    }))
+    expect(image(back, 'c')).toBeUndefined()
+  })
+})
+
+describe('a picture with 调色 (T-28)', () => {
+  /** A free picture and one in a set, both adjusted. */
+  function adjusted(): Scene {
+    let s = drawn()
+    s = updateImage(s, 'c', (it) => ({
+      ...it,
+      adjustments: { exposure: 30, vignette: -20 },
+    }))
+    s = updateImage(s, 'a', (it) => ({ ...it, adjustments: { glow: 15 } }))
+    return settleScene(s)
+  }
+  const settings = (s: Scene, id: string) => image(s, id)?.adjustments
+
+  test('saved and opened again (a reload), the settings come back', async () => {
+    const s = adjusted()
+    await saveProject(1, project(s), null)
+    const back = (await opens()).scene
+    expect(settings(back, 'c')).toEqual({ exposure: 30, vignette: -20 })
+    expect(settings(back, 'a')).toEqual({ glow: 15 })
+  })
+
+  test('the live build drew a set meanwhile: the settings come back', async () => {
+    const back = await throughLive(adjusted(), (p) => liveDraws(p, 'g3', ['x']))
+    expect(settings(back, 'c')).toEqual({ exposure: 30, vignette: -20 })
+    expect(settings(back, 'a')).toEqual({ glow: 15 })
+    expect(image(back, 'x')?.frameId).toBe('g3')
+  })
+
+  test('the live build moved the adjusted picture: its place wins, the settings stay', async () => {
+    const back = await throughLive(adjusted(), (p) => ({
+      ...p,
+      nodes: p.nodes.map((n) => (n.id === 'c' ? { ...n, x: 7000, y: 50 } : n)),
+    }))
+    expect(image(back, 'c')).toMatchObject({ x: 7000, y: 50 })
+    expect(settings(back, 'c')).toEqual({ exposure: 30, vignette: -20 })
+  })
+})

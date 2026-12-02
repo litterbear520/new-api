@@ -16,7 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { FrameItem, GroupItem, Item, Rect01, Scene } from '../../types'
+import type {
+  Adjustments,
+  FrameItem,
+  GroupItem,
+  ImageItem,
+  Item,
+  Rect01,
+  Scene,
+} from '../../types'
+import { adjustmentsOf, sameAdjustments } from './adjustments'
 import {
   bounds,
   type FramePresetName,
@@ -25,6 +34,7 @@ import {
   MAX_ITEMS,
   presetSize,
 } from './layout'
+import { cropped, partBox, PLACED, sameLook, turnOf } from './look'
 import { type Box, rotatedBox } from './rotation'
 
 /*
@@ -466,6 +476,16 @@ export function adjustItem(
   id: string,
   given: ItemChanges
 ): Scene {
+  return changeItem(scene, id, given, true)
+}
+
+/** adjustItem; `regroup`: a loose object moved changes frame. */
+function changeItem(
+  scene: Scene,
+  id: string,
+  given: ItemChanges,
+  regroup: boolean
+): Scene {
   const item = find(scene.items, id)
   if (!item || lockedIn(scene, id)) return scene
   const resized =
@@ -485,11 +505,19 @@ export function adjustItem(
       const oy = item.y + dy
       for (const c of withDescendants({ items: d }, id)) {
         if (c.id === id) continue
+        const w = Math.max(1, c.w * sx)
+        // A picture keeps its shape, the width following the group: one
+        // without a crop through settling, a cropped one (which settling
+        // leaves as it is) here, the shape of its part.
+        const h =
+          c.kind === 'image' && c.crop
+            ? partBox(c.natural, c.crop, w).h
+            : Math.max(1, c.h * sy)
         put(d, c.id, {
           x: ox + (c.x - ox) * sx,
           y: oy + (c.y - oy) * sy,
-          w: Math.max(1, c.w * sx),
-          h: Math.max(1, c.h * sy),
+          w,
+          h,
           ...(c.kind === 'image' ? { sized: true } : {}),
         })
       }
@@ -498,7 +526,7 @@ export function adjustItem(
   put(d, id, changes)
   const owner = find(d, item.frameId)
   const auto = owner?.kind === 'frame' && owner.layoutMode === 'auto'
-  if (dx || dy || !auto) assignIn(d, id)
+  if (regroup && (dx || dy || !auto)) assignIn(d, id)
   const now = find(d, id)
   if (now?.kind === 'frame' && now.layoutMode === 'auto') arrange(d, now)
   const parent = find(d, id)?.frameId
@@ -533,6 +561,77 @@ export function removeWithContents(scene: Scene, id: string): Scene {
   const d: Draft = scene.items.filter((it) => !gone.has(it))
   refresh(d, item.frameId)
   return finish(scene, d)
+}
+
+/* ------------------------------------------------------------------ */
+/* A picture's look (look.ts)                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Crops a finished picture to `region` of what it shows (look.ts
+ * cropped). `seen` is the picture the region was drawn on: when the
+ * newest one shows something else (another file, crop or mirroring),
+ * nothing changes, and nor does it for a locked picture. The picture
+ * stays in the frame or group it is in, even where its part now lies
+ * outside it.
+ */
+export function cropImage(
+  scene: Scene,
+  id: string,
+  region: Rect01,
+  seen: ImageItem
+): Scene {
+  const it = find(scene.items, id)
+  if (it?.kind !== 'image' || it.status !== 'ready') return scene
+  if (!sameLook(it, seen, PLACED)) return scene
+  return changeItem(scene, id, cropped(it, region), false)
+}
+
+/**
+ * Turns or mirrors a picture (any degrees, kept as 0..360); locked ones
+ * stay. Like a crop, it stays in the frame or group it is in.
+ */
+export function turnImage(
+  scene: Scene,
+  id: string,
+  turn: { rotation?: number; flipX?: boolean; flipY?: boolean }
+): Scene {
+  const it = find(scene.items, id)
+  if (it?.kind !== 'image') return scene
+  const changes: Partial<Pick<ImageItem, 'rotation' | 'flipX' | 'flipY'>> = {}
+  if ('rotation' in turn) changes.rotation = turnOf(turn.rotation) || undefined
+  if ('flipX' in turn) changes.flipX = turn.flipX || undefined
+  if ('flipY' in turn) changes.flipY = turn.flipY || undefined
+  return changeItem(scene, id, changes, false)
+}
+
+/**
+ * Turns an object with the rotation handle; like 旋转翻转, it stays in the
+ * frame or group it is in. Locked ones stay.
+ */
+export function rotateItem(
+  scene: Scene,
+  id: string,
+  rotation: number | undefined
+): Scene {
+  return changeItem(scene, id, { rotation }, false)
+}
+
+/**
+ * 调色 of a finished picture (T-25 … T-28): the settings kept as stored
+ * (scene/adjustments.ts), none as no field. The same settings again change
+ * nothing; a locked picture stays, and the picture stays where it belongs.
+ */
+export function adjustImage(
+  scene: Scene,
+  id: string,
+  settings: Adjustments | undefined
+): Scene {
+  const it = find(scene.items, id)
+  if (it?.kind !== 'image' || it.status !== 'ready') return scene
+  const adjustments = adjustmentsOf(settings)
+  if (sameAdjustments(it.adjustments, adjustments)) return scene
+  return changeItem(scene, id, { adjustments }, false)
 }
 
 /* ------------------------------------------------------------------ */

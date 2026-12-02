@@ -20,7 +20,15 @@ import type { FrameItem, ImageItem } from '../../types'
 import { removeObjects } from '../scene/ops'
 import type { Ctx, NodeRec } from './context'
 import { closest, h, report } from './dom'
-import { firstOf, kidsOf, measure, recsOf, selKind, ticket } from './query'
+import {
+  editsPictures,
+  firstOf,
+  kidsOf,
+  measure,
+  recsOf,
+  selKind,
+  ticket,
+} from './query'
 import type { ActionPayload } from './types'
 
 /*
@@ -80,6 +88,18 @@ function download(it: ImageItem, src: string) {
   a.remove()
 }
 
+/** A file made here (矢量化's SVG) saved under `name`. */
+function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.append(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
 function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text)
   return new Promise((resolve, reject) => {
@@ -119,7 +139,11 @@ export function createActions(c: Ctx) {
   }
 
   function act(id: string, extra?: Partial<ActionPayload>) {
-    if (c.readOnly && CHANGES_CANVAS.has(id)) return
+    // 撤销 and 重做 take back the pictures' tools on narrow cards too.
+    const step = id === 'undo' || id === 'redo'
+    if (c.readOnly && CHANGES_CANVAS.has(id) && !(step && editsPictures(c))) {
+      return
+    }
     if (id === 'rename') {
       const gid = extra?.ids?.[0] ?? firstOf(c.sel)
       if (gid != null && c.frames.has(gid)) c.fx.startRename(gid)
@@ -183,6 +207,16 @@ export function createActions(c: Ctx) {
       }
       case 'more':
         c.fx.openMore(p)
+        break
+      // Without a page to name it after its project: after the picture.
+      case 'save-svg':
+        if (p.svg) {
+          const name = (p.image?.label || 'svg').replaceAll(
+            /[\\/:*?"<>|\s]+/g,
+            '_'
+          )
+          saveFile(p.svg, `${name}-${c.L.vectorFile}.svg`)
+        }
         break
       case 'delete':
       case 'delete-frame':

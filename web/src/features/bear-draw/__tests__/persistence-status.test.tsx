@@ -143,7 +143,7 @@ describe('on the canvas pane', () => {
       project={p}
       dark={false}
       hidden={false}
-      readOnly={false}
+      narrow={false}
       chatHidden={false}
       canvasRef={() => {}}
       onShowChat={vi.fn()}

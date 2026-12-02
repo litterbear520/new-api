@@ -155,8 +155,11 @@ export function CanvasPane(props: {
   project: Project
   dark: boolean
   hidden: boolean
-  /** Narrow cards: the canvas is only looked at. */
-  readOnly: boolean
+  /**
+   * Narrow cards: the canvas is looked at, and a finished picture changed
+   * only with its own tools (裁剪, 调色, 翻转与旋转, 矢量化).
+   */
+  narrow: boolean
   chatHidden: boolean
   canvasRef: (handle: CanvasHandle | null) => void
   onShowChat: () => void
@@ -182,7 +185,7 @@ export function CanvasPane(props: {
         <CanvasView
           ref={props.canvasRef}
           project={p}
-          readOnly={props.readOnly || failed}
+          readOnly={failed || (props.narrow && 'pictures')}
           onEdit={props.onEdit}
           onMarked={props.onMarked}
           onUpload={props.onUpload}
@@ -190,7 +193,7 @@ export function CanvasPane(props: {
           onChat={props.onChat}
         />
       </div>
-      {p.scene.items.length === 0 && <EmptyCanvas readOnly={props.readOnly} />}
+      {p.scene.items.length === 0 && <EmptyCanvas readOnly={props.narrow} />}
       {props.chatHidden && (
         <div className='bd-cvp-left'>
           <Tip label={t('Show the chat')} side='bottom'>

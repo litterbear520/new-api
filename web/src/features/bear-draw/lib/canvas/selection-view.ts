@@ -18,9 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { Item } from '../../types'
 import { union } from '../scene/layout'
+import { shownPixels } from '../scene/look'
 import { rotateVector } from '../scene/rotation'
 import type { Ctx, NodeRec } from './context'
 import { now, place, translate } from './dom'
+import { hasPictureBar } from './image-bar'
 import {
   drawnRect,
   firstOf,
@@ -101,7 +103,8 @@ function placeHandles(c: Ctx, it: Item | null, show: boolean) {
 }
 
 function sizeText(c: Ctx, n: NodeRec, live: boolean): string {
-  const { w, h } = n.it.natural
+  // A cropped picture: the pixels it shows.
+  const { w, h } = shownPixels(n.it)
   const size = `${w} × ${h}`
   if (live) return `${size} · ${Math.round((n.dw / w) * 100)}%`
   if (n.status === 'pending') return c.L.drawingSize(size)
@@ -164,7 +167,10 @@ export function renderSelection(c: Ctx) {
     (G?.type === 'drag' && G.started) ||
     (G?.type === 'move' && G.started) ||
     (G?.type === 'fdrag' && G.moved)
-  const showHandles = kind !== 'multi' && c.tool === 'select' && !carried
+  // 裁剪 has its own handles on the picture.
+  const cropping = c.picture?.kind === 'crop'
+  const showHandles =
+    kind !== 'multi' && c.tool === 'select' && !carried && !cropping
   d.boxPool.end()
 
   if (kind === 'multi' && bb) {
@@ -183,7 +189,9 @@ export function renderSelection(c: Ctx) {
   placeTurned(c, kind === 'multi' ? null : selItem(c))
 
   const markMode = c.tool === 'mark' && kind === 'image'
-  if (bb && label && !markMode && !labelHitsTitle(c, bb)) {
+  // The picture's toolbar takes the place under it, but not while it is resized.
+  const barUnder = hasPictureBar(c, selNode(c)) && G?.type !== 'resize'
+  if (bb && label && !markMode && !barUnder && !labelHitsTitle(c, bb)) {
     d.sizeL.style.display = ''
     if (d.sizeL.textContent !== label) d.sizeL.textContent = label
     d.sizeL.style.transform = `${translate(bb.x + bb.w / 2, bb.y + bb.h + 8)} translateX(-50%)`

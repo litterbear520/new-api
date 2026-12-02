@@ -28,9 +28,11 @@ import type {
   TextItem,
 } from '../../types'
 import type { Pool } from './dom'
+import type { ToolPrefs } from './image-tools'
 import type { CanvasLabels } from './labels'
 import type {
   ActionPayload,
+  ActionSpec,
   Camera,
   CommitBurst,
   CanvasOptions,
@@ -41,6 +43,7 @@ import type {
   MenuItem,
   NodeStatus,
   Point,
+  ReadOnly,
   Rect,
   SceneEdit,
   Tool,
@@ -101,6 +104,11 @@ export type NodeRec = {
   /** Width and height last written to the element. */
   sizedW: number
   sizedH: number
+  /** 调色: which adjusted part it shows (media.ts), and its URL once made. */
+  adjKey: string | null
+  adj: string | null
+  /** The file it last showed an adjusted part of: its parts go with it. */
+  adjFile: string | null
   dead: boolean
 }
 
@@ -362,6 +370,61 @@ export type Clip = {
   token: string
 }
 
+/** The picture tools that open on one picture (image-bar.ts). */
+export type PictureToolKind = 'transform' | 'crop' | 'adjust' | 'vectorize'
+
+/**
+ * The one picture tool open, on one picture (image-bar.ts): 翻转与旋转 or
+ * 裁剪 on its toolbar, 调色's panel beside it, 矢量化's dialog. Opening
+ * one ends the one before. Whenever the scene, the selection, read-only,
+ * the tool or the project changes, checkPicture decides whether it still
+ * fits, and endPicture is the one way it ends. The session itself is the
+ * ticket: what comes back late for it (its code, pixels, 自动, a worker)
+ * is dropped unless it is still `c.picture`.
+ */
+export type PictureSession = {
+  kind: PictureToolKind
+  id: string
+  /**
+   * The picture the tool works on: while its code loads, the newest one
+   * (the tool opens on that); then as it was when the tool opened.
+   */
+  seen: ImageItem
+  /** The tool once its code has loaded; 翻转与旋转 has none. */
+  tool: PictureTool | null
+}
+
+/** What a picture tool is given when it opens (crop.ts, adjust-panel.ts, vectorize.ts). */
+export type PictureOpen = {
+  /** The picture it works on. */
+  seen: ImageItem
+  /** Its session is still the one open. */
+  live: () => boolean
+  /** Ends its session (endPicture). */
+  end: () => void
+}
+
+/** A loaded picture tool. */
+export type PictureTool = {
+  /** 裁剪's form; image-bar.ts puts it on the toolbar. */
+  bar?: HTMLElement
+  /** The form's first field takes the focus (once it is on the toolbar). */
+  focus?: () => void
+  /** A dialog: the canvas leaves the keys alone. */
+  modal?: boolean
+  /**
+   * A press on the canvas off the tool's own elements; true when the tool
+   * takes it (the canvas then does nothing with it).
+   */
+  press?: (e: PointerEvent) => boolean
+  /** The picture changed in ways the tool follows (调色 undone, mirrored). */
+  sync?: (it: ImageItem) => void
+  /** Keeps the box's lines and handles their screen size (each frame). */
+  place?: () => void
+  /** Takes the tool away; what was not saved is dropped. Called once, by endPicture. */
+  close: () => void
+}
+
 export type MenuAt = {
   x: number
   y: number
@@ -433,6 +496,11 @@ export type Fx = {
     burst?: CommitBurst
   ) => void
   /**
+   * A picture tool's edit (裁剪, 调色, 翻转与旋转): sent also while only
+   * the pictures' tools may change the canvas (narrow cards).
+   */
+  commitPicture: (edit: SceneEdit) => void
+  /**
    * Draws the scene, or what the gesture makes of it; `page`: the page
    * gave a new scene. Returns the ids shown now and not before.
    */
@@ -458,7 +526,7 @@ export type Fx = {
   hideToast: () => void
   setSel: (ids: string[] | string | null) => void
   setTool: (tool: Tool) => void
-  setReadOnly: (on: boolean) => void
+  setReadOnly: (mode: ReadOnly) => void
   setSteps: (steps: { undo: boolean; redo: boolean }) => void
   placeNode: (n: NodeRec) => void
   placeFrame: (g: FrameRec) => void
@@ -477,6 +545,8 @@ export type Fx = {
   focus: (target: string[] | string | null, opt?: FocusOptions) => void
   scheduleFocus: () => void
   sharpen: () => void
+  /** Shows a picture's 调色, or its files again; `gone`: it leaves. */
+  syncAdjusted: (n: NodeRec, gone?: boolean) => void
   keepFraming: () => void
   zoomTo: (scale: number, opt?: { animate?: boolean }) => void
   zoomIn: () => void
@@ -551,6 +621,13 @@ export type Fx = {
   applyTheme: (theme: CanvasTheme) => void
   /** Shows the scene's background (or the theme's). */
   paintBackground: () => void
+  /** The editable picture toolbar (image-bar.ts). */
+  fillPictureBar: (n: NodeRec, actions: ActionSpec[]) => void
+  pictureKey: (n: NodeRec) => string
+  /** Ends the picture tool open, if any (the one way it ends). */
+  endPicture: () => void
+  /** Ends the picture tool open when it no longer fits the canvas. */
+  checkPicture: () => void
 }
 
 export type Ctx = {
@@ -570,6 +647,8 @@ export type Ctx = {
   missing: Set<string>
   marks: MarkStore
   readOnly: boolean
+  /** While read-only, a finished picture's tools still change it (narrow cards). */
+  pictureTools: boolean
   /** There is a step to undo, one to redo (setSteps). */
   steps: { undo: boolean; redo: boolean }
   cam: Camera
@@ -633,6 +712,8 @@ export type Ctx = {
   clip: Clip | null
   /** Selection the toolbar was built for. */
   tbKey: string
+  /** The picture bar the view last made room for (toolbar.ts placePictureBar). */
+  tbRoom: string
   /** A toolbar action to focus once the toolbar shows again. */
   tbFocus: string | null
   tbW: number
@@ -647,5 +728,11 @@ export type Ctx = {
   gesture: { s: number; p: Point | null }
   /** Minimap colours, read from the tokens. */
   colors: { ink: string; accent: string }
+  /** The picture toolbar's pinned tools (image-tools.ts). */
+  toolPrefs: ToolPrefs
+  /** The picture tool open. */
+  picture: PictureSession | null
+  /** 自定义工具栏 is open: the canvas leaves the keys alone. */
+  dialog: { close: () => void } | null
   fx: Fx
 }

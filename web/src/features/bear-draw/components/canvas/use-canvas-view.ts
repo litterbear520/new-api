@@ -43,6 +43,7 @@ import type {
   MarkState,
   MarkStore,
   Point,
+  ReadOnly,
   SceneEdit,
 } from '../../lib/canvas/types'
 import { editCanvas } from '../../lib/project-edit'
@@ -60,8 +61,11 @@ import { createHalftones, type Halftones } from './halftones'
 
 export type CanvasViewProps = CanvasCallbacks & {
   project: Project
-  /** Only looking (narrow cards): pan, zoom, select, nothing that changes it. */
-  readOnly?: boolean
+  /**
+   * Only looking: pan, zoom, select, nothing that changes it; 'pictures'
+   * (narrow cards): also a finished picture's own tools.
+   */
+  readOnly?: ReadOnly
 }
 
 /**
@@ -224,7 +228,7 @@ export function connectCanvas(host: HTMLElement, page: CanvasPage) {
 
   const cv: CanvasApi = createCanvas(host, {
     labels: page.labels,
-    readOnly: !!page.props().readOnly,
+    readOnly: page.props().readOnly ?? false,
     formatCost: page.formatCost,
     ...pictureFiles,
     renderPending: (slot, it) => halftones.mount(slot, it.id),
@@ -340,7 +344,7 @@ export function useCanvasView(props: CanvasViewProps) {
 
   // Only looking: no panel that changes the canvas.
   useEffect(() => {
-    cvRef.current?.setReadOnly(!!props.readOnly)
+    cvRef.current?.setReadOnly(props.readOnly ?? false)
     if (props.readOnly) setPanel(null)
   }, [props.readOnly])
 

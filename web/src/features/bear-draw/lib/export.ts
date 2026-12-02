@@ -23,8 +23,11 @@ import {
   stamp,
 } from '@/features/draw/lib/images'
 
-import type { ImageItem, ImageRef, Project } from '../types'
+import type { SavePicture } from '../components/canvas/save-sheet-state'
+import type { ImageItem, Project } from '../types'
 import { frame, imagesIn } from './canvas-model'
+import { isEdited, pictureLook } from './scene/look'
+import { rotatedBox } from './scene/rotation'
 import { makeZip, type ZipFile } from './zip'
 
 /*
@@ -122,18 +125,19 @@ async function decode(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
 
 type Rendered = { data: Uint8Array; w: number; h: number; png: boolean }
 
-/** One picture as delivered: cut to its size, JPEG (PNG when transparent). */
-async function render(
-  node: ImageItem,
-  img: ImageRef
-): Promise<Rendered | null> {
-  // Also a picture kept only in memory (storage was full).
-  const blob = await fullImageBlob(img.id)
+/**
+ * One picture as delivered, as it looks on the canvas: cut to its size,
+ * JPEG (PNG when transparent).
+ */
+async function render(node: ImageItem): Promise<Rendered | null> {
+  const img = node.img
+  if (!img) return null
+  const blob = await pictureBlob(node)
   if (!blob) return null
   const png = Boolean(img.clear)
   const type = png ? 'image/png' : 'image/jpeg'
   const target = parseSize(node.meta.size)
-  if (!target && blob.type === type) {
+  if (!target && blob.type === type && !isEdited(pictureLook(node))) {
     // Already the right format and size: keep the original bytes.
     return {
       data: new Uint8Array(await blob.arrayBuffer()),
@@ -176,6 +180,11 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
+/** 矢量化's 下载 SVG (T-42): 「项目名-矢量.svg」, `suffix` in the page's language. */
+export function downloadVector(svg: Blob, project: string, suffix: string) {
+  download(svg, `${safeName(project, FALLBACK_NAME)}-${suffix}.svg`)
+}
+
 /** Lets the page paint and take input between two pictures of a long job. */
 function yieldToMain(): Promise<void> {
   const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } })
@@ -201,7 +210,7 @@ export async function exportGroup(
     if (node.status !== 'ready' || !node.img) continue
     // cropping and encoding one picture is a long task: breathe between two
     if (files.length) await yieldToMain()
-    const pic = await render(node, node.img).catch(() => null)
+    const pic = await render(node).catch(() => null)
     if (!pic) continue
     files.push({
       name: exportFileName({
@@ -233,27 +242,44 @@ function pictureExt(blob: Blob): string {
 }
 
 /**
+ * The picture as it looks on the canvas: its own bytes (also when kept only
+ * in memory, storage being full), or a PNG drawn from them when it was
+ * cropped, adjusted, mirrored or turned there. The one way 下载, 导出这一组
+ * and the long-press sheet get a picture.
+ */
+async function pictureBlob(it: ImageItem): Promise<Blob | null> {
+  if (!it.img) return null
+  const file = await fullImageBlob(it.img.id)
+  const look = pictureLook(it)
+  if (!file || !isEdited(look)) return file
+  const { drawPicture } = await import('./picture-raster')
+  return drawPicture(file, look)
+}
+
+/**
  * 下载 on the canvas. One picture downloads as itself
  * (小熊画图-20261120-191224.jpg). Two or more go into one ZIP of the same
  * name, numbered in selection order (小熊画图-20261120-191224-1.jpg …):
- * browsers block a burst of separate downloads after the first. Original
- * bytes, unchanged. Returns how many pictures could not be read.
+ * browsers block a burst of separate downloads after the first. Each as it
+ * looks on the canvas: original bytes, or a PNG for one cropped, mirrored
+ * or turned there. Returns how many pictures could not be read.
  */
 export async function downloadPictures(
-  imageIds: string[],
+  pictures: ImageItem[],
   now = new Date()
 ): Promise<number> {
-  if (imageIds.length === 1) {
-    await downloadImage(imageIds[0])
+  const one = pictures.length === 1 ? pictures[0] : null
+  if (one?.img && !isEdited(pictureLook(one))) {
+    await downloadImage(one.img.id)
     return 0
   }
   const base = `${FALLBACK_NAME}-${stamp(now)}`
   const blobs: Blob[] = []
-  for (const id of imageIds) {
-    const blob = await fullImageBlob(id).catch(() => null)
+  for (const it of pictures) {
+    const blob = await pictureBlob(it).catch(() => null)
     if (blob) blobs.push(blob)
   }
-  const failed = imageIds.length - blobs.length
+  const failed = pictures.length - blobs.length
   if (blobs.length === 1) {
     download(blobs[0], `${base}.${pictureExt(blobs[0])}`)
   } else if (blobs.length > 1) {
@@ -267,6 +293,18 @@ export async function downloadPictures(
     download(makeZip(files, now), `${base}.zip`)
   }
   return failed
+}
+
+/** A finished picture for the long-press sheet: as it looks on the canvas. */
+export function savePicture(it: ImageItem): SavePicture {
+  const box = rotatedBox(it)
+  return {
+    key: it.id,
+    label: it.label,
+    w: box.w,
+    h: box.h,
+    read: () => pictureBlob(it),
+  }
 }
 
 /**
@@ -286,16 +324,17 @@ export function sharesToPhotos(): boolean {
 
 /**
  * The pictures as files, named as in the ZIP (小熊画图-20261120-191224-1.jpg
- * …), original bytes. Pictures that can't be read are left out.
+ * …), each as it looks on the canvas. Pictures that can't be read are left
+ * out.
  */
 export async function pictureFiles(
-  imageIds: string[],
+  pictures: ImageItem[],
   now = new Date()
 ): Promise<File[]> {
   const base = `${FALLBACK_NAME}-${stamp(now)}`
   const files: File[] = []
-  for (const id of imageIds) {
-    const blob = await fullImageBlob(id).catch(() => null)
+  for (const it of pictures) {
+    const blob = await pictureBlob(it).catch(() => null)
     if (!blob) continue
     const ext = pictureExt(blob)
     const type = ext === 'jpg' ? 'image/jpeg' : 'image/png'

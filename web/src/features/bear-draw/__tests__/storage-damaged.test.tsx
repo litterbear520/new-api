@@ -118,6 +118,40 @@ const damaged: Array<
     { crop: undefined, rotation: undefined, label: '' },
   ],
   [
+    'a picture cropped to nothing',
+    { kind: 'image', ...box, crop: { x: 0, y: 0, w: 0, h: 1 } },
+    { crop: undefined },
+  ],
+  [
+    'a picture cropped past its edge',
+    { kind: 'image', ...box, crop: { x: 0.5, y: 0, w: 0.8, h: 1 } },
+    { crop: undefined },
+  ],
+  [
+    'a picture mirrored and turned with strings',
+    { kind: 'image', ...box, flipX: 'yes', flipY: 1, rotation: '90' },
+    { flipX: undefined, flipY: undefined, rotation: undefined },
+  ],
+  [
+    'a picture adjusted with sliders this build does not know or out of range',
+    {
+      kind: 'image',
+      ...box,
+      adjustments: { light: 10, sparkle: 3, contrast: 500, grain: -4 },
+    },
+    { adjustments: { light: 10 } },
+  ],
+  [
+    'a picture adjusted with nothing left to keep',
+    { kind: 'image', ...box, adjustments: { sparkle: 3, glow: 0 } },
+    { adjustments: undefined },
+  ],
+  [
+    'a picture adjusted with a string',
+    { kind: 'image', ...box, adjustments: 'warm' },
+    { adjustments: undefined },
+  ],
+  [
     'a shape locked with a string',
     { kind: 'shape', ...box, color: '#eee', locked: 'yes' },
     { locked: undefined },
@@ -165,6 +199,43 @@ describe('a stored object with a damaged field', () => {
     expect((await read({ id: 'o', kind: 'text', text: 'hi' })).items).toEqual(
       []
     )
+  })
+
+  test('a part of the picture as crop is kept, with its mirroring and turn', async () => {
+    const crop = { x: 0.25, y: 0, w: 0.5, h: 1 }
+    const it = {
+      id: 'o',
+      kind: 'image',
+      ...box,
+      label: 'p',
+      status: 'ready',
+      natural: { w: 400, h: 100 },
+      meta: {},
+      crop,
+      flipX: true,
+      rotation: 90,
+    }
+    expect((await read(it)).items[0]).toMatchObject({
+      crop,
+      flipX: true,
+      rotation: 90,
+    })
+  })
+
+  test('a picture’s 调色 is kept as stored', async () => {
+    const adjustments = { exposure: -40, sharpness: 100, vignette: -100 }
+    const it = {
+      id: 'o',
+      kind: 'image',
+      ...box,
+      label: 'p',
+      status: 'ready',
+      natural: { w: 200, h: 100 },
+      meta: {},
+      adjustments,
+    }
+    const got = (await read(it)).items[0] as unknown as Record<string, unknown>
+    expect(got.adjustments).toEqual(adjustments)
   })
 
   test('a clean object comes back as stored', async () => {

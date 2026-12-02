@@ -30,12 +30,17 @@ import {
   parseSize,
   safeName,
 } from '../lib/export'
+import { drawPicture } from '../lib/picture-raster'
 import { sceneFromLegacy } from '../lib/scene/migrate'
 import { createContainer } from '../lib/scene/ops'
 import { settleScene } from '../lib/scene/settle'
 import type { CanvasNode, Project, Scene } from '../types'
 
 vi.mock('@/features/draw/lib/storage', () => ({ getImageBlob: vi.fn() }))
+// The drawing itself is checked in picture-raster.test.ts.
+vi.mock('../lib/picture-raster', () => ({
+  drawPicture: vi.fn(async () => new Blob(['drawn'], { type: 'image/png' })),
+}))
 
 describe('parseSize', () => {
   test('reads W×H, also with x', () => {
@@ -189,6 +194,57 @@ describe('exportGroup', () => {
     const text = await savedText()
     expect(text).toContain('淘宝-1-首图-1024x1024.jpg')
     expect(text).toContain('淘宝-2-细节图-1024x1024.jpg')
+  })
+
+  test('a picture edited on the canvas goes as it looks; the others as they are', async () => {
+    const p = project(['n1', 'n3'])
+    const turned: Project = {
+      ...p,
+      scene: {
+        ...p.scene,
+        items: p.scene.items.map((it) =>
+          it.id === 'n1' && it.kind === 'image' ? { ...it, rotation: 90 } : it
+        ),
+      },
+    }
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 1024, height: 600, close: () => {} }))
+    )
+    const context = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockImplementation(
+        () =>
+          ({
+            fillRect: () => {},
+            drawImage: () => {},
+          }) as never
+      )
+    const encode = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      .mockImplementation(function (
+        this: HTMLCanvasElement,
+        done: BlobCallback,
+        type?: string
+      ) {
+        done(new Blob([`${this.width}x${this.height}`], { type }))
+      })
+    try {
+      expect(await exportGroup(turned, 'g1')).toBe(2)
+      const [file, look] = vi.mocked(drawPicture).mock.calls[0]
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(
+        new Uint8Array([0xff, 0xd8, 1])
+      )
+      expect(look.rotation).toBe(90)
+      expect(vi.mocked(drawPicture)).toHaveBeenCalledTimes(1)
+      const text = await savedText()
+      expect(text).toContain('淘宝-1-首图-1024x600.jpg')
+      expect(text).toContain('淘宝-2-细节图-1024x1024.jpg')
+    } finally {
+      vi.unstubAllGlobals()
+      context.mockRestore()
+      encode.mockRestore()
+    }
   })
 
   test('nothing ready: no download and 0', async () => {

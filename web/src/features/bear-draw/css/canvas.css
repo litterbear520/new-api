@@ -213,6 +213,11 @@ For commercial licensing, please contact support@quantumnous.com
   background: var(--bd-cv-card);
   box-shadow: var(--bd-cv-img-shadow);
 }
+/* A cropped picture's image is wider than its box (media.ts showLook):
+   not held to the box's width by base.css's `.bd img`. */
+.bd .bd-cv-img {
+  max-width: none;
+}
 .bd-cv-img {
   width: 100%;
   height: 100%;
@@ -1159,6 +1164,8 @@ For commercial licensing, please contact support@quantumnous.com
   z-index: 6;
   min-width: 188px;
   max-width: 300px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   border-radius: 12px;
   background: var(--bd-cv-menu-bg);
@@ -1561,6 +1568,557 @@ For commercial licensing, please contact support@quantumnous.com
     crosshair;
 }
 
+/* ---------- picture tools (image-bar.ts, crop.ts, tool-customizer.ts) ---------- */
+.bd-cv-tb-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.bd-cv-tb-btn:disabled:hover {
+  background: none;
+  color: var(--bd-ink2);
+}
+.bd-cv-tb-btn[aria-pressed='true'],
+.bd-cv-tb-btn[aria-expanded='true'] {
+  background: var(--bd-sel);
+  color: var(--bd-ink);
+}
+.bd-cv-tb-name {
+  padding: 0 8px 0 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--bd-ink);
+}
+.bd-cv-tb-angle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 4px;
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+}
+.bd-cv-tb-angle input,
+.bd-cv-crop-field input,
+.bd-cv-crop-ratio {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--bd-bd2);
+  border-radius: 8px;
+  background: var(--bd-s1);
+  color: var(--bd-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.bd-cv-tb-angle input {
+  width: 52px;
+  text-align: right;
+}
+.bd-cv-crop-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 4px;
+}
+.bd-cv-crop-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--bd-ink3);
+}
+.bd-cv-crop-field input {
+  width: 68px;
+}
+.bd-cv-crop-end {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+/* The box over the picture: lines and handles keep their screen size
+   (--bd-cv-k is 1 / zoom). The shade stops at the picture's edges, the
+   handles reach past them. */
+.bd-cv-node.is-cropping {
+  z-index: 5;
+}
+.bd-cv.is-cropping .bd-cv-gt {
+  pointer-events: none;
+}
+.bd-cv-crop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  cursor: crosshair;
+  touch-action: none;
+}
+.bd-cv-crop-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.bd-cv-crop-shade {
+  position: absolute;
+  box-shadow: 0 0 0 100000px rgb(0 0 0 / 0.5);
+}
+.bd-cv-crop-sel {
+  position: absolute;
+  outline: calc(1.5px * var(--bd-cv-k, 1)) solid #fff;
+  cursor: move;
+}
+.bd-cv-crop-hd {
+  position: absolute;
+  width: calc(12px * var(--bd-cv-k, 1));
+  height: calc(12px * var(--bd-cv-k, 1));
+  margin: calc(-6px * var(--bd-cv-k, 1)) 0 0 calc(-6px * var(--bd-cv-k, 1));
+  border-radius: calc(3px * var(--bd-cv-k, 1));
+  background: #fff;
+  box-shadow: 0 0 0 calc(1px * var(--bd-cv-k, 1)) rgb(0 0 0 / 0.35);
+}
+.bd-cv-crop-hd.is-nw {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+.bd-cv-crop-hd.is-ne {
+  left: 100%;
+  top: 0;
+  cursor: nesw-resize;
+}
+.bd-cv-crop-hd.is-sw {
+  left: 0;
+  top: 100%;
+  cursor: nesw-resize;
+}
+.bd-cv-crop-hd.is-se {
+  left: 100%;
+  top: 100%;
+  cursor: nwse-resize;
+}
+/* 自定义工具栏: a modal dialog over the canvas. */
+.bd-cv-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.32);
+}
+.bd-cv-dlg {
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--bd-cv-menu-bg);
+  color: var(--bd-ink);
+  box-shadow:
+    0 0 0 1px var(--bd-cv-glass-bd),
+    var(--bd-shadow-pop);
+}
+.bd-cv-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.bd-cv-dlg-head > div {
+  flex: 1;
+}
+.bd-cv-dlg-head h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.bd-cv-dlg-head p {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--bd-ink3);
+}
+.bd-cv-dlg-btn {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--bd-ink2);
+}
+.bd-cv-dlg-btn:hover {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-cv-dlg-btn.is-icon {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.bd-cv-dlg-btn.is-primary {
+  background: var(--bd-accent);
+  color: var(--bd-on-accent);
+}
+.bd-cv-dlg-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--bd-s1);
+  box-shadow: inset 0 0 0 1px var(--bd-bd);
+}
+.bd-cv-dlg-fixed,
+.bd-cv-dlg-pin,
+.bd-cv-dlg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bd-cv-dlg-fixed {
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+}
+.bd-cv-dlg-chip {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--bd-ink);
+  cursor: grab;
+  touch-action: none;
+}
+.bd-cv-dlg-chip:hover {
+  background: var(--bd-hov);
+}
+.bd-cv-dlg-unpin {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--bd-ink3);
+}
+.bd-cv-dlg-unpin:hover {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-cv-dlg-unpin .bd-cv-i {
+  width: 12px;
+  height: 12px;
+}
+.bd-cv-dlg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.bd-cv-dlg-tool {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--bd-ink);
+  text-align: left;
+  box-shadow: inset 0 0 0 1px var(--bd-bd);
+}
+.bd-cv-dlg-tool span {
+  flex: 1;
+}
+.bd-cv-dlg-soon {
+  font-size: 11px;
+  color: var(--bd-ink3);
+  white-space: nowrap;
+}
+.bd-cv-dlg-tool > .bd-cv-i:last-child {
+  color: var(--bd-ink3);
+  opacity: 0.35;
+}
+.bd-cv-dlg-tool:hover {
+  background: var(--bd-hov);
+}
+.bd-cv-dlg-tool[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--bd-accent);
+}
+.bd-cv-dlg-tool[aria-pressed='true'] > .bd-cv-i:last-child {
+  color: var(--bd-accent);
+  opacity: 1;
+}
+.bd-cv-dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bd-cv-dlg-foot label {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+@container bd-cv (max-width: 640px) {
+  .bd-cv-dlg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 调色 (adjust-panel.ts): a panel at the canvas's top right; while a
+   slider moves, the preview covers the picture's image. */
+.bd-cv-adjust {
+  position: absolute;
+  top: 64px;
+  right: 12px;
+  z-index: 7;
+  width: min(260px, calc(100% - 24px));
+  height: min(400px, calc(100% - 140px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--bd-cv-menu-bg);
+  color: var(--bd-ink);
+  box-shadow:
+    0 0 0 1px var(--bd-cv-glass-bd),
+    var(--bd-shadow-pop);
+  overflow: hidden;
+  pointer-events: auto;
+}
+.bd-cv-adjust header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 8px 6px 14px;
+}
+.bd-cv-adjust header strong {
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bd-cv-adjust-btn {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--bd-ink2);
+}
+.bd-cv-adjust-btn .bd-cv-i {
+  width: 14px;
+  height: 14px;
+}
+.bd-cv-adjust-btn.is-icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.bd-cv-adjust-btn:hover,
+.bd-cv-adjust-btn[aria-pressed='true'] {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-cv-adjust-btn[hidden] {
+  display: none;
+}
+.bd-cv-adjust-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 12px 6px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bd-hov);
+}
+.bd-cv-adjust-tab {
+  flex: 1;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--bd-ink2);
+}
+.bd-cv-adjust-tab[aria-pressed='true'] {
+  background: var(--bd-cv-menu-bg);
+  color: var(--bd-ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.bd-cv-adjust-scroll {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px 12px;
+  overscroll-behavior: contain;
+}
+.bd-cv-adjust-scroll section + section {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--bd-bd);
+}
+.bd-cv-adjust-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--bd-ink2);
+}
+.bd-cv-adjust-row output {
+  font-variant-numeric: tabular-nums;
+  color: var(--bd-ink3);
+}
+.bd-cv-adjust-row input {
+  /*
+   * Filled from 0 to the value (adjust-panel.ts sliderFill), not from the
+   * left end, so a slider at 0 shows no change.
+   */
+  --bd-cv-track: linear-gradient(
+    to right,
+    var(--bd-cv-track-bg) var(--bd-fill-from, 0%),
+    var(--bd-accent) 0 var(--bd-fill-to, 0%),
+    var(--bd-cv-track-bg) 0
+  );
+  --bd-cv-track-bg: color-mix(in oklab, var(--bd-ink) 14%, transparent);
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.bd-cv-adjust-row input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bd-cv-track);
+}
+.bd-cv-adjust-row input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bd-cv-track);
+}
+.bd-cv-adjust-row input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bd-accent);
+  appearance: none;
+}
+.bd-cv-adjust-row input::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bd-accent);
+}
+/* Narrow cards: a sheet along the bottom, at most 45% of the canvas. */
+.bd-cv.is-picture-tools .bd-cv-adjust {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  height: min(400px, 45%);
+  border-radius: 16px 16px 0 0;
+}
+.bd-cv.is-picture-tools .bd-cv-adjust-scroll {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.bd-cv-adjust-pv {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.bd-cv-media.is-previewing > .bd-cv-img {
+  visibility: hidden;
+}
+
+/* 矢量化 (vectorize.ts): the traced picture, how it went, its colours,
+   one under another; the dialog stays on the canvas and the view gives up
+   height first. */
+.bd-cv-vector {
+  width: min(480px, 100%);
+  overflow: hidden;
+}
+.bd-cv-vector-view {
+  position: relative;
+  flex: 0 1 auto;
+  height: clamp(120px, 38vh, 360px);
+  min-height: 80px;
+  border-radius: 12px;
+  background: var(--bd-s1);
+  box-shadow: inset 0 0 0 1px var(--bd-bd);
+}
+/* Its own size, not base.css's `.bd img` and the reset's height: auto,
+   which let it grow past the view. */
+.bd .bd-cv-vector-view img {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  max-width: none;
+  object-fit: contain;
+}
+.bd-cv-vector-status,
+.bd-cv-vector .bd-cv-dlg-head,
+.bd-cv-vector .bd-cv-dlg-foot {
+  flex-shrink: 0;
+}
+.bd-cv-vector-view img:not([src]) {
+  display: none;
+}
+.bd-cv-vector-status {
+  font-size: 13px;
+  color: var(--bd-ink3);
+}
+.bd-cv-vector select {
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--bd-bd);
+  background: var(--bd-s1);
+  color: inherit;
+  font: inherit;
+}
+.bd-cv-dlg-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The pictures' tools by finger (narrow cards): 44 px to touch, crop
+   handles too. */
+.bd-cv.is-picture-tools .bd-cv-tb-btn {
+  min-width: 44px;
+  height: 44px;
+}
+.bd-cv.is-picture-tools .bd-cv-tb-name {
+  display: none;
+}
+/* Its fields too; at 16 px iOS does not zoom in on them. */
+.bd-cv.is-picture-tools .bd-cv-tb-angle input,
+.bd-cv.is-picture-tools .bd-cv-crop-field input,
+.bd-cv.is-picture-tools .bd-cv-crop-ratio {
+  height: 44px;
+  font-size: 16px;
+}
+.bd-cv.is-picture-tools .bd-cv-crop-hd::before {
+  content: '';
+  position: absolute;
+  inset: calc(-16px * var(--bd-cv-k, 1));
+}
+@media (pointer: coarse) {
+  .bd-cv-crop-hd::before {
+    content: '';
+    position: absolute;
+    inset: calc(-16px * var(--bd-cv-k, 1));
+  }
+}
+
 /* ---------- narrow (phones, collapsed panes) ---------- */
 @container bd-cv (max-width: 640px) {
   .bd-cv-tb-btn span {
@@ -1570,6 +2128,28 @@ For commercial licensing, please contact support@quantumnous.com
     width: 34px;
     padding: 0;
     justify-content: center;
+  }
+  /* 裁剪's and 旋转翻转's bars keep their words and fields readable; the
+     crop form goes onto two rows when the canvas is narrower than it. */
+  .bd-cv-tb-btn.is-text {
+    width: auto;
+    padding: 0 12px;
+  }
+  .bd-cv-tb-btn.is-text,
+  .bd-cv-tb-angle,
+  .bd-cv-crop-ratio,
+  .bd-cv-crop-field {
+    flex-shrink: 0;
+  }
+  .bd-cv-tb:has(.bd-cv-crop-form) {
+    max-width: calc(100cqw - 16px);
+    border-radius: 22px;
+  }
+  .bd-cv-crop-form {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
   }
   /* The tools along the bottom, the view bar above them at the left. */
   .bd-cv-tools {

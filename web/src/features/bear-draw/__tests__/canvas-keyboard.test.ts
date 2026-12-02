@@ -242,13 +242,14 @@ describe('toolbars take one Tab stop', () => {
     expect(stops()).toHaveLength(1)
     stops()[0].focus()
     press('ArrowRight')
-    const act = focused()?.dataset.act
-    expect(act).toBe('mark')
+    // 裁剪, then 调色: the tools pinned at first.
+    const name = () => focused()?.getAttribute('aria-label')
+    expect(name()).toBe('Adjust colors')
     // New labels rebuild the toolbar.
     cv.setLabels({ edit: 'Edit' })
     await nextFrame()
     expect(stops()).toHaveLength(1)
-    expect(focused()?.dataset.act).toBe(act)
+    expect(name()).toBe('Adjust colors')
   })
 })
 

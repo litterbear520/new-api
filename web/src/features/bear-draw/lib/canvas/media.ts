@@ -17,6 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { ImageItem } from '../../types'
+import { adjustmentsText } from '../scene/adjustments'
+import { pictureLook, WHOLE } from '../scene/look'
 import type { Ctx, NodeRec } from './context'
 import { esc, h, reduced, report } from './dom'
 import { ICONS } from './icons'
@@ -39,12 +41,54 @@ import type { FileSize, NodeStatus } from './types'
  * more screen pixels than the thumbnail has; then (once the camera rests)
  * the full picture is decoded off the main thread and swapped in. It never
  * goes back down, so zooming out again costs nothing.
+ *
+ * 调色: a picture with it shows its part of the file with the settings,
+ * worked out once from the full file (adjusted.ts, loaded with the first
+ * such picture), instead of the files; until then it shows them as usual.
  */
 
 /** The full picture takes over above this many screen px per thumbnail px. */
 const SHARPEN_AT = 1.15
 /** Before the thumbnail has decoded: its usual long side (draw/lib/images). */
 const THUMB_LONG = 640
+
+/**
+ * Shows the part of the file the picture crops to, mirrored (scene/look.ts):
+ * the image stretches past its box, which clips it, and mirrors about the
+ * middle of the part shown. Its turn is the node's. An adjusted picture's
+ * image is that part already (data-part).
+ */
+export function showLook(img: HTMLImageElement, it: ImageItem) {
+  const look = pictureLook(it)
+  const crop = img.dataset.part ? WHOLE : look.crop
+  const { flipX, flipY } = look
+  const st = img.style
+  const whole = crop === WHOLE
+  st.inset = whole ? '' : 'auto'
+  st.left = whole ? '' : `${(-100 * crop.x) / crop.w}%`
+  st.top = whole ? '' : `${(-100 * crop.y) / crop.h}%`
+  st.width = whole ? '' : `${100 / crop.w}%`
+  st.height = whole ? '' : `${100 / crop.h}%`
+  const flipped = flipX || flipY
+  st.transformOrigin = flipped
+    ? `${(crop.x + crop.w / 2) * 100}% ${(crop.y + crop.h / 2) * 100}%`
+    : ''
+  st.transform = flipped ? `scale(${flipX ? -1 : 1},${flipY ? -1 : 1})` : ''
+}
+
+/** 调色's preview over the picture while its panel is open. */
+export const PREVIEW = '.bd-cv-adjust-pv'
+
+/** Which adjusted part a picture shows (adjusted.ts); null without 调色. */
+export function adjustedKey(it: ImageItem): string | null {
+  const { adjustments, crop: r } = pictureLook(it)
+  if (!adjustments || !it.img) return null
+  return `${it.img.id}|${r.x},${r.y},${r.w},${r.h}|${adjustmentsText(adjustments)}`
+}
+
+let adjustedModule: Promise<typeof import('./adjusted')> | null = null
+/** One promise, so that uses and releases run in the order asked. */
+const adjusted = () => (adjustedModule ??= import('./adjusted'))
 
 /** Waits for the image to decode (or fail), then calls done. */
 async function whenDecoded(img: HTMLImageElement, done: () => void) {
@@ -75,12 +119,15 @@ export function createMedia(c: Ctx) {
   function wantsFull(n: NodeRec): boolean {
     const { w, h } = n.it.natural
     const thumbW = n.thumbW || w * Math.min(1, THUMB_LONG / Math.max(w, h))
-    const px = n.dw * c.cam.s * (window.devicePixelRatio || 1)
+    // A cropped picture shows a part of the file across its whole box.
+    const fileW = n.dw / (n.it.crop?.w ?? 1)
+    const px = fileW * c.cam.s * (window.devicePixelRatio || 1)
     return px > thumbW * SHARPEN_AT
   }
 
   /** Which file a finished picture should show now. */
   function pick(n: NodeRec): string | null {
+    if (n.adj) return n.adj
     const { thumb, full } = n
     if (!thumb || (full && n.shown === full)) return full
     // A project is opening and the camera isn't final: start small.
@@ -161,6 +208,7 @@ export function createMedia(c: Ctx) {
     img.alt = n.it.label
     img.draggable = false
     img.decoding = 'async'
+    if (src === n.adj) img.dataset.part = '1'
     n.want = src
     const done = () => {
       if (!ok()) return
@@ -172,16 +220,19 @@ export function createMedia(c: Ctx) {
         queueMicrotask(() => sharpenNode(n))
       }
       n.imgEl = img
-      m.className = 'bd-cv-media is-ready'
+      showLook(img, n.it)
+      // 调色's preview (adjust-panel.ts) stays over whatever image comes.
+      const preview = m.querySelector(`:scope > ${PREVIEW}`)
+      m.classList.remove('is-pending', 'is-failed')
+      m.classList.add('is-ready')
+      const old = [...m.children].filter((x) => x !== preview)
+      if (preview) preview.before(img)
+      else m.append(img)
       const animate = animateIn && !reduced()
       if (animate && c.o.revealer) {
-        const old = [...m.children]
-        m.append(img)
         void revealOver(n, img, old, ok)
       } else if (animate) {
-        const old = [...m.children]
         img.classList.add('bd-cv-reveal')
-        m.append(img)
         img.addEventListener(
           'animationend',
           () => {
@@ -191,7 +242,7 @@ export function createMedia(c: Ctx) {
           { once: true }
         )
       } else {
-        m.replaceChildren(img)
+        for (const x of old) x.remove()
       }
       hook(n)
     }
@@ -284,6 +335,44 @@ export function createMedia(c: Ctx) {
       c.fx.invalidate()
     }
     if (!c.G && !c.d.el.classList.contains('is-moving')) sharpenNode(n)
+    syncAdjusted(n)
+  }
+
+  /**
+   * A finished picture with 调色 shows its adjusted part once it is worked
+   * out; one that no longer has it shows its files again. `gone`: the
+   * picture leaves the canvas. When its file leaves (with it, or for
+   * another file), every part of that file no picture shows goes, whether
+   * or not the picture has 调色 now.
+   */
+  function syncAdjusted(n: NodeRec, gone = false) {
+    const key = !gone && n.status === 'ready' ? adjustedKey(n.it) : null
+    const file = gone ? null : (n.it.img?.id ?? null)
+    const left = n.adjFile !== file ? n.adjFile : null
+    if (left || key) n.adjFile = key ? file : null
+    if (key === n.adjKey) {
+      if (left) void adjusted().then((m) => m.releaseFile(left))
+      return
+    }
+    const old = n.adjKey
+    const shown = n.adj
+    n.adjKey = key
+    n.adj = null
+    if (old) void adjusted().then((m) => m.releaseAdjusted(old))
+    if (left) void adjusted().then((m) => m.releaseFile(left))
+    if (key) {
+      const it = n.it
+      const ok = ticket(c, () => !n.dead && n.adjKey === key)
+      void adjusted()
+        .then((m) => m.useAdjusted(key, it, () => fullUrl(n)))
+        .then((url) => {
+          if (!url || !ok()) return
+          n.adj = url
+          renderMedia(n, false)
+        })
+        .catch(report)
+    }
+    if (shown && !gone) renderMedia(n, false)
   }
 
   /** The full picture, if its thumbnail is on screen and looks soft. */
@@ -311,5 +400,5 @@ export function createMedia(c: Ctx) {
     for (const n of c.nodes.values()) sharpenNode(n)
   }
 
-  return { renderMedia, refreshPicture, fullUrl, sharpen }
+  return { renderMedia, refreshPicture, fullUrl, sharpen, syncAdjusted }
 }

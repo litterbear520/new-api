@@ -22,6 +22,7 @@ import { picturesByFrame, settleScene } from '../scene/settle'
 import type { Ctx } from './context'
 import { now, orderChildren } from './dom'
 import { clamp, MAX_S, MIN_S } from './geometry'
+import { editsPictures } from './query'
 import type { Camera, CommitBurst, MarkStore, SceneEdit } from './types'
 
 /*
@@ -60,6 +61,7 @@ export function createReconcile(c: Ctx) {
       return show(true)
     } finally {
       own = false
+      c.fx.checkPicture()
     }
   }
 
@@ -224,6 +226,8 @@ export function createReconcile(c: Ctx) {
 
   function reset(scene: Scene, camera: Camera | null, marks?: MarkStore) {
     c.fx.endGesture('cancel')
+    // A picture tool belongs to the last project's picture.
+    c.fx.endPicture()
     // A camera move not reported yet belongs to the last project.
     c.fx.flushCamera()
     window.clearTimeout(c.timers.mov)
@@ -276,7 +280,20 @@ export function createReconcile(c: Ctx) {
     select?: readonly string[],
     burst?: CommitBurst
   ) {
-    if (c.readOnly || !c.alive) return
+    if (c.readOnly) return
+    send(edit, select, burst)
+  }
+
+  function commitPicture(edit: SceneEdit) {
+    if (editsPictures(c)) send(edit)
+  }
+
+  function send(
+    edit: SceneEdit,
+    select?: readonly string[],
+    burst?: CommitBurst
+  ) {
+    if (!c.alive) return
     committing = true
     const after = select ?? [...c.sel]
     try {
@@ -288,5 +305,5 @@ export function createReconcile(c: Ctx) {
     if (select) c.fx.setSel([...select])
   }
 
-  return { setScene, show, reset, commit }
+  return { setScene, show, reset, commit, commitPicture }
 }

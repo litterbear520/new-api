@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { FrameItem, Item } from '../../types'
-import { type Box, rotatedBox } from './rotation'
+import type { FrameItem, ImageItem, Item, Rect01 } from '../../types'
+import { type Box, rotatedBox, rotateVector } from './rotation'
 
 /*
  * How a frame in auto layout places its children: the old canvas's rows
@@ -113,20 +113,66 @@ export function bounds(list: readonly Item[]): Bounds | null {
 }
 
 /**
+ * The place a cropped picture keeps in an auto frame: its whole file's at
+ * the size it shows the part (w / crop.w by h / crop.h), turned as it is,
+ * so that cropping moves nothing. `dx`, `dy` are where the part's own box
+ * sits from that place's top-left: where the part is in the file, mirrored
+ * when the picture is. Sizes alone decide them, so laying out again lands
+ * on the same numbers.
+ */
+export function croppedPlace(
+  it: Pick<ImageItem, 'w' | 'h' | 'flipX' | 'flipY' | 'rotation'> & {
+    crop: Rect01
+  }
+): { w: number; h: number; dx: number; dy: number } {
+  const { crop } = it
+  const fullW = it.w / crop.w
+  const fullH = it.h / crop.h
+  const ox = (it.flipX ? 1 - crop.x - crop.w : crop.x) * fullW
+  const oy = (it.flipY ? 1 - crop.y - crop.h : crop.y) * fullH
+  const turned = rotatedBox({
+    x: 0,
+    y: 0,
+    w: fullW,
+    h: fullH,
+    rotation: it.rotation,
+  })
+  // From the whole's centre to the part's, turned with the picture.
+  const v = rotateVector(
+    ox + (it.w - fullW) / 2,
+    oy + (it.h - fullH) / 2,
+    it.rotation
+  )
+  return {
+    w: turned.w,
+    h: turned.h,
+    dx: (turned.w - it.w) / 2 + v.x,
+    dy: (turned.h - it.h) / 2 + v.y,
+  }
+}
+
+/**
  * The frame's children placed in rows from the frame's top-left corner, in
  * the order given, and the frame sized to hold them. A turned child is
- * placed by the upright box around it. Fixed sides keep their size.
- * Unchanged objects come back as the same objects.
+ * placed by the upright box around it, a cropped picture by its whole
+ * file's (croppedPlace). Fixed sides keep their size. Unchanged objects
+ * come back as the same objects.
  */
 export function layoutFrame(
   frame: FrameItem,
   children: readonly Item[]
 ): { frame: FrameItem; children: Item[] } {
-  const boxes = children.map(rotatedBox)
-  const rows = flow(boxes)
+  const places = children.map((child) => {
+    if (child.kind === 'image' && child.crop) {
+      return croppedPlace({ ...child, crop: child.crop })
+    }
+    const b = rotatedBox(child)
+    return { w: b.w, h: b.h, dx: child.x - b.x, dy: child.y - b.y }
+  })
+  const rows = flow(places)
   const placed = children.map((child, i) => {
-    const x = frame.x + rows.pos[i].x + (child.x - boxes[i].x)
-    const y = frame.y + rows.pos[i].y + (child.y - boxes[i].y)
+    const x = frame.x + rows.pos[i].x + places[i].dx
+    const y = frame.y + rows.pos[i].y + places[i].dy
     return x === child.x && y === child.y ? child : { ...child, x, y }
   })
   const w = frame.fixedWidth ? frame.w : rows.w

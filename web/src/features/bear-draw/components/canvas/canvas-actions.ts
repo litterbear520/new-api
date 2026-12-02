@@ -28,14 +28,16 @@ import type { ActionPayload, CanvasApi, MarkInfo } from '../../lib/canvas/types'
 import { retryPicture } from '../../lib/engine'
 import {
   downloadPictures,
+  downloadVector,
   pictureFiles,
+  savePicture,
   shareFiles,
   sharesToPhotos,
 } from '../../lib/export'
 import { editScene } from '../../lib/project-edit'
 import { adjustItem, removeObjects } from '../../lib/scene/ops'
 import { picturesByFrame, settleScene } from '../../lib/scene/settle'
-import type { Project } from '../../types'
+import type { ImageItem, Project } from '../../types'
 import { recordStep, takeBack } from './canvas-history'
 import { blocksDownloads, openSaveSheet } from './save-sheet-state'
 
@@ -155,15 +157,15 @@ async function offerShare(
 }
 
 /** Several pictures on a phone or tablet: the share sheet, else the ZIP. */
-async function shareToPhotos(x: ActionContext, ids: string[]) {
+async function shareToPhotos(x: ActionContext, pictures: ImageItem[]) {
   const failed = () => x.cv.toast(x.t('Download failed'))
   const fallBack = () =>
-    downloadPictures(ids)
+    downloadPictures(pictures)
       .then((n) => {
         if (n) failed()
       })
       .catch(failed)
-  const files = await pictureFiles(ids).catch(() => [])
+  const files = await pictureFiles(pictures).catch(() => [])
   if (!files.length) {
     failed()
     return
@@ -172,33 +174,27 @@ async function shareToPhotos(x: ActionContext, ids: string[]) {
     await fallBack()
     return
   }
-  if (files.length < ids.length) failed()
+  if (files.length < pictures.length) failed()
 }
 
 /**
  * One picture as itself, several as one ZIP (on a phone or tablet: the share
- * sheet, to save them to Photos); WeChat and QQ: long press.
+ * sheet, to save them to Photos); WeChat and QQ: long press. Each as it
+ * looks on the canvas (export.ts downloadPictures).
  */
 function download(x: ActionContext, p: ActionPayload) {
-  const ready = p.images.flatMap((n) =>
-    n.status === 'ready' && n.img
-      ? [{ id: n.img.id, label: n.label, w: n.img.w, h: n.img.h }]
-      : []
-  )
+  const ready = p.images.filter((n) => n.status === 'ready' && n.img)
   if (!ready.length) return
   if (blocksDownloads(navigator.userAgent)) {
-    openSaveSheet(ready)
+    openSaveSheet(ready.map(savePicture))
     return
   }
   if (ready.length > 1 && sharesToPhotos()) {
-    void shareToPhotos(
-      x,
-      ready.map((r) => r.id)
-    )
+    void shareToPhotos(x, ready)
     return
   }
   const failed = () => x.cv.toast(x.t('Download failed'))
-  downloadPictures(ready.map((r) => r.id))
+  downloadPictures(ready)
     .then((n) => {
       if (n) failed()
     })
@@ -262,6 +258,12 @@ export function runCanvasAction(
       return false
     case 'download':
       download(x, p)
+      return false
+    case 'save-svg':
+      if (p.svg) {
+        const title = x.project.title || x.t('Untitled project')
+        downloadVector(p.svg, title, x.t('vector'))
+      }
       return false
     case 'upload':
       x.pickFiles()

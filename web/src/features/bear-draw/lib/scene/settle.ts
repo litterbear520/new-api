@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { FrameItem, GroupItem, ImageItem, Item, Scene } from '../../types'
+import { hasAdjustments } from './adjustments'
 import { bounds, imageBox, layoutFrame } from './layout'
 
 /*
@@ -98,7 +99,7 @@ function depthOf(item: Item, byId: ReadonlyMap<string, Item>): number {
 
 /**
  * The scene with every value other fields decide worked out again:
- * pictures without a crop take the box of their pixel size (a picture the
+ * 调色 with no slider moved goes, pictures without a crop take the box of their pixel size (a picture the
  * user sized keeps its width), then containers from the innermost out: a
  * group fits around its objects, an auto frame lays them out in rows and
  * sizes itself (a fixed side keeps its size), and a frame's subtitle counts
@@ -110,8 +111,16 @@ export function settleScene(scene: Scene): Scene {
   const members = membersOf(d)
 
   d.forEach((it, i) => {
-    if (it.kind !== 'image' || it.crop) return
-    d[i] = patch(it, imageBox(it.natural, it.sized ? it.w : undefined))
+    if (it.kind !== 'image') return
+    if (it.adjustments && !hasAdjustments(it.adjustments)) {
+      // Two tabs' merge or an undo can leave 调色 with no slider moved,
+      // which is no 调色: no field (T-28).
+      const bare: ImageItem = { ...it }
+      delete bare.adjustments
+      d[i] = bare
+    }
+    if (it.crop) return
+    d[i] = patch(d[i], imageBox(it.natural, it.sized ? it.w : undefined))
   })
 
   const byId = new Map(d.map((it) => [it.id, it]))

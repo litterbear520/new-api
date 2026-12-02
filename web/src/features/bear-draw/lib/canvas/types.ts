@@ -109,7 +109,12 @@ export type ActionPayload = {
   marksOnly?: boolean
   /** rename: the new frame title. */
   title?: string
+  /** save-svg: 矢量化's picture (image/svg+xml). */
+  svg?: Blob
 }
+
+/** See CanvasOptions.readOnly. */
+export type ReadOnly = boolean | 'pictures'
 
 /** A button of the floating toolbar. */
 export type ActionSpec = {
@@ -160,8 +165,10 @@ export type CanvasOptions = {
   /**
    * Only looking: pan, zoom, select and the actions that leave the canvas
    * as it is (download, cite, compare, copy the prompt, export).
+   * 'pictures' (narrow cards): that, and a finished picture's own tools
+   * (裁剪, 调色, 翻转与旋转, 矢量化) on its toolbar.
    */
-  readOnly?: boolean
+  readOnly?: ReadOnly
   imageActions?: ActionSpec[]
   frameActions?: ActionSpec[]
   multiActions?: ActionSpec[]
@@ -239,7 +246,7 @@ export type CanvasApi = {
   focus: (ids: string[] | string | null, opt?: FocusOptions) => void
   setTool: (tool: Tool) => void
   getTool: () => Tool
-  setReadOnly: (on: boolean) => void
+  setReadOnly: (mode: ReadOnly) => void
   /** Whether 撤销 and 重做 have a step to take (their buttons are off without). */
   setSteps: (steps: { undo: boolean; redo: boolean }) => void
   zoomTo: (scale: number, opt?: { animate?: boolean }) => void

@@ -277,6 +277,9 @@ export function resizeImage(
     const w = Math.max(1, width)
     const moved = !!at && (at.x !== it.x || at.y !== it.y)
     if (it.sized && it.w === w && !moved) return it
-    return { ...it, sized: true, w, ...(moved ? at : {}) }
+    // settleScene gives an uncropped picture its height; a cropped one
+    // keeps its box, so its height follows here.
+    const h = it.crop ? (it.h * w) / it.w : it.h
+    return { ...it, sized: true, w, h, ...(moved ? at : {}) }
   })
 }

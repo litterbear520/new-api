@@ -28,6 +28,8 @@ import { createMaking } from './create'
 import { createDrag } from './drag'
 import { clamp, MAX_S, MIN_S } from './geometry'
 import { createGroups } from './groups'
+import { createImageBar } from './image-bar'
+import { readToolPrefs } from './image-tools'
 import { createInput } from './input'
 import { DEFAULT_LABELS, mergeLabels } from './labels'
 import { createMarkPanel } from './mark-panel'
@@ -55,7 +57,9 @@ import { wireCanvas } from './wire'
  * (圈选), compared, downloaded; texts, shapes, lines and frames can be
  * made, selected, moved, resized and turned, texts typed in place;
  * objects can be grouped, restacked, locked, duplicated, copied and
- * pasted. What the user changes
+ * pasted; a picture can be cropped, colour-adjusted, mirrored, turned and
+ * vectorized from its toolbar, whose tools the user picks (on narrow cards
+ * only those four, the canvas otherwise only looked at). What the user changes
  * goes back to the page as an edit of the scene (onCommit). See types.ts
  * for the API.
  */
@@ -84,6 +88,7 @@ export function createCanvas(
       set: (id, marks) => drafts.set(id, marks),
     },
     readOnly: false,
+    pictureTools: false,
     steps: { undo: false, redo: false },
     cam: { x: 80, y: 80, s: 1 },
     W: 0,
@@ -122,6 +127,7 @@ export function createCanvas(
     editing: null,
     clip: null,
     tbKey: '',
+    tbRoom: '',
     tbFocus: null,
     tbW: 0,
     tbH: 0,
@@ -132,6 +138,9 @@ export function createCanvas(
     touches: new Map(),
     gesture: { s: 1, p: null },
     colors: { ink: '#111', accent: '#3b82f6' },
+    toolPrefs: readToolPrefs(),
+    picture: null,
+    dialog: null,
     fx,
   }
   const d = c.d
@@ -192,6 +201,7 @@ export function createCanvas(
     ...createCommands(c),
     ...createCompare(c),
     ...createMinimap(c),
+    ...createImageBar(c),
     applyTheme,
     paintBackground,
   } satisfies Fx)
@@ -252,7 +262,7 @@ export function createCanvas(
   applyStaticLabels(d, c.L)
   fx.setMini(c.miniOn)
   fx.setTool('select')
-  fx.setReadOnly(!!opts.readOnly)
+  fx.setReadOnly(opts.readOnly ?? false)
   applyTheme(detectTheme())
 
   function destroy() {
@@ -262,6 +272,9 @@ export function createCanvas(
     // Text being typed is kept, as when it loses the focus.
     fx.commitText()
     fx.flushCamera()
+    fx.endPicture()
+    c.dialog?.close()
+    for (const n of c.nodes.values()) fx.syncAdjusted(n, true)
     c.alive = false
     if (c.raf) cancelAnimationFrame(c.raf)
     fx.stopCam()

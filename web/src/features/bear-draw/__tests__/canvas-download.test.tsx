@@ -32,8 +32,9 @@ import { SaveSheet } from '../components/canvas/save-sheet'
 import { blocksDownloads } from '../components/canvas/save-sheet-state'
 import { image } from '../lib/canvas-model'
 import type { CanvasApi } from '../lib/canvas/types'
+import type { PictureLook } from '../lib/scene/look'
 import { sceneFromLegacy } from '../lib/scene/migrate'
-import type { CanvasNode, Project } from '../types'
+import type { CanvasNode, ImageItem, Project } from '../types'
 
 /*
  * 下载 on the canvas: one picture as itself, several as one ZIP (Chrome
@@ -42,6 +43,15 @@ import type { CanvasNode, Project } from '../types'
  */
 
 vi.mock('@/features/draw/lib/storage', () => ({ getImageBlob: vi.fn() }))
+// The drawing itself is checked in picture-raster.test.ts.
+vi.mock('../lib/picture-raster', () => ({
+  drawPicture: vi.fn(
+    async (file: Blob, look: PictureLook) =>
+      new Blob([`drawn ${await file.text()} ${look.rotation}`], {
+        type: 'image/png',
+      })
+  ),
+}))
 vi.mock('sonner', () => ({ toast: vi.fn() }))
 
 const BYTES: Record<string, Blob> = {
@@ -76,7 +86,7 @@ const project = (): Project =>
 const t = ((k: string) => k) as unknown as TFunction
 const toast = vi.fn()
 
-function download(ids: string[]) {
+function download(ids: string[], change?: (it: ImageItem) => ImageItem) {
   const ctx: ActionContext = {
     project: project(),
     cb: {
@@ -89,7 +99,9 @@ function download(ids: string[]) {
     t,
     pickFiles: vi.fn(),
   }
-  const images = ids.flatMap((id) => image(ctx.project.scene, id) ?? [])
+  const images = ids
+    .flatMap((id) => image(ctx.project.scene, id) ?? [])
+    .map((it) => change?.(it) ?? it)
   const kind = ids.length > 1 ? 'multi' : 'image'
   runCanvasAction(ctx, 'download', { ids, kind, images })
 }
@@ -192,6 +204,27 @@ describe('下载 on the canvas', () => {
     expect(await saved[0].blob.text()).toBe('png-b')
   })
 
+  test('a picture turned on the canvas: a PNG of it as it looks (T-33)', async () => {
+    download(['a'], (it) => ({ ...it, rotation: 90 }))
+    await until(() => saved.length > 0)
+    expect(saved.map((s) => s.name)).toEqual(['小熊画图-20261120-191224.png'])
+    expect(await saved[0].blob.text()).toBe('drawn jpeg-a 90')
+  })
+
+  test('several, one cropped and mirrored: it is drawn, the others keep their bytes', async () => {
+    download(['a', 'b'], (it) =>
+      it.id === 'b'
+        ? { ...it, crop: { x: 0, y: 0, w: 0.5, h: 1 }, flipX: true }
+        : it
+    )
+    await until(() => saved.length > 0)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(await entries(saved[0].blob)).toEqual([
+      { name: '小熊画图-20261120-191224-1.jpg', text: 'jpeg-a' },
+      { name: '小熊画图-20261120-191224-2.png', text: 'drawn png-b 0' },
+    ])
+  })
+
   test('a picture that cannot be read is left out and reported once', async () => {
     vi.mocked(getImageBlob).mockImplementation(async (id) =>
       id === 'img-b' ? null : (BYTES[id] ?? null)
@@ -239,6 +272,27 @@ describe('下载 in WeChat and QQ', () => {
       true
     )
     expect(saved).toEqual([])
+  })
+
+  test('long press exports the edited pixels', async () => {
+    setUserAgent('MicroMessenger/8.0')
+    render(<SaveSheet />)
+    act(() => download(['a'], (it) => ({ ...it, rotation: 90 })))
+    const img = await screen.findByRole('img')
+    expect(img.getAttribute('src')).toMatch(/^data:image\/png;/)
+    // What the PNG holds: the file drawn as it looks (turned 90°).
+    const src = img.getAttribute('src') ?? ''
+    expect(atob(src.split(',')[1])).toBe('drawn jpeg-a 90')
+  })
+
+  test('long press of a picture not edited still gives its own bytes', async () => {
+    setUserAgent('MicroMessenger/8.0')
+    render(<SaveSheet />)
+    act(() => download(['a']))
+    const img = await screen.findByRole('img')
+    const src = img.getAttribute('src') ?? ''
+    expect(src).toMatch(/^data:image\/jpeg;/)
+    expect(atob(src.split(',')[1])).toBe('jpeg-a')
   })
 })
 

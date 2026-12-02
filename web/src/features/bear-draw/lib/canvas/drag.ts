@@ -24,6 +24,7 @@ import {
   groupTarget,
   lockedIn,
   moveItems,
+  rotateItem,
   selectionRoots,
 } from '../scene/ops'
 import { resizedFromCorner, rotateVector } from '../scene/rotation'
@@ -177,7 +178,7 @@ function userShaper(G: EditGesture): Shaper | null {
       if (G.deg === null) return null
       const { id } = G
       const rotation = G.deg || undefined
-      return (s) => ({ scene: settleScene(adjustItem(s, id, { rotation })) })
+      return (s) => ({ scene: settleScene(rotateItem(s, id, rotation)) })
     }
     default:
       return null

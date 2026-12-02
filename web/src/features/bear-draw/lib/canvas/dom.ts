@@ -62,6 +62,28 @@ export const isTyping = (t: EventTarget | null): boolean =>
     'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
   ) != null
 
+/** Inputs that take no text: no undo of their own. */
+const NO_TEXT = new Set([
+  'range',
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'color',
+  'file',
+  'image',
+])
+
+/** A field one types text into (it undoes its own typing). */
+export const takesText = (t: EventTarget | null): boolean => {
+  const el = closest(
+    t,
+    'input, textarea, [contenteditable]:not([contenteditable="false"])'
+  )
+  return !!el && !(el instanceof HTMLInputElement && NO_TEXT.has(el.type))
+}
+
 /** Nothing on the page has the keyboard. */
 export const nothingFocused = (): boolean => {
   const a = document.activeElement

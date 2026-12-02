@@ -164,6 +164,55 @@ describe('turning', () => {
   })
 })
 
+describe('turning keeps the frame an object is in', () => {
+  type Place = { x: number; y: number; w: number; h: number; frameId?: string }
+  const box = { x: 100, y: 150, w: 400, h: 40 }
+  const kinds: [string, (at: Place) => Item][] = [
+    ['a shape', (at) => shapeItem('o', at)],
+    ['a text', (at) => textItem('o', at)],
+    ['a line', (at) => lineItem('o', at)],
+    [
+      'a picture',
+      (at) => picture('o', { ...at, natural: { w: at.w, h: at.h } }),
+    ],
+  ]
+  const manual = (id: string, x: number) =>
+    frameItem(id, { x, layoutMode: 'manual', origin: 'user' })
+
+  test.each(kinds)(
+    '%s in a frame, turned to stick out of it, stays in it',
+    (_kind, make) => {
+      const v = showScene(
+        scene([manual('f', 0), make({ ...box, frameId: 'f' })])
+      )
+      v.cv.select(['o'])
+      // Centre (300, 170): from straight above to straight right is 90°,
+      // which makes it 400 high, past the frame's top and bottom.
+      turn(v.cv, [300, 100], [400, 170])
+      expect(find(v.scene().items, 'o')).toMatchObject({
+        rotation: 90,
+        frameId: 'f',
+      })
+    }
+  )
+
+  test.each(kinds)(
+    '%s outside a frame, turned to lie wholly in it, stays outside',
+    (_kind, make) => {
+      // 40 × 400 at 1300, -20, past the frame's top. Turned 90° about its
+      // centre (1320, 180), it is 400 × 40 at 1120, 160: inside the frame.
+      const v = showScene(
+        scene([manual('f', 1000), make({ x: 1300, y: -20, w: 40, h: 400 })])
+      )
+      v.cv.select(['o'])
+      turn(v.cv, [1320, 100], [1420, 180])
+      const it = find(v.scene().items, 'o')
+      expect(it?.rotation).toBe(90)
+      expect(it?.frameId).toBeUndefined()
+    }
+  )
+})
+
 describe('typing in a turned text', () => {
   const open = () => {
     const v = showScene(scene([textItem('t', { text: 'old', rotation: 45 })]))

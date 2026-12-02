@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { visibleItems } from '../scene/ops'
 import { CLIP_TYPE } from './commands'
 import type { Ctx } from './context'
-import { elOf, isTyping, modalOpen, nothingFocused } from './dom'
+import { elOf, isTyping, modalOpen, nothingFocused, takesText } from './dom'
 import { local, measure, toWorld } from './query'
 
 /*
@@ -57,7 +57,7 @@ export function createInput(c: Ctx) {
   const d = c.d
 
   function scope(): Scope | null {
-    if (modalOpen(d.el)) return null
+    if (c.dialog || c.picture?.tool?.modal || modalOpen(d.el)) return null
     const a = document.activeElement
     if (a === d.el) return 'canvas'
     if (a && d.el.contains(a)) return 'control'
@@ -217,7 +217,21 @@ export function createInput(c: Ctx) {
       c.fx.closeMenu(true)
       return
     }
-    if (isTyping(e.target)) return
+    // 裁剪 ends without cropping, also from its fields (T-14); 调色's
+    // panel closes (T-20).
+    const k = c.picture?.kind
+    if ((k === 'crop' || k === 'adjust') && e.key === 'Escape') {
+      e.preventDefault()
+      c.fx.endPicture()
+      return
+    }
+    if (isTyping(e.target)) {
+      // A slider, list or check box has no undo of its own: ⌘Z and ⌘⇧Z
+      // still undo and redo the canvas.
+      const z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey)
+      if (z && !e.altKey && !takesText(e.target)) commandKeys(e)
+      return
+    }
     if (e.key === ' ') {
       if (where === 'control') return
       e.preventDefault()
@@ -281,7 +295,9 @@ export function createInput(c: Ctx) {
     const m = c.menuEl
     if (!m) return
     const t = elOf(e.target)
-    if (t && (m.contains(t) || t.closest('[data-ui="zoom"]'))) return
+    // Their buttons close it themselves (the same press again closes it).
+    const toggle = '[data-ui="zoom"], [data-pic="tools"]'
+    if (t && (m.contains(t) || t.closest(toggle))) return
     c.fx.closeMenu()
   }
 

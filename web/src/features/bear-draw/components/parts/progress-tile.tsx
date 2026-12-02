@@ -25,7 +25,7 @@ import { Tip } from '@/features/draw/components/tip'
 import { useImageUrl } from '@/features/draw/hooks/use-image-url'
 import { useMoney } from '@/features/draw/hooks/use-money'
 import { useNow } from '@/features/draw/hooks/use-now'
-import { downloadImage } from '@/features/draw/lib/images'
+import { downloadImage, fullImageBlob } from '@/features/draw/lib/images'
 import { cn } from '@/lib/utils'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
@@ -167,7 +167,13 @@ function TileActions(props: {
   const save = () => {
     if (blocksDownloads(navigator.userAgent)) {
       openSaveSheet([
-        { id: img.id, label: props.item.label, w: img.w, h: img.h },
+        {
+          key: img.id,
+          label: props.item.label,
+          w: img.w,
+          h: img.h,
+          read: () => fullImageBlob(img.id),
+        },
       ])
       props.onSaveSheet()
       return

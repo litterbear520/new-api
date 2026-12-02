@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { onFile, pictureLook } from '../scene/look'
 import { burnMarks, type Burned } from './burn'
 import type { Ctx, MarkRec, NodeRec } from './context'
 import { closest, elOf, esc, report } from './dom'
@@ -114,7 +115,13 @@ export function createMarkPanel(c: Ctx) {
     // it come from the same ones, whatever is undone while it encodes.
     const it = n.it
     const { w, h } = it.natural
-    const marks = n.marks.map((m) => ({ ...m }))
+    // Drawn on the picture as it shows (cropped, mirrored): sent on its file.
+    const look = pictureLook(it)
+    const marks = n.marks.map((m) => {
+      const [ax, ay] = onFile(look, m.ax, m.ay)
+      const pts = m.pts.map(([u, v]) => onFile(look, u, v))
+      return { ...m, pts, ax, ay }
+    })
     const info: MarkInfo[] = marks.map((m) => ({
       n: m.n,
       note: m.note,
