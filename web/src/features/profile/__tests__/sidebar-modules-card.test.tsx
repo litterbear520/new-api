@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -33,7 +34,16 @@ describe('sidebar settings card', () => {
     vi.spyOn(api, 'get').mockResolvedValue({
       data: { success: true, data: {} },
     })
-    render(<SidebarModulesCard />)
+    // The card lists only what the site allows; empty = the default modules.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    client.setQueryData(['status'], { SidebarModulesAdmin: '' })
+    render(
+      <QueryClientProvider client={client}>
+        <SidebarModulesCard />
+      </QueryClientProvider>
+    )
 
     const area = await screen.findByRole('switch', { name: 'Console Area' })
     expect(area).toHaveAccessibleDescription('Data management and log viewing')

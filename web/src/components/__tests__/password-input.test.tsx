@@ -22,16 +22,24 @@ import { expect, test } from 'vitest'
 
 import { PasswordInput } from '../password-input'
 
-test('the visibility toggle names the action it will take and unmasks the value', async () => {
+test('the visibility toggle keeps its name, reports its pressed state and unmasks the value', async () => {
   const user = userEvent.setup()
   render(<PasswordInput aria-label='Password' defaultValue='secret-value' />)
   const input = screen.getByLabelText('Password')
+  const toggle = screen.getByRole('button', { name: 'Show password' })
   expect(input).toHaveAttribute('type', 'password')
+  expect(toggle).toHaveAttribute('aria-pressed', 'false')
 
-  await user.click(screen.getByRole('button', { name: 'Show password' }))
+  await user.click(toggle)
 
   expect(input).toHaveAttribute('type', 'text')
-  expect(
-    screen.getByRole('button', { name: 'Hide password' })
-  ).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Show password' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+
+  await user.click(toggle)
+
+  expect(input).toHaveAttribute('type', 'password')
+  expect(toggle).toHaveAttribute('aria-pressed', 'false')
 })

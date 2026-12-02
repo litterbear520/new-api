@@ -187,6 +187,18 @@ describe('pricing page', () => {
     )
   })
 
+  it('carries a chosen sort to the model page, so its back link keeps the order', async () => {
+    await renderPricing('/pricing/?sort=name')
+    const link = screen.getByRole('link', { name: 'chat-model' })
+    expect(link.getAttribute('href')).toContain('sort=name')
+  })
+
+  it('leaves the default Recommended sort out of the model link', async () => {
+    await renderPricing('/pricing/')
+    const link = screen.getByRole('link', { name: 'chat-model' })
+    expect(link.getAttribute('href')).not.toContain('sort=')
+  })
+
   it('starts a new search on page 1', async () => {
     serveManyModels()
     const router = await renderPricing('/pricing/?page=2', 'model-21')

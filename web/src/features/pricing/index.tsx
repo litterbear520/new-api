@@ -88,7 +88,7 @@ export function Pricing() {
   const filterSearch = useMemo<PricingSearch>(
     () => ({
       search: searchInput || undefined,
-      sort: sortBy === SORT_OPTIONS.NAME ? undefined : sortBy,
+      sort: sortBy === SORT_OPTIONS.RECOMMENDED ? undefined : sortBy,
       vendor: vendorFilter === FILTER_ALL ? undefined : vendorFilter,
       group: groupFilter === FILTER_ALL ? undefined : groupFilter,
       quotaType:

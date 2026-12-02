@@ -134,7 +134,8 @@ void bootstrapAuthentication().catch(() => undefined)
 prefetchSetupStatus()
 try {
   for (const match of router.matchRoutes(router.latestLocation)) {
-    const route = router.looseRoutesById[match.routeId]
+    const route =
+      router.routesById[match.routeId as keyof typeof router.routesById]
     if (route) router.loadRouteChunk(route)?.catch(() => undefined)
   }
 } catch {

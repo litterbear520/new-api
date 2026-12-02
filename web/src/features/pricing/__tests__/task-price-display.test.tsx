@@ -642,7 +642,7 @@ it('switches provider group prices, localized conditions and examples, and shows
   expect(within(panel).getByText('$0.5')).toBeVisible()
 })
 
-function renderModelDetails(target: PricingModel) {
+function renderModelDetails(target: PricingModel, ratio = 2) {
   vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -652,8 +652,8 @@ function renderModelDetails(target: PricingModel) {
     <QueryClientProvider client={client}>
       <ModelDetailsContent
         model={target}
-        groupRatio={{ default: 2 }}
-        usableGroup={{ default: { desc: '', ratio: 2 } }}
+        groupRatio={{ default: ratio }}
+        usableGroup={{ default: { desc: '', ratio } }}
         endpointMap={{}}
         autoGroups={[]}
         priceRate={1}
@@ -663,6 +663,36 @@ function renderModelDetails(target: PricingModel) {
     </QueryClientProvider>
   )
 }
+
+it('lists plugin prices and the ordinary token headline in a single 1x group', () => {
+  renderModelDetails(
+    {
+      ...model,
+      model_ratio: 1.5,
+      completion_ratio: 4,
+      billing_mode: undefined,
+      billing_expr: undefined,
+      ordinary_pricing: true,
+      billing_plugin_variants: [
+        {
+          plugin_key: 'alpha',
+          plugin_name: 'Alpha',
+          billing_expr: 'tier("music", u("clips") * 0.22)',
+          billing_usage_schema: { clips: { type: 'number', unit: 'count' } },
+        },
+      ],
+    },
+    1
+  )
+  // The group table is otherwise hidden for one 1x group; plugin tabs live in it.
+  expect(screen.getByRole('tab', { name: 'Alpha' })).toBeInTheDocument()
+  // The header sums up the ordinary token price, not the plugin's.
+  const terms = Array.from(
+    document.querySelectorAll('dl dt'),
+    (el) => el.textContent
+  )
+  expect(terms).toContain('Input')
+})
 
 it('shows the chat token price beside a plugin that cannot use it when ordinary requests still pay it', async () => {
   renderModelDetails({
@@ -683,9 +713,13 @@ it('shows the chat token price beside a plugin that cannot use it when ordinary 
       },
     ],
   })
-  // Ratio 1.5 is $3 / 1M input tokens; completion ratio 4 makes output $12.
-  expect(screen.getByText('$3')).toBeVisible()
-  expect(screen.getByText('$12')).toBeVisible()
+  // Ratio 1.5 is $3 / 1M input tokens; completion ratio 4 makes output $12,
+  // in the header and in the price table.
+  for (const price of ['$3', '$12']) {
+    const shown = screen.getAllByText(price)
+    expect(shown).toHaveLength(2)
+    for (const element of shown) expect(element).toBeVisible()
+  }
   expect(screen.queryByText('Not configured')).not.toBeInTheDocument()
   const ordinary = screen.getByRole('tab', { name: 'Default price' })
   expect(ordinary).toHaveAttribute('aria-selected', 'true')
@@ -806,7 +840,7 @@ it('summarises the model-level token price in list and card views when ordinary 
   const card = within(
     render(
       <QueryClientProvider client={client}>
-        <ModelCard model={dualUse} onClick={vi.fn()} />
+        <ModelCard model={dualUse} />
       </QueryClientProvider>
     ).container
   )
@@ -819,7 +853,8 @@ it('summarises the model-level token price in list and card views when ordinary 
   expect(card.getByText('Output').parentElement).toHaveTextContent(
     /\$12\s*\/\s*1M/
   )
-  expect(card.getByText('Token-based')).toBeVisible()
+  // Our cards name a billing mode only when it is not token-based.
+  expect(card.queryByText('Token-based')).not.toBeInTheDocument()
   expect(screen.queryByText(/Not configured/)).not.toBeInTheDocument()
   expect(screen.queryByText(/providers/)).not.toBeInTheDocument()
   expect(screen.queryByText(/price not configured/)).not.toBeInTheDocument()

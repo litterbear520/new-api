@@ -1607,20 +1607,22 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
     (!baseModel.billing_usage_schema ||
       simpleTaskPricing ||
       taskTiers.length === 0)
-  // The table above is the viewer's price unless they have several groups
-  // or their one group is priced differently
+  // The table above is the viewer's price unless they have several groups,
+  // their one group is priced differently, or plugins have prices of their own
+  // (their tabs live in the group section)
   const groups = getAvailableGroups(props.model, props.usableGroup)
   const showGroupPrices =
     groups.length > 1 ||
     groups.some(
       (group) => getConfiguredGroupRatio(props.groupRatio, group) !== 1
-    )
+    ) ||
+    Boolean(props.model.billing_plugin_variants?.length)
 
   return (
     <div className='@container/details space-y-8'>
       <ModelHeader model={props.model} />
       <ModelStatsStrip
-        model={props.model}
+        model={baseModel}
         priceRate={props.priceRate}
         usdExchangeRate={props.usdExchangeRate}
       />
