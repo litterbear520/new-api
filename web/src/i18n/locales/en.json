@@ -8868,7 +8868,6 @@
     "Top up, redeem a code and see your top-ups.": "Top up, redeem a code and see your top-ups.",
     "Order number": "Order number",
     "Credited amount": "Credited amount",
-    "Topped up, last 30 days": "Topped up, last 30 days",
     "{{count}} paid top-ups": "{{count}} paid top-ups",
     "Includes {{amount}} with an expiry date": "Includes {{amount}} with an expiry date",
     "{{amount}} expires on {{date}}": "{{amount}} expires on {{date}}",
@@ -9130,6 +9129,10 @@
     "X position": "X position",
     "Y position": "Y position",
     "Rotation": "Rotation",
-    "Edit object": "Edit object"
+    "Edit object": "Edit object",
+    "Total topped up": "Total topped up",
+    "Order status": "Order status",
+    "No orders with this status.": "No orders with this status.",
+    "Latest {{count}} orders only": "Latest {{count}} orders only"
   }
 }

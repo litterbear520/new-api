@@ -8868,7 +8868,6 @@
     "Top up, redeem a code and see your top-ups.": "Пополнение, коды пополнения и история пополнений.",
     "Order number": "Номер заказа",
     "Credited amount": "Зачислено",
-    "Topped up, last 30 days": "Пополнено за 30 дней",
     "{{count}} paid top-ups": "Оплачено: {{count}}",
     "Includes {{amount}} with an expiry date": "Из них {{amount}} со сроком действия",
     "{{amount}} expires on {{date}}": "{{amount}} сгорит {{date}}",
@@ -9130,6 +9129,10 @@
     "X position": "Координата X",
     "Y position": "Координата Y",
     "Rotation": "Угол поворота",
-    "Edit object": "Изменить объект"
+    "Edit object": "Изменить объект",
+    "Total topped up": "Всего пополнено",
+    "Order status": "Статус заказа",
+    "No orders with this status.": "Нет заказов с этим статусом.",
+    "Latest {{count}} orders only": "Только последние заказы: {{count}}"
   }
 }

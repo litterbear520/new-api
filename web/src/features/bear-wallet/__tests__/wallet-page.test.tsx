@@ -249,10 +249,7 @@ describe('wallet', () => {
     ).toBeInTheDocument()
     expect(await within(figures).findByText('¥10')).toBeInTheDocument()
     expect(within(figures).getByText('Paid top-ups: 1')).toBeInTheDocument()
-    // New API only returns the last 30 days of orders
-    expect(
-      within(figures).getByText('Topped up, last 30 days')
-    ).toBeInTheDocument()
+    expect(within(figures).getByText('Total topped up')).toBeInTheDocument()
 
     const deals = await screen.findByRole('button', { name: /^Starter pack/ })
     expect(deals).toHaveTextContent(
@@ -265,7 +262,10 @@ describe('wallet', () => {
     // Once in its column, once under the time for phones
     expect(await within(history).findAllByText('USR7NOold')).toHaveLength(2)
     expect(within(history).getByText('+$100')).toBeInTheDocument()
-    expect(within(history).getByText('Credited')).toBeInTheDocument()
+    // The badge in the table; the status filter has a Credited button too
+    expect(
+      within(within(history).getByRole('table')).getByText('Credited')
+    ).toBeInTheDocument()
     expect(within(history).getByText('Top-up bonus')).toBeInTheDocument()
 
     // the deals line opens the top-up dialog
@@ -275,7 +275,7 @@ describe('wallet', () => {
     ).toBeInTheDocument()
   })
 
-  it('lists orders older than 30 days, which New API hides', async () => {
+  it('counts and lists orders older than 30 days, which New API hides', async () => {
     const reply = vi.mocked(api.get).getMockImplementation()
     if (!reply) throw new Error('api.get is not mocked')
     vi.mocked(api.get).mockImplementation(async (url, config) => {
@@ -284,15 +284,99 @@ describe('wallet', () => {
       }
       return reply(url, config)
     })
+    topups = [PAID, { ...PAID, id: 2, trade_no: 'USR7NOolder', money: 50 }]
     await renderWallet(returning)
     const history = screen.getByRole('region', { name: 'Top-up history' })
     expect(await within(history).findAllByText('USR7NOold')).toHaveLength(2)
     expect(
       within(history).queryByText('No top-ups yet.')
     ).not.toBeInTheDocument()
-    expect(vi.mocked(api.get)).toHaveBeenCalledWith(
-      '/pay/topups?p=1&page_size=20'
-    )
+    const figures = screen.getByRole('region', { name: 'Wallet' })
+    expect(await within(figures).findByText('¥60')).toBeInTheDocument()
+    expect(within(figures).getByText('Paid top-ups: 2')).toBeInTheDocument()
+    // One read of pay-bridge serves the figure and the table
+    const reads = vi
+      .mocked(api.get)
+      .mock.calls.map(([url]) => url)
+      .filter(
+        (url) =>
+          url.startsWith('/pay/topups?') ||
+          url.startsWith('/api/user/topup/self?')
+      )
+    expect(reads).toEqual(['/pay/topups?p=1&page_size=100'])
+  })
+
+  it('filters the orders by status, leaving the total as it is', async () => {
+    topups = [
+      PAID,
+      { ...PAID, id: 2, trade_no: 'USR7NOunpaid', status: 'pending' },
+      { ...PAID, id: 3, trade_no: 'USR7NOexpired', status: 'expired' },
+    ]
+    await renderWallet(returning)
+    const history = screen.getByRole('region', { name: 'Top-up history' })
+    await within(history).findAllByText('USR7NOunpaid')
+    const filter = within(history).getByRole('group', { name: 'Order status' })
+    const shown = () =>
+      ['USR7NOold', 'USR7NOunpaid', 'USR7NOexpired'].filter(
+        (trade) => within(history).queryAllByText(trade).length > 0
+      )
+    expect(shown()).toEqual(['USR7NOold', 'USR7NOunpaid', 'USR7NOexpired'])
+
+    fireEvent.click(within(filter).getByRole('button', { name: 'Not paid' }))
+    expect(shown()).toEqual(['USR7NOunpaid'])
+    fireEvent.click(within(filter).getByRole('button', { name: 'Closed' }))
+    expect(shown()).toEqual(['USR7NOexpired'])
+    fireEvent.click(within(filter).getByRole('button', { name: 'Credited' }))
+    expect(shown()).toEqual(['USR7NOold'])
+    fireEvent.click(within(filter).getByRole('button', { name: 'All' }))
+    expect(shown()).toEqual(['USR7NOold', 'USR7NOunpaid', 'USR7NOexpired'])
+
+    const figures = screen.getByRole('region', { name: 'Wallet' })
+    expect(within(figures).getByText('¥10')).toBeInTheDocument()
+    expect(within(figures).getByText('Paid top-ups: 1')).toBeInTheDocument()
+  })
+
+  it('says when no order has the status picked', async () => {
+    await renderWallet(returning)
+    const history = screen.getByRole('region', { name: 'Top-up history' })
+    await within(history).findAllByText('USR7NOold')
+    fireEvent.click(within(history).getByRole('button', { name: 'Not paid' }))
+    expect(
+      within(history).getByText('No orders with this status.')
+    ).toBeInTheDocument()
+    expect(
+      within(history).queryByText('No top-ups yet.')
+    ).not.toBeInTheDocument()
+  })
+
+  it('offers no status filter before the first order', async () => {
+    topups = []
+    await renderWallet(returning)
+    const history = screen.getByRole('region', { name: 'Top-up history' })
+    expect(
+      await within(history).findByText('No top-ups yet.')
+    ).toBeInTheDocument()
+    expect(
+      within(history).queryByRole('group', { name: 'Order status' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('says the total covers only the latest 500 orders when there are more', async () => {
+    topups = Array.from({ length: 501 }, (_, i) => ({
+      ...PAID,
+      id: i + 1,
+      trade_no: `USR7NOrow-${i + 1}`,
+    }))
+    await renderWallet(returning)
+    const figures = screen.getByRole('region', { name: 'Wallet' })
+    expect(await within(figures).findByText('¥5,000')).toBeInTheDocument()
+    expect(
+      within(figures).getByText('Latest 500 orders only')
+    ).toBeInTheDocument()
+    const history = screen.getByRole('region', { name: 'Top-up history' })
+    expect(
+      within(history).getByText('Latest 500 orders only')
+    ).toBeInTheDocument()
   })
 
   it('tops up in a dialog: ¥100 with its bonus by default', async () => {
@@ -622,38 +706,35 @@ describe('wallet', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('keeps Show more focusable while the next page loads', async () => {
+  it('shows more of the status picked without asking pay-bridge again', async () => {
     const user = userEvent.setup()
-    topups = Array.from({ length: 21 }, (_, i) => ({
+    topups = Array.from({ length: 45 }, (_, i) => ({
       ...PAID,
       id: i + 1,
       trade_no: `USR7NOrow-${i + 1}`,
+      status: i % 2 ? 'pending' : 'success',
     }))
-    // The second page answers when the test says so.
-    let answer = () => {}
-    const reply = vi.mocked(api.get).getMockImplementation()
-    if (!reply) throw new Error('api.get is not mocked')
-    vi.mocked(api.get).mockImplementation(async (url, config) => {
-      if (url.startsWith('/pay/topups?p=2&')) {
-        await new Promise<void>((resolve) => {
-          answer = resolve
-        })
-      }
-      return reply(url, config)
-    })
     await renderWallet(returning)
     const history = screen.getByRole('region', { name: 'Top-up history' })
-    await within(history).findAllByText('USR7NOrow-20')
-    const more = within(history).getByRole('button', { name: 'Show more' })
+    await within(history).findAllByText('USR7NOrow-1')
+    fireEvent.click(within(history).getByRole('button', { name: 'Not paid' }))
+    expect(within(history).getAllByText('USR7NOrow-40')).toHaveLength(2)
+    expect(within(history).queryByText('USR7NOrow-42')).not.toBeInTheDocument()
+    const reads = () =>
+      vi
+        .mocked(api.get)
+        .mock.calls.filter(([url]) => url.startsWith('/pay/topups?')).length
+    const before = reads()
 
+    const more = within(history).getByRole('button', { name: 'Show more' })
     more.focus()
     await user.keyboard('{Enter}')
-
-    await waitFor(() => expect(more).toHaveAttribute('aria-disabled', 'true'))
-    expect(more).not.toBeDisabled()
-    expect(more).toHaveFocus()
-    answer()
-    expect(await within(history).findAllByText('USR7NOrow-21')).toHaveLength(2)
+    // 22 unpaid orders: 20, then the last 2, and the button goes
+    expect(within(history).getAllByText('USR7NOrow-44')).toHaveLength(2)
+    expect(
+      within(history).queryByRole('button', { name: 'Show more' })
+    ).not.toBeInTheDocument()
+    expect(reads()).toBe(before)
   })
 
   it('truncates a long order number inside its cell', async () => {

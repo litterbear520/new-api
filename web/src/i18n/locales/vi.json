@@ -8868,7 +8868,6 @@
     "Top up, redeem a code and see your top-ups.": "Nạp tiền, đổi mã và xem lịch sử nạp.",
     "Order number": "Mã đơn hàng",
     "Credited amount": "Số tiền được cộng",
-    "Topped up, last 30 days": "Đã nạp trong 30 ngày",
     "{{count}} paid top-ups": "{{count}} lần nạp",
     "Includes {{amount}} with an expiry date": "Gồm {{amount}} có hạn dùng",
     "{{amount}} expires on {{date}}": "{{amount}} hết hạn ngày {{date}}",
@@ -9130,6 +9129,10 @@
     "X position": "Tọa độ X",
     "Y position": "Tọa độ Y",
     "Rotation": "Góc xoay",
-    "Edit object": "Sửa đối tượng"
+    "Edit object": "Sửa đối tượng",
+    "Total topped up": "Tổng đã nạp",
+    "Order status": "Trạng thái đơn",
+    "No orders with this status.": "Không có đơn nào ở trạng thái này.",
+    "Latest {{count}} orders only": "Chỉ {{count}} đơn gần nhất"
   }
 }

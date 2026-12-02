@@ -16,46 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { money } from '@/features/bear-overview/lib/money'
-import { getUserBillingHistory } from '@/features/wallet/api'
-import type { TopupRecord } from '@/features/wallet/types'
 import { toIntlLocale } from '@/i18n/languages'
-import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
-import { walletKeys } from '../constants'
+import { useAllTopups } from '../hooks/use-all-topups'
 import { monthDay } from '../lib/format'
 import type { Pack } from '../lib/packs'
 import { yuan } from '../lib/rules'
-
-/**
- * Orders read to add up 近 30 天充值; nobody here has more. New API returns
- * only the last 30 days of a user's top-ups (topUpQueryWindowSeconds in
- * model/topup.go), so the figure cannot be an all-time total.
- */
-const SUM_PAGE_SIZE = 100
-const SUM_MAX_PAGES = 5
-
-/** Yuan paid and orders credited, over the orders New API returns */
-function sumPaid(records: TopupRecord[]): {
-  paid: number
-  count: number
-} {
-  let paid = 0
-  let count = 0
-  for (const record of records) {
-    if (record.status !== 'success') continue
-    paid += Number(record.money) || 0
-    count += 1
-  }
-  return { paid: Math.round(paid * 100) / 100, count }
-}
+import { paidTotal } from '../lib/topups'
 
 function Figure(props: {
   label: string
@@ -88,7 +62,7 @@ function Figure(props: {
   )
 }
 
-/** 可用额度 · 限时额度 · 近 30 天充值 */
+/** 可用额度 · 限时额度 · 累计充值 */
 export function WalletStats(props: {
   total: number | null
   low: boolean
@@ -99,23 +73,8 @@ export function WalletStats(props: {
 }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  const paid = useQuery({
-    queryKey: [...walletKeys.history, 'sum'],
-    queryFn: async () => {
-      const records: TopupRecord[] = []
-      for (let page = 1; page <= SUM_MAX_PAGES; page++) {
-        const res = requireServerSuccess(
-          await getUserBillingHistory(page, SUM_PAGE_SIZE)
-        )
-        const items = res.data?.items ?? []
-        records.push(...items)
-        if (items.length < SUM_PAGE_SIZE) break
-        if (records.length >= (res.data?.total ?? 0)) break
-      }
-      return sumPaid(records)
-    },
-    staleTime: 30 * 1000,
-  })
+  const topups = useAllTopups()
+  const paid = topups.data ? paidTotal(topups.data.items) : null
 
   let totalSub: ReactNode = null
   if (props.low) totalSub = props.runway
@@ -127,9 +86,14 @@ export function WalletStats(props: {
   const soonest = props.packs[0]
 
   let paidSub: ReactNode = null
-  if (paid.data) {
-    paidSub = t('Paid top-ups: {{count}}', { count: paid.data.count })
-  } else if (paid.isError) {
+  if (topups.data && paid) {
+    paidSub =
+      topups.data.total > topups.data.items.length
+        ? t('Latest {{count}} orders only', {
+            count: topups.data.items.length,
+          })
+        : t('Paid top-ups: {{count}}', { count: paid.count })
+  } else if (topups.isError) {
     paidSub = (
       <span className='inline-flex items-center gap-1.5'>
         {t('Failed to load')}
@@ -137,8 +101,8 @@ export function WalletStats(props: {
           variant='link'
           size='xs'
           className='h-auto p-0'
-          disabled={paid.isFetching}
-          onClick={() => void paid.refetch()}
+          disabled={topups.isFetching}
+          onClick={() => void topups.refetch()}
         >
           {t('Retry')}
         </Button>
@@ -171,9 +135,9 @@ export function WalletStats(props: {
         }
       />
       <Figure
-        label={t('Topped up, last 30 days')}
-        value={paid.data ? yuan(paid.data.paid, locale) : '–'}
-        loading={paid.isPending}
+        label={t('Total topped up')}
+        value={paid ? yuan(paid.paid, locale) : '–'}
+        loading={topups.isPending}
         sub={paidSub}
       />
     </section>

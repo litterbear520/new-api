@@ -8868,7 +8868,6 @@
     "Top up, redeem a code and see your top-ups.": "充值、兑换码和充值记录。",
     "Order number": "订单号",
     "Credited amount": "到账金额",
-    "Topped up, last 30 days": "近 30 天充值",
     "{{count}} paid top-ups": "共 {{count}} 笔",
     "Includes {{amount}} with an expiry date": "含限时额度 {{amount}}",
     "{{amount}} expires on {{date}}": "{{amount}} 在 {{date}}过期",
@@ -9130,6 +9129,10 @@
     "X position": "X 坐标",
     "Y position": "Y 坐标",
     "Rotation": "旋转角度",
-    "Edit object": "位置和尺寸"
+    "Edit object": "位置和尺寸",
+    "Total topped up": "累计充值",
+    "Order status": "订单状态",
+    "No orders with this status.": "没有这个状态的订单。",
+    "Latest {{count}} orders only": "仅含最近 {{count}} 笔订单"
   }
 }

@@ -8868,7 +8868,6 @@
     "Top up, redeem a code and see your top-ups.": "Rechargez, utilisez un code d’échange et consultez vos recharges.",
     "Order number": "Numéro de commande",
     "Credited amount": "Montant crédité",
-    "Topped up, last 30 days": "Rechargé sur 30 jours",
     "{{count}} paid top-ups": "{{count}} recharges payées",
     "Includes {{amount}} with an expiry date": "Dont {{amount}} avec date d’expiration",
     "{{amount}} expires on {{date}}": "{{amount}} expire le {{date}}",
@@ -9130,6 +9129,10 @@
     "X position": "Position X",
     "Y position": "Position Y",
     "Rotation": "Angle de rotation",
-    "Edit object": "Modifier l'objet"
+    "Edit object": "Modifier l'objet",
+    "Total topped up": "Total rechargé",
+    "Order status": "Statut de la commande",
+    "No orders with this status.": "Aucune commande avec ce statut.",
+    "Latest {{count}} orders only": "Seulement les {{count}} dernières commandes"
   }
 }

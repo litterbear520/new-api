@@ -16,9 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
@@ -34,45 +34,22 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import type {
-  ApiResponse,
-  BillingHistoryResponse,
-  PaymentMethod,
-  TopupRecord,
-} from '@/features/wallet/types'
-import { toIntlLocale } from '@/i18n/languages'
-import { api } from '@/lib/api'
-import { requireServerSuccess } from '@/lib/server-error-message'
 
-import { HISTORY_PAGE_SIZE, TOPUP_HISTORY_URL, walletKeys } from '../constants'
+import '@/features/bear-overview/bear-overview.css'
+import { Segmented } from '@/features/bear-overview/components/segmented'
+import type { PaymentMethod, TopupRecord } from '@/features/wallet/types'
+import { toIntlLocale } from '@/i18n/languages'
+import { cn } from '@/lib/utils'
+
+import { HISTORY_PAGE_SIZE, walletKeys } from '../constants'
+import { useAllTopups } from '../hooks/use-all-topups'
 import { orderTime, usd } from '../lib/format'
 import type { Pack } from '../lib/packs'
 import { yuan } from '../lib/rules'
+import { filterOrders, type OrderFilter } from '../lib/topups'
 import { PacksList } from './packs-list'
 
-/** One page of all the user's orders, newest first */
-async function getAllTopups(
-  page: number,
-  pageSize: number
-): Promise<ApiResponse<BillingHistoryResponse>> {
-  const params = new URLSearchParams({
-    p: page.toString(),
-    page_size: pageSize.toString(),
-  })
-  const res = await api.get(`${TOPUP_HISTORY_URL}?${params.toString()}`)
-  return res.data
-}
-
 const SKELETON_ROWS = ['w-24', 'w-32', 'w-20'] as const
-
-function uniqueById(records: TopupRecord[] = []): TopupRecord[] {
-  const seen = new Set<number>()
-  return records.filter((record) => {
-    if (seen.has(record.id)) return false
-    seen.add(record.id)
-    return true
-  })
-}
 
 function StatusCell(props: { status: TopupRecord['status'] }) {
   const { t } = useTranslation()
@@ -112,24 +89,13 @@ export function HistoryPanel(props: {
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const queryClient = useQueryClient()
   const sectionRef = useRef<HTMLElement>(null)
-  // One fixed-size page per "Show more": pay-bridge caps page_size at 100, so
-  // growing one page instead would stop at the 100th order.
-  const history = useInfiniteQuery({
-    queryKey: [...walletKeys.history, 'list'],
-    queryFn: async ({ pageParam }) => {
-      const res = requireServerSuccess(
-        await getAllTopups(pageParam, HISTORY_PAGE_SIZE)
-      )
-      return res.data ?? { items: [], total: 0 }
-    },
-    initialPageParam: 1,
-    getNextPageParam: (last, all) =>
-      last.items.length === HISTORY_PAGE_SIZE &&
-      all.length * HISTORY_PAGE_SIZE < last.total
-        ? all.length + 1
-        : undefined,
-    staleTime: 30 * 1000,
-  })
+  const topups = useAllTopups()
+  const [filter, setFilter] = useState<OrderFilter>('all')
+  const [shown, setShown] = useState(HISTORY_PAGE_SIZE)
+  const pick = (next: OrderFilter) => {
+    setFilter(next)
+    setShown(HISTORY_PAGE_SIZE)
+  }
   const methodName = (type: string) => {
     const listed = props.methods.find((item) => item.type === type)?.name
     if (listed) return listed
@@ -138,17 +104,19 @@ export function HistoryPanel(props: {
     return type
   }
 
-  // An order placed between two pages shifts the next one by a row.
-  const items = uniqueById(history.data?.pages.flatMap((page) => page.items))
+  const orders = topups.data?.items ?? []
+  const matching = filterOrders(orders, filter)
+  const items = matching.slice(0, shown)
+  const truncated = Boolean(topups.data && topups.data.total > orders.length)
 
   useEffect(() => {
-    if (props.focus && !history.isPending) {
+    if (props.focus && !topups.isPending) {
       sectionRef.current?.scrollIntoView({ block: 'start' })
     }
-  }, [props.focus, history.isPending])
+  }, [props.focus, topups.isPending])
 
   let body
-  if (history.isPending) {
+  if (topups.isPending) {
     body = SKELETON_ROWS.map((width) => (
       <TableRow key={width} className='hover:bg-transparent'>
         <TableCell className='ps-4 sm:ps-5'>
@@ -159,13 +127,13 @@ export function HistoryPanel(props: {
         </TableCell>
       </TableRow>
     ))
-  } else if (history.isError && !history.data) {
+  } else if (topups.isError && !topups.data) {
     body = (
       <TableRow className='hover:bg-transparent'>
         <TableCell colSpan={6} className='p-0 whitespace-normal'>
           <ErrorState
             title={t('Failed to load')}
-            // 近 30 天充值 shares the query key prefix; retry it too.
+            // 累计充值 reads the same orders; this retries both.
             onRetry={() =>
               void queryClient.invalidateQueries({
                 queryKey: walletKeys.history,
@@ -183,7 +151,9 @@ export function HistoryPanel(props: {
           colSpan={6}
           className='text-muted-foreground py-10 text-center'
         >
-          {t('No top-ups yet.')}
+          {orders.length
+            ? t('No orders with this status.')
+            : t('No top-ups yet.')}
         </TableCell>
       </TableRow>
     )
@@ -241,10 +211,27 @@ export function HistoryPanel(props: {
         <h2 id='bw-history-h' className='text-sm font-medium'>
           {t('Top-up history')}
         </h2>
+        {orders.length > 0 && (
+          <Segmented
+            label={t('Order status')}
+            value={filter}
+            options={[
+              { value: 'all', label: t('All') },
+              { value: 'success', label: t('Credited') },
+              { value: 'pending', label: t('Not paid') },
+              { value: 'closed', label: t('Closed') },
+            ]}
+            onChange={pick}
+            className='bo-vars ms-auto'
+          />
+        )}
         {props.isAdmin && (
           <Link
             to='/wallet/classic'
-            className='text-muted-foreground hover:text-foreground ms-auto text-xs hover:underline'
+            className={cn(
+              'text-muted-foreground hover:text-foreground text-xs hover:underline',
+              !orders.length && 'ms-auto'
+            )}
           >
             {t('Classic wallet: all users’ orders and admin tools')}
           </Link>
@@ -268,19 +255,21 @@ export function HistoryPanel(props: {
         </TableHeader>
         <TableBody>{body}</TableBody>
       </Table>
-      {history.hasNextPage && (
+      {matching.length > shown && (
         <div className='border-t px-4 py-2.5 text-center sm:px-5'>
           <Button
             variant='ghost'
             size='sm'
-            disabled={history.isFetching}
-            focusableWhenDisabled
-            className='aria-disabled:opacity-50'
-            onClick={() => void history.fetchNextPage()}
+            onClick={() => setShown((count) => count + HISTORY_PAGE_SIZE)}
           >
             {t('Show more')}
           </Button>
         </div>
+      )}
+      {truncated && (
+        <p className='text-muted-foreground border-t px-4 py-2.5 text-center text-xs sm:px-5'>
+          {t('Latest {{count}} orders only', { count: orders.length })}
+        </p>
       )}
     </section>
   )
