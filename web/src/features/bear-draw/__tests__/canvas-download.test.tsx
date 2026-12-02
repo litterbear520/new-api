@@ -30,7 +30,9 @@ import {
 } from '../components/canvas/canvas-actions'
 import { SaveSheet } from '../components/canvas/save-sheet'
 import { blocksDownloads } from '../components/canvas/save-sheet-state'
-import type { ActionPayload, CanvasApi, PublicNode } from '../lib/canvas/types'
+import { image } from '../lib/canvas-model'
+import type { CanvasApi } from '../lib/canvas/types'
+import { sceneFromLegacy } from '../lib/scene/migrate'
 import type { CanvasNode, Project } from '../types'
 
 /*
@@ -68,8 +70,7 @@ const project = (): Project =>
     cost: 0,
     messages: [],
     transcript: [],
-    groups: [],
-    nodes: [node('a'), node('b'), node('c')],
+    scene: sceneFromLegacy([], [node('a'), node('b'), node('c')]),
   }) as unknown as Project
 
 const t = ((k: string) => k) as unknown as TFunction
@@ -88,9 +89,9 @@ function download(ids: string[]) {
     t,
     pickFiles: vi.fn(),
   }
-  const nodes = ids.map((id) => ({ id, status: 'ready' }) as PublicNode)
+  const images = ids.flatMap((id) => image(ctx.project.scene, id) ?? [])
   const kind = ids.length > 1 ? 'multi' : 'image'
-  runCanvasAction(ctx, 'download', { ids, kind, nodes } as ActionPayload)
+  runCanvasAction(ctx, 'download', { ids, kind, images })
 }
 
 type Saved = { name: string; blob: Blob }

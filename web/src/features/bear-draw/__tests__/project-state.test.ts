@@ -22,7 +22,9 @@ import type { DrawRoom } from '@/features/draw/types'
 
 import { resultFor } from '../lib/agent/finish'
 import { composePrompt, needsConfirm } from '../lib/agent/plan'
+import { images } from '../lib/canvas-model'
 import { roomToProject } from '../lib/migrate'
+import { sceneFromLegacy } from '../lib/scene/migrate'
 import { settleProject } from '../lib/storage'
 import type { AgentMessage, PlanItem, Project } from '../types'
 
@@ -126,27 +128,29 @@ describe('settleProject after a reload', () => {
     cost: 0,
     messages: [running],
     transcript: [],
-    groups: [],
-    nodes: [
-      {
-        id: 'n1',
-        groupId: 'g',
-        status: 'pending',
-        w: 1,
-        h: 1,
-        label: 'A',
-        meta: {},
-      },
-      {
-        id: 'n2',
-        groupId: 'g',
-        status: 'pending',
-        w: 1,
-        h: 1,
-        label: 'B',
-        meta: {},
-      },
-    ],
+    scene: sceneFromLegacy(
+      [],
+      [
+        {
+          id: 'n1',
+          groupId: 'g',
+          status: 'pending',
+          w: 1,
+          h: 1,
+          label: 'A',
+          meta: {},
+        },
+        {
+          id: 'n2',
+          groupId: 'g',
+          status: 'pending',
+          w: 1,
+          h: 1,
+          label: 'B',
+          meta: {},
+        },
+      ]
+    ),
   }
 
   it('marks drawing pictures lost and queued ones stopped', () => {
@@ -158,14 +162,17 @@ describe('settleProject after a reload', () => {
     expect(
       part.type === 'progress' && part.items.map((it) => it.status)
     ).toEqual(['lost', 'stopped'])
-    expect(settled.nodes.map((n) => n.status)).toEqual(['failed', 'stopped'])
+    expect(images(settled.scene).map((n) => n.status)).toEqual([
+      'failed',
+      'stopped',
+    ])
   })
 
   it('leaves a project that waits for an answer untouched', () => {
     const waiting = {
       ...project,
       messages: [{ ...running, status: 'waiting' as const, parts: [] }],
-      nodes: [],
+      scene: sceneFromLegacy([], []),
     }
 
     expect(settleProject(waiting)).toBe(waiting)
@@ -353,7 +360,10 @@ describe('roomToProject', () => {
     const p = roomToProject(room)
 
     expect(p).toMatchObject({ id: 'mig-r1', migrated: true, cost: 0.012 })
-    expect(p.nodes[0]).toMatchObject({ status: 'ready', img: { id: 'img1' } })
+    expect(images(p.scene)[0]).toMatchObject({
+      status: 'ready',
+      img: { id: 'img1' },
+    })
     expect(p.messages.map((m) => m.role)).toEqual(['user', 'agent'])
     const user = p.messages[0]
     expect(user.role === 'user' && user.image?.ratio).toBe('1:1')

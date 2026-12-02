@@ -46,8 +46,7 @@ const project = (id: string, title = id): Project =>
     cost: 0,
     messages: [{ id: `${id}-m`, role: 'user', text: 'hi', refs: [], at: 1 }],
     transcript: [],
-    groups: [],
-    nodes: [],
+    scene: { v: 2, background: null, items: [] },
   }) as unknown as Project
 
 const full = () => new DOMException('full', 'QuotaExceededError')

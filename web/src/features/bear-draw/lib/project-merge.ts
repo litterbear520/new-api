@@ -16,17 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { Project } from '../types'
+import type { Item, Project, Scene } from '../types'
+import { blankDerived, settleScene } from './scene/settle'
 
 /*
  * Two tabs can change the same stored project. When the stored copy moved
  * on since this tab read it, both sides' changes are merged if they touch
  * different things: field by field, and item by item in lists of things
- * with ids (messages, parts, canvas nodes, frames). Something changed on
- * both sides in different ways can't be merged.
+ * with ids (messages, parts, canvas objects). Something changed on both
+ * sides in different ways can't be merged. The canvas merges without the
+ * values its other fields decide (settle.ts), which are worked out again.
  */
 
-const CONFLICT = Symbol('conflict')
+export const CONFLICT = Symbol('conflict')
 
 type Merged = unknown
 
@@ -63,48 +65,87 @@ function idsOf(list: unknown[]): string[] | null {
 const byId = (list: unknown[]) =>
   new Map(list.map((x) => [(x as Fields).id as string, x]))
 
-function sameOrder(a: string[], b: string[]): boolean {
+function sameOrder(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
-/** Order of the merged list: the side that moved or added things leads. */
-function listOrder(
-  base: string[],
-  mine: string[],
-  theirs: string[],
-  kept: Map<string, unknown>
+/**
+ * How a merge treats changes both sides made. `ordered`: both may add and
+ * restack (the canvas's objects; messages from two tabs can't be told
+ * apart in order). `theirsWin`: where both changed one thing, theirs stays.
+ */
+export type MergeRules = { ordered: boolean; theirsWin: boolean }
+
+const STRICT: MergeRules = { ordered: false, theirsWin: false }
+
+/**
+ * The merged order of a list: every id of `kept`. The ids `base` had keep
+ * the order of the side that changed their order (base's when neither
+ * did); an id one side added goes below the next id above it on that
+ * side, or on top. Null when both sides changed the order differently,
+ * unless theirs wins, or, for a list that is not `ordered`, when both
+ * sides added or restacked anything.
+ */
+export function mergeOrder(
+  base: readonly string[],
+  mine: readonly string[],
+  theirs: readonly string[],
+  kept: ReadonlySet<string>,
+  rules: MergeRules = STRICT
 ): string[] | null {
   const inBase = new Set(base)
-  const survivors = (ids: string[]) => ids.filter((id) => kept.has(id))
-  const old = (ids: string[]) => ids.filter((id) => inBase.has(id))
-  const om = survivors(mine)
-  const ot = survivors(theirs)
-  const ob = survivors(base)
-  const mineTouched = !sameOrder(old(om), ob) || old(om).length !== om.length
-  const theirsTouched = !sameOrder(old(ot), ob) || old(ot).length !== ot.length
-  if (!theirsTouched) return om
-  if (!mineTouched) return ot
-  return null
+  const old = (ids: readonly string[]) =>
+    ids.filter((id) => inBase.has(id) && kept.has(id))
+  const added = (ids: readonly string[]) =>
+    ids.some((id) => !inBase.has(id) && kept.has(id))
+  const ob = old(base)
+  const om = old(mine)
+  const ot = old(theirs)
+  const mineMoved = !sameOrder(om, ob)
+  const theirsMoved = !sameOrder(ot, ob)
+  const both = rules.ordered
+    ? mineMoved && theirsMoved && !sameOrder(om, ot)
+    : (mineMoved || added(mine)) && (theirsMoved || added(theirs))
+  if (both && !rules.theirsWin) return null
+  const out = theirsMoved ? ot : om
+  const placed = new Set(out)
+  for (const side of [mine, theirs]) {
+    for (let i = side.length - 1; i >= 0; i--) {
+      const id = side[i]
+      if (placed.has(id) || !kept.has(id)) continue
+      const above = side.slice(i + 1).find((x) => placed.has(x))
+      out.splice(above === undefined ? out.length : out.indexOf(above), 0, id)
+      placed.add(id)
+    }
+  }
+  return out
 }
 
-/** An item both sides added: fine only when it is the same item. */
-const addedBoth = (mine: unknown, theirs: unknown): Merged =>
-  sameValue(mine, theirs) ? mine : CONFLICT
-
-function mergeLists(base: unknown[], mine: unknown[], theirs: unknown[]) {
+/**
+ * The merge of three lists of things with ids, or CONFLICT: an item both
+ * sides added must be the same, and one deleted on one side unchanged on
+ * the other (where theirs wins, theirs decides both).
+ */
+function mergeLists(
+  base: unknown[],
+  mine: unknown[],
+  theirs: unknown[],
+  rules: MergeRules
+) {
   const b = idsOf(base)
   const m = idsOf(mine)
   const t = idsOf(theirs)
-  if (!b || !m || !t) return CONFLICT
+  if (!b || !m || !t) return rules.theirsWin ? theirs : CONFLICT
   const B = byId(base)
   const M = byId(mine)
   const T = byId(theirs)
   const kept = new Map<string, unknown>()
   for (const id of new Set([...b, ...m, ...t])) {
     if (M.has(id) && T.has(id)) {
-      const v = B.has(id)
-        ? merge3(B.get(id), M.get(id), T.get(id))
-        : addedBoth(M.get(id), T.get(id))
+      let v: Merged
+      if (B.has(id)) v = merge3(B.get(id), M.get(id), T.get(id), rules)
+      else if (sameValue(M.get(id), T.get(id)) || rules.theirsWin) v = T.get(id)
+      else v = CONFLICT
       if (v === CONFLICT) return CONFLICT
       kept.set(id, v)
     } else if (M.has(id) || T.has(id)) {
@@ -112,42 +153,120 @@ function mergeLists(base: unknown[], mine: unknown[], theirs: unknown[]) {
       // Added on one side: kept. Deleted on one side: gone, unless the
       // other side changed it meanwhile.
       if (!B.has(id)) kept.set(id, side)
-      else if (!sameValue(side, B.get(id))) return CONFLICT
+      else if (!sameValue(side, B.get(id))) {
+        if (!rules.theirsWin) return CONFLICT
+        if (T.has(id)) kept.set(id, side)
+      }
     }
   }
-  const order = listOrder(b, m, t, kept)
+  const order = mergeOrder(b, m, t, new Set(kept.keys()), rules)
   if (!order) return CONFLICT
   const out = order.map((id) => kept.get(id))
   if (sameOrder(order, m) && out.every((x, i) => x === mine[i])) return mine
   return out
 }
 
-function mergeFields(base: Fields, mine: Fields, theirs: Fields) {
+function mergeFields(
+  base: Fields,
+  mine: Fields,
+  theirs: Fields,
+  rules: MergeRules
+) {
   const out: Fields = {}
   for (const k of new Set([
     ...Object.keys(base),
     ...Object.keys(mine),
     ...Object.keys(theirs),
   ])) {
-    const v = merge3(base[k], mine[k], theirs[k])
+    const v = merge3(base[k], mine[k], theirs[k], rules)
     if (v === CONFLICT) return CONFLICT
     if (v !== undefined) out[k] = v
   }
   return out
 }
 
-function merge3(base: unknown, mine: unknown, theirs: unknown): Merged {
+/**
+ * One value holding the changes `mine` and `theirs` made to `base`, or
+ * CONFLICT where both changed one thing differently (see MergeRules).
+ */
+export function merge3(
+  base: unknown,
+  mine: unknown,
+  theirs: unknown,
+  rules = STRICT
+): Merged {
   // Mine first when theirs is unchanged, so untouched values keep their identity.
   if (sameValue(theirs, base) || sameValue(mine, theirs)) return mine
   if (sameValue(mine, base)) return theirs
   if (Array.isArray(base) && Array.isArray(mine) && Array.isArray(theirs)) {
-    return mergeLists(base, mine, theirs)
+    return mergeLists(base, mine, theirs, rules)
   }
   if (isFields(base) && isFields(mine) && isFields(theirs)) {
-    return mergeFields(base, mine, theirs)
+    return mergeFields(base, mine, theirs, rules)
   }
-  return CONFLICT
+  return rules.theirsWin ? theirs : CONFLICT
 }
+
+/**
+ * `scene` with each object that equals one of `like`'s (same id) taken from
+ * there, and `like` itself when the whole scene equals it: the canvas and
+ * the undo steps tell changes apart by reference.
+ */
+export function keepIdentity(scene: Scene, ...like: Scene[]): Scene {
+  const known = like.map((l) => new Map(l.items.map((it) => [it.id, it])))
+  const items = scene.items.map((it): Item => {
+    for (const ids of known) {
+      const old = ids.get(it.id)
+      if (old && (old === it || sameValue(old, it))) return old
+    }
+    return it
+  })
+  for (const l of [scene, ...like]) {
+    const same =
+      l.background === scene.background &&
+      l.items.length === items.length &&
+      items.every((it, i) => it === l.items[i])
+    if (same) return l
+  }
+  return { ...scene, items }
+}
+
+/**
+ * merge3 of two scenes, comparing only what decides their derived values.
+ * Both sides may add and restack objects (mergeOrder); with `theirsWin`
+ * theirs stays where both changed one thing.
+ */
+export function mergeScenes(
+  base: Scene,
+  mine: Scene,
+  theirs: Scene,
+  theirsWin = false
+): Scene | typeof CONFLICT {
+  if (theirs === base || mine === theirs) return mine
+  if (mine === base) return theirs
+  const v = merge3(
+    blankDerived(base),
+    blankDerived(mine),
+    blankDerived(theirs),
+    {
+      ordered: true,
+      theirsWin,
+    }
+  )
+  if (v === CONFLICT) return CONFLICT
+  return keepIdentity(settleScene(v as Scene), mine, theirs)
+}
+
+/** merge3 of one field of a project. */
+const mergeField = (
+  key: string,
+  base: unknown,
+  mine: unknown,
+  theirs: unknown
+) =>
+  key === 'scene'
+    ? mergeScenes(base as Scene, mine as Scene, theirs as Scene)
+    : merge3(base, mine, theirs)
 
 /**
  * `mine` and `theirs` both started from `base`: one project holding both
@@ -159,11 +278,22 @@ export function mergeProjects(
   mine: Project,
   theirs: Project
 ): Project | null {
-  const strip = (p: Project) => ({ ...p, cost: 0, updatedAt: 0 })
-  const v = merge3(strip(base), strip(mine), strip(theirs))
-  if (v === CONFLICT) return null
+  const b = base as unknown as Fields
+  const m = mine as unknown as Fields
+  const t = theirs as unknown as Fields
+  const out: Fields = {}
+  for (const k of new Set([
+    ...Object.keys(b),
+    ...Object.keys(m),
+    ...Object.keys(t),
+  ])) {
+    if (k === 'cost' || k === 'updatedAt') continue
+    const v = mergeField(k, b[k], m[k], t[k])
+    if (v === CONFLICT) return null
+    if (v !== undefined) out[k] = v
+  }
   return {
-    ...(v as Project),
+    ...(out as unknown as Project),
     cost: mine.cost + theirs.cost - base.cost,
     updatedAt: Math.max(mine.updatedAt, theirs.updatedAt),
   }
@@ -173,7 +303,11 @@ export function mergeProjects(
  * The record to store for `cur`: this tab's own edits (fields that are no
  * longer the object it read) over the stored record `raw`. Fields it never
  * touched keep the stored value, so what loading settled for display (a
- * reply cut off by a closed page) is not written back.
+ * reply cut off by a closed page) is not written back. The canvas goes
+ * object by object the same way: a picture shown as failed because the
+ * tab drawing it was another stays as stored when only the background
+ * changed here; where this tab changed what the stored copy has otherwise,
+ * this tab's change stays.
  */
 export function ownChanges(raw: Project, view: Project, cur: Project): Project {
   const out: Fields = { ...raw }
@@ -183,6 +317,10 @@ export function ownChanges(raw: Project, view: Project, cur: Project): Project {
     if (a[k] === b[k]) continue
     if (b[k] === undefined) delete out[k]
     else out[k] = b[k]
+  }
+  if (view.scene !== cur.scene) {
+    const scene = mergeScenes(view.scene, raw.scene, cur.scene, true)
+    if (scene !== CONFLICT) out.scene = scene
   }
   return out as unknown as Project
 }
@@ -219,7 +357,7 @@ export function rebase(prev: Project, latest: Project, merged: Project) {
     let v: unknown
     if (l[k] === p[k]) v = m[k]
     else {
-      v = merge3(p[k], l[k], m[k])
+      v = mergeField(k, p[k], l[k], m[k])
       if (v === CONFLICT) v = l[k]
     }
     if (v !== undefined) out[k] = v

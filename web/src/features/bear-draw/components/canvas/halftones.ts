@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { image, images, imagesIn } from '../../lib/canvas-model'
 import type { NodeStatus } from '../../lib/canvas/types'
 import { mountHalftone, type HalftoneHandle } from '../../lib/halftone'
 import type { Project } from '../../types'
@@ -55,16 +56,16 @@ export function createHalftones(project: () => Project) {
   function mount(slot: HTMLElement, nodeId: string) {
     drop(nodeId)
     const p = project()
-    const n = p.nodes.find((x) => x.id === nodeId)
+    const n = image(p.scene, nodeId)
     // A finished picture whose file is still loading: just the quiet card.
     if (n?.status !== 'pending') return
-    const g = p.groups.find((x) => x.id === n.groupId)
+    const set = n.frameId ? imagesIn(p.scene, n.frameId) : []
     const startedAt = n.meta.startedAt
     const ht = mountHalftone(slot, {
       startedAt,
       model: n.meta.model,
       edit: isEdit(p, n.id),
-      i: Math.max(0, g ? g.children.indexOf(n.id) : 0),
+      i: Math.max(0, set.indexOf(n)),
       queued: !startedAt,
     })
     map.set(nodeId, { ht, startedAt })
@@ -91,9 +92,10 @@ export function createHalftones(project: () => Project) {
 
   /** Queued pictures that started drawing; pictures that went away. */
   function update(p: Project) {
-    const ids = new Set(p.nodes.map((n) => n.id))
+    const pictures = images(p.scene)
+    const ids = new Set(pictures.map((n) => n.id))
     for (const id of map.keys()) if (!ids.has(id)) drop(id)
-    for (const n of p.nodes) {
+    for (const n of pictures) {
       const e = map.get(n.id)
       if (!e || n.status !== 'pending') continue
       const started = n.meta.startedAt

@@ -22,6 +22,7 @@ import type { Ctx } from '../lib/canvas/context'
 import { DEFAULT_LABELS } from '../lib/canvas/labels'
 import { toolbarList } from '../lib/canvas/toolbar'
 import { editedNode, editedPair } from '../lib/lineage'
+import { sceneFromLegacy } from '../lib/scene/migrate'
 import type { Attachment, CanvasNode, Project } from '../types'
 
 const node = (id: string, over: Partial<CanvasNode> = {}): CanvasNode =>
@@ -39,7 +40,7 @@ const node = (id: string, over: Partial<CanvasNode> = {}): CanvasNode =>
 /** A project whose set g1 drew these pictures. */
 const project = (nodes: CanvasNode[], drew = ['n_new', 'n_new2']) =>
   ({
-    nodes,
+    scene: sceneFromLegacy([], nodes),
     messages: [
       {
         role: 'agent',
@@ -102,11 +103,11 @@ describe('对比原图 on the toolbar', () => {
       o: {},
       L: DEFAULT_LABELS,
       sel: new Set(['n_new']),
-      groups: new Map(),
+      frames: new Map(),
       nodes: new Map<string, unknown>([
         [
           'n_new',
-          { id: 'n_new', status: 'ready', meta: { parentId: 'n_src' } },
+          { id: 'n_new', status: 'ready', it: { meta: { parentId: 'n_src' } } },
         ],
         ...(parent ? [['n_src', parent] as [string, unknown]] : []),
       ]),

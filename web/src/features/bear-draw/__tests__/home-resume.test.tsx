@@ -40,8 +40,7 @@ const project = (n: number): Project => ({
   cost: 0,
   messages: [],
   transcript: [],
-  groups: [],
-  nodes: [],
+  scene: { v: 2, background: null, items: [] },
 })
 
 function renderStrip(count: number) {

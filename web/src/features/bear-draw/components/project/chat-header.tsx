@@ -25,6 +25,7 @@ import { Tip } from '@/features/draw/components/tip'
 import { useMoney } from '@/features/draw/hooks/use-money'
 import { cn } from '@/lib/utils'
 
+import { images } from '../../lib/canvas-model'
 import type { Project, ProjectLayout } from '../../types'
 import { TitleMenu } from './title-menu'
 import { useProjectNav } from './use-project-nav'
@@ -102,7 +103,9 @@ export function ChatHeader(props: {
   const nav = useProjectNav()
   const cost = props.project.cost
   const chatOnly = props.layout === 'chat'
-  const count = props.project.nodes.filter((n) => n.status === 'ready').length
+  const count = images(props.project.scene).filter(
+    (n) => n.status === 'ready'
+  ).length
   return (
     <header className='bd-chatp-hd'>
       <HeaderButton label={t('Back to the drawing home')} onClick={nav.home}>

@@ -20,7 +20,8 @@ import { burnMarks, type Burned } from './burn'
 import type { Ctx, MarkRec, NodeRec } from './context'
 import { closest, elOf, esc, report } from './dom'
 import { ICONS } from './icons'
-import { markNode, pub } from './query'
+import { markNode, ticket } from './query'
+import type { MarkInfo } from './types'
 
 /*
  * The 圈选 panel (top right while the tool is on): the numbered marks with
@@ -37,7 +38,7 @@ export function createMarkPanel(c: Ctx) {
   function header(n: NodeRec | null): string {
     const L = c.L
     const sub = n
-      ? `<span class="bd-cv-pn-sub">${esc(n.label || L.thisPicture)}</span>`
+      ? `<span class="bd-cv-pn-sub">${esc(n.it.label || L.thisPicture)}</span>`
       : ''
     return `<div class="bd-cv-pn-hd"><span class="bd-cv-pn-ic">${ICONS.lasso}</span><b>${esc(L.mark)}</b>${sub}<button type="button" class="bd-cv-pn-x" data-pn="close" title="${esc(L.exitMarkTip)}" aria-label="${esc(L.exitMark)}">${ICONS.x}</button></div>`
   }
@@ -111,22 +112,34 @@ export function createMarkPanel(c: Ctx) {
     if (!n.marks.length) return
     // The marks as they are now: the picture and the positions sent with
     // it come from the same ones, whatever is undone while it encodes.
-    const p = pub(n)
+    const it = n.it
+    const { w, h } = it.natural
     const marks = n.marks.map((m) => ({ ...m }))
+    const info: MarkInfo[] = marks.map((m) => ({
+      n: m.n,
+      note: m.note,
+      closed: m.closed,
+      points: m.pts.map(([u, v]): [number, number] => [
+        Math.round(u * w),
+        Math.round(v * h),
+      ]),
+    }))
     if (btn) btn.disabled = true
+    // Another project shown by then gets nothing of this one.
+    const ok = ticket(c, () => !n.dead)
     let res: Burned = { blob: null, marksOnly: true }
     try {
-      res = await burnMarks(n.src, n.w, n.h, marks)
+      res = await burnMarks(await c.fx.fullUrl(n), w, h, marks)
     } catch (err) {
       report(err)
     }
-    if (!c.alive) return
+    if (!ok()) return
     c.fx.act('mark-done', {
       ids: [n.id],
       kind: 'image',
-      node: p,
-      nodes: [p],
-      marks: p.marks,
+      image: it,
+      images: [it],
+      marks: info,
       png: res.blob,
       marksOnly: res.marksOnly,
     })
@@ -141,7 +154,10 @@ export function createMarkPanel(c: Ctx) {
     if (!redrawLater) return
     redrawLater = false
     // after the input event that carries the composed text
-    requestAnimationFrame(renderPanel)
+    const ok = ticket(c)
+    requestAnimationFrame(() => {
+      if (ok()) renderPanel()
+    })
   }
   panel.addEventListener('compositionend', endComposition)
   // leaving the note mid-composition may not end it with an event
@@ -156,7 +172,7 @@ export function createMarkPanel(c: Ctx) {
     const m = n.marks.find((x) => x.n === Number(inp.dataset.mk))
     if (!m) return
     m.note = inp.value
-    c.fx.changed()
+    c.fx.saveMarks(n)
   })
 
   panel.addEventListener('keydown', (e) => {
@@ -194,9 +210,9 @@ export function createMarkPanel(c: Ctx) {
       n.marks.forEach((m, i) => {
         m.n = i + 1
       })
+      c.fx.saveMarks(n)
       c.fx.renderMarks(n)
       renderPanel()
-      c.fx.changed()
     } else if (k === 'done' && n) {
       void marksDone(n, b instanceof HTMLButtonElement ? b : null)
     }

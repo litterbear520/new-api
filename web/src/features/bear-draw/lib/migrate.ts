@@ -30,6 +30,7 @@ import type {
   Project,
   Ratio,
 } from '../types'
+import { sceneFromLegacy } from './scene/migrate'
 
 /*
  * Conversations of the classic drawing page are copied into projects once
@@ -171,8 +172,7 @@ export function roomToProject(room: DrawRoom): Project {
     cost,
     messages,
     transcript: [],
-    groups,
-    nodes,
+    scene: sceneFromLegacy(groups, nodes),
     camera: null,
     migrated: true,
   }

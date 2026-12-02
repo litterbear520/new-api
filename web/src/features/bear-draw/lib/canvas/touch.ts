@@ -46,11 +46,9 @@ export function createTouch(c: Ctx) {
     if (!p) return
     const [a, b] = p
     const G = c.G
-    if (G?.type === 'mark') {
-      G.path.remove()
-      G.halo.remove()
-    }
-    if (G?.type === 'drag' && G.started) c.fx.dragEnd(G)
+    // What the first finger changed stays, as on release (the live canvas
+    // did the same); a stroke or a tap it began stops.
+    if (G) c.fx.endGesture(c.fx.shaper(G) ? 'commit' : 'cancel')
     const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     c.G = {
       type: 'pinch',
@@ -99,10 +97,7 @@ export function createTouch(c: Ctx) {
   function up(id: number): boolean {
     c.touches.delete(id)
     if (c.G?.type !== 'pinch') return false
-    if (c.touches.size < 2) {
-      c.G = null
-      c.fx.changed()
-    }
+    if (c.touches.size < 2) c.fx.endGesture('commit')
     return true
   }
 

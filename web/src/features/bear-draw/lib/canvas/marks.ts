@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { rotateVector } from '../scene/rotation'
 import type { Ctx, MarkGesture, NodeRec } from './context'
 import { SVG_NS } from './dom'
 import { boxStroke, clamp, finishBox, finishStroke, pathD } from './geometry'
@@ -26,8 +27,27 @@ import type { Point, UV } from './types'
  * 圈选: red free-hand strokes on a picture, numbered in order. They live in
  * an SVG inside the picture (viewBox 1000 wide), so they move and scale
  * with it; the stroke width is kept near 3 screen px through --bd-cv-sw.
+ * They are drafts, not part of the scene: kept in the page's mark store
+ * (c.marks) until they are sent.
  */
 export function createMarks(c: Ctx) {
+  /** The marks drafted on the picture earlier. */
+  function loadMarks(n: NodeRec) {
+    n.marks = (c.marks.get(n.id) ?? []).map((m, i) => markRec(m, i))
+    if (n.marks.length) renderMarks(n)
+  }
+
+  function saveMarks(n: NodeRec) {
+    c.marks.set(
+      n.id,
+      n.marks.map((m) => ({
+        pts: m.pts.map(([u, v]): UV => [u, v]),
+        closed: m.closed,
+        note: m.note,
+      }))
+    )
+  }
+
   function ensureSvg(n: NodeRec): SVGSVGElement {
     let svg = n.svg
     if (!svg) {
@@ -62,13 +82,21 @@ export function createMarks(c: Ctx) {
     return p
   }
 
+  /** The pointer on the picture, its own 0..1 coordinates: turned back first. */
   function uv(n: NodeRec, pt: Point): UV {
     const p = toWorld(c, pt)
-    return [clamp((p.x - n.ax) / n.dw, 0, 1), clamp((p.y - n.ay) / n.dh, 0, 1)]
+    const hw = n.dw / 2
+    const hh = n.dh / 2
+    const v = rotateVector(
+      p.x - n.ax - hw,
+      p.y - n.ay - hh,
+      -(n.it.rotation ?? 0)
+    )
+    return [clamp((v.x + hw) / n.dw, 0, 1), clamp((v.y + hh) / n.dh, 0, 1)]
   }
 
   function startMark(n: NodeRec, pt: Point) {
-    if (!c.sel.has(n.id) || c.sel.size !== 1) c.fx.setSel([n.id], true)
+    if (!c.sel.has(n.id) || c.sel.size !== 1) c.fx.setSel([n.id])
     const svg = ensureSvg(n)
     const halo = svgPath('bd-cv-mk-halo')
     const path = svgPath('bd-cv-mk')
@@ -94,10 +122,11 @@ export function createMarks(c: Ctx) {
     G.halo.setAttribute('d', d)
   }
 
-  function markEnd(G: MarkGesture) {
+  function markEnd(G: MarkGesture, keep: boolean) {
     const n = G.n
     G.path.remove()
     G.halo.remove()
+    if (!keep || n.dead) return
     const stroke =
       c.markShape === 'box'
         ? finishBox(G.from, G.pts.at(-1) ?? G.from, n.dw, n.dh, c.cam.s)
@@ -107,9 +136,9 @@ export function createMarks(c: Ctx) {
       return
     }
     n.marks.push(markRec(stroke, n.marks.length))
+    saveMarks(n)
     renderMarks(n)
     c.fx.renderPanel()
-    c.fx.changed()
   }
 
   /** Clears the marks of a picture (default: the one being marked). */
@@ -121,9 +150,9 @@ export function createMarks(c: Ctx) {
     c.markCleared =
       id == null && n.marks.length ? { id: n.id, marks: n.marks } : null
     n.marks = []
+    saveMarks(n)
     renderMarks(n)
     if (c.tool === 'mark') c.fx.renderPanel()
-    c.fx.changed()
   }
 
   /** Takes back the newest mark of the picture being marked. */
@@ -139,10 +168,19 @@ export function createMarks(c: Ctx) {
       return
     }
     c.markCleared = null
+    saveMarks(n)
     renderMarks(n)
     c.fx.renderPanel()
-    c.fx.changed()
   }
 
-  return { renderMarks, startMark, markMove, markEnd, clearMarks, undoMark }
+  return {
+    loadMarks,
+    saveMarks,
+    renderMarks,
+    startMark,
+    markMove,
+    markEnd,
+    clearMarks,
+    undoMark,
+  }
 }

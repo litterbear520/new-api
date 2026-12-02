@@ -215,6 +215,7 @@ function ProjectScreen(props: { project: Project }) {
               project={p}
               dark={night}
               hidden={!canvasOn}
+              readOnly={narrow}
               chatHidden={layout === 'canvas'}
               canvasRef={canvas.setHandle}
               onShowChat={() => {
@@ -225,6 +226,12 @@ function ProjectScreen(props: { project: Project }) {
               onMarked={act.onMarked}
               onUpload={act.onUpload}
               onExport={act.parts.exportGroup}
+              onChat={() => {
+                // A sheet on a narrow card goes; a canvas alone makes room.
+                if (narrow) setSheet(false)
+                else if (layout === 'canvas') act.setLayout('split')
+                requestAnimationFrame(act.focusComposer)
+              }}
             />
           </Suspense>
         )}

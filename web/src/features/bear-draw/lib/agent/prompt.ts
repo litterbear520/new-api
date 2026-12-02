@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { MAX_PLAN_ITEMS } from '../../constants'
 import type { BrandKit, Project, Skill } from '../../types'
+import { frameTitle, images } from '../canvas-model'
 
 /*
  * The planner's system prompt. It is rebuilt for every request, so the
@@ -103,11 +104,10 @@ function brandLines(kit: BrandKit): string {
 }
 
 function canvasLines(p: Project): string {
-  const ready = p.nodes.filter((n) => n.status === 'ready' && n.img)
+  const ready = images(p.scene).filter((n) => n.status === 'ready' && n.img)
   if (!ready.length) return '## 画布\n画布上还没有图。'
-  const groups = new Map(p.groups.map((g) => [g.id, g.title]))
   const rows = ready.slice(-40).map((n) => {
-    const where = n.groupId ? groups.get(n.groupId) : null
+    const where = frameTitle(p.scene, n)
     const kind = n.meta.upload ? '用户上传' : '已画好'
     const clear = n.img?.clear ? ' 透明底' : ''
     return `- ${n.id}「${n.label}」${where ? `（${where}）` : ''} ${n.img?.w}×${n.img?.h} ${kind}${clear}`

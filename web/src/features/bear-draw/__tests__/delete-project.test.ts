@@ -24,7 +24,7 @@ import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { deleteProject } from '../lib/engine'
 import { removeProjectRecord } from '../lib/storage'
-import type { CanvasNode, Project } from '../types'
+import type { Project, Scene } from '../types'
 
 vi.mock('../lib/storage', async (original) => ({
   ...(await original<typeof import('../lib/storage')>()),
@@ -40,6 +40,18 @@ vi.mock('sonner', () => {
   return { toast }
 })
 
+/** A canvas with one picture per stored image. */
+const canvas = (...imgs: string[]) =>
+  ({
+    v: 2,
+    background: null,
+    items: imgs.map((img, i) => ({
+      id: `n${i}`,
+      kind: 'image',
+      img: { id: img },
+    })),
+  }) as unknown as Scene
+
 const project = (id: string, img: string): Project => ({
   id,
   title: id,
@@ -48,8 +60,7 @@ const project = (id: string, img: string): Project => ({
   cost: 0,
   messages: [],
   transcript: [],
-  groups: [],
-  nodes: [{ id: `${id}-n`, img: { id: img } } as unknown as CanvasNode],
+  scene: canvas(img),
 })
 
 describe('deleteProject', () => {
@@ -94,10 +105,7 @@ describe('deleteProject', () => {
     useBearDrawStore.getState().init(1, [
       {
         ...project('p1', 'img-a'),
-        nodes: [
-          { id: 'n1', img: { id: 'img-a' } },
-          { id: 'n2', img: { id: 'img-b' } },
-        ] as unknown as CanvasNode[],
+        scene: canvas('img-a', 'img-b'),
       },
       other,
     ])

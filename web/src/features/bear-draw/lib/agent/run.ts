@@ -31,6 +31,7 @@ import type {
   LiveState,
   Part,
 } from '../../types'
+import { image } from '../canvas-model'
 import { picturesEnv } from '../pictures'
 import {
   addCost,
@@ -385,8 +386,8 @@ function viewPictures(run: Run, ids: string[]): CallResult {
   setLive(run.projectId, 'look')
   const p = findProject(run.projectId)
   const nodes = ids.flatMap((id) => {
-    const n = p?.nodes.find((x) => x.id === id && x.status === 'ready' && x.img)
-    return n ? [n] : []
+    const n = p && image(p.scene, id)
+    return n?.status === 'ready' && n.img ? [n] : []
   })
   const missing = ids.filter((id) => !nodes.some((n) => n.id === id))
   const message = shownPictures('asked', nodes)

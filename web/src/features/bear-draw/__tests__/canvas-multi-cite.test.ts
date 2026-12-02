@@ -27,6 +27,7 @@ describe('several pictures selected on the canvas', () => {
     ({
       o: {},
       L: DEFAULT_LABELS,
+      scene: { v: 2, background: null, items: [] },
       sel: new Set(ids),
       nodes: new Map(
         ids.map((id) => [

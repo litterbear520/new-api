@@ -16,17 +16,22 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { Ctx, Gesture, NodeRec } from './context'
+import { groupTarget, lockedIn } from '../scene/ops'
+import type { Ctx, Gesture, NodeRec, TapGesture } from './context'
 import { elOf } from './dom'
-import { local, measure, selKind } from './query'
+import { local, measure, selKind, selNode, toWorld } from './query'
 import { createTouch } from './touch'
-import type { Point } from './types'
-import { CORNERS } from './ui'
+import type { MakeTool, Point } from './types'
+import { CORNERS, MAKE_TOOLS } from './ui'
 
 /*
  * Pointer input on the canvas: what a press starts (pan, marquee, drag,
- * frame drag, resize, 圈选 stroke, touch tap), and the moves and release.
+ * move, frame drag, resize, 圈选 stroke, touch tap, a new object), the
+ * moves, and the one way every gesture ends (endGesture).
  */
+
+const isMake = (tool: string): tool is MakeTool =>
+  MAKE_TOOLS.some((t) => t === tool)
 export function createPointer(c: Ctx) {
   const d = c.d
   const touch = createTouch(c)
@@ -41,40 +46,84 @@ export function createPointer(c: Ctx) {
     return ne ? (c.nodes.get(ne.dataset.cvId ?? '') ?? null) : null
   }
 
-  /** A press on a frame title selects the frame and may drag it. */
-  function pressTitle(title: HTMLElement, start: Point) {
-    const g = c.groups.get(title.dataset.cvTitle ?? '')
-    if (!g) return
-    c.fx.setSel([g.id], true)
-    d.world.classList.remove('bd-cv-flowing')
-    const kids = g.children.flatMap((id): Array<[NodeRec, number, number]> => {
-      const n = c.nodes.get(id)
-      return n ? [[n, n.ax, n.ay]] : []
-    })
-    begin({ type: 'gdrag', g, start, ox: g.x, oy: g.y, moved: false, kids })
+  /** The text, shape or line under the press. */
+  function objAt(t: Element): string | null {
+    const id = t.closest<HTMLElement>('.bd-cv-obj')?.dataset.cvId
+    return id && c.objs.has(id) ? id : null
   }
 
-  /** A press on a picture: shift toggles it, then it may be dragged. */
-  function pressNode(e: PointerEvent, n: NodeRec, pt: Point) {
-    let collapse: string | null = null
+  /**
+   * What a press on object `hit` selects: the outermost group around it,
+   * or, inside the selected group, the object itself. `child`: a click
+   * that does not move then selects the object inside the group.
+   */
+  function target(hit: string): { id: string; child: string | null } {
+    const id = groupTarget(c.scene, hit, [...c.sel])
+    const inGroup = id !== hit && c.sel.has(id) && c.sel.size === 1
+    return { id, child: inGroup ? hit : null }
+  }
+
+  /** A press on a frame title selects the frame and may drag it. */
+  function pressTitle(title: HTMLElement, start: Point) {
+    const g = c.frames.get(title.dataset.cvTitle ?? '')
+    if (!g) return
+    c.fx.setSel([g.id])
+    c.fx.startFrameDrag(g, start)
+  }
+
+  /**
+   * A press on an object: shift toggles it, then it may be dragged.
+   * Pictures alone drag as pictures (frames make room); any other
+   * selection moves as it is.
+   */
+  function press(e: PointerEvent, hit: string, pt: Point) {
+    const { id, child } = target(hit)
+    let collapse = child
     if (e.shiftKey) {
-      const cur = selKind(c) === 'group' ? new Set<string>() : new Set(c.sel)
-      if (cur.has(n.id)) cur.delete(n.id)
-      else cur.add(n.id)
-      c.fx.setSel([...cur], true)
-      if (!cur.has(n.id)) return
-    } else if (!c.sel.has(n.id)) {
-      c.fx.setSel([n.id], true)
+      select(id, true)
+      if (!c.sel.has(id)) return
+    } else if (!c.sel.has(id)) {
+      c.fx.setSel([id])
     } else if (c.sel.size > 1) {
-      collapse = n.id
+      collapse = id
     }
-    c.fx.startDrag(n, pt, collapse)
+    const n = c.nodes.get(id)
+    const pictures = [...c.sel].every((x) => {
+      const m = c.nodes.get(x)
+      return m && !lockedIn(c.scene, x)
+    })
+    if (n && pictures) c.fx.startDrag(n, pt, collapse)
+    else c.fx.startMove(id, pt, collapse)
+  }
+
+  /** 对比 picked one picture: a press on another compares them. */
+  function pickPress(n: NodeRec | null) {
+    if (n && n.id !== c.pick && n.status === 'ready') {
+      const a = c.pick ?? ''
+      c.fx.cancelPick()
+      c.fx.compare(a, n.id)
+    } else if (!n) {
+      c.fx.cancelPick()
+    }
+  }
+
+  /** Selects what was tapped; Shift adds or takes away an object. */
+  function select(id: string | null, shift: boolean) {
+    if (!id || !shift) {
+      c.fx.setSel(id ? [id] : [])
+      return
+    }
+    const cur = selKind(c) === 'frame' ? new Set<string>() : new Set(c.sel)
+    if (cur.has(id)) cur.delete(id)
+    else cur.add(id)
+    c.fx.setSel([...cur])
   }
 
   function onDown(e: PointerEvent) {
     const t = elOf(e.target)
     if (!t || t.closest('.bd-cv-ui') || t.closest('.bd-cv-tb')) return
     if (c.renaming?.nm.contains(t)) return
+    if (c.editing?.el.contains(t)) return
     if (e.button === 2) return
     c.fx.closeMenu()
     if (c.renaming) c.fx.commitRename()
@@ -97,48 +146,82 @@ export function createPointer(c: Ctx) {
       return
     }
     if (e.button !== 0) return
+    const title = t.closest<HTMLElement>('[data-cv-title]')
+    const n = nodeAt(t)
+    const hit = n?.id ?? objAt(t)
+    // A picture in a group taps the group; plain pictures stay `node`.
+    const tapObj = hit && target(hit).id !== n?.id ? target(hit).id : null
+    // Only looking: a tap selects, a move pans (圈选 still draws).
+    const marking = c.tool === 'mark' && n?.status === 'ready'
+    if (c.readOnly && !c.pick && !marking) {
+      const frame = title?.dataset.cvTitle ?? null
+      begin({
+        type: 'tap',
+        start: pt,
+        last: pt,
+        node: n,
+        obj: tapObj,
+        title: frame,
+        shift: e.shiftKey,
+        moved: false,
+      })
+      return
+    }
+    if (isMake(c.tool)) {
+      e.preventDefault()
+      c.fx.make(c.tool, toWorld(c, pt))
+      return
+    }
     const corner = CORNERS.find(
       (k) => k === t.closest<HTMLElement>('[data-cv-handle]')?.dataset.cvHandle
     )
-    if (corner) {
-      c.fx.startResize(corner)
+    if (corner && !c.readOnly) {
+      // Pictures keep their ratio from any corner; the rest size freely.
+      if (selNode(c)) c.fx.startResize(corner)
+      else c.fx.startSize(pt)
       return
     }
-    const title = t.closest<HTMLElement>('[data-cv-title]')
-    if (title) {
+    if (t.closest('[data-cv-rotate]') && !c.readOnly) {
+      c.fx.startRotate(pt)
+      return
+    }
+    if (title && !c.readOnly) {
       pressTitle(title, pt)
       return
     }
-    const n = nodeAt(t)
     if (c.tool === 'mark' && n?.status === 'ready') {
       c.fx.startMark(n, pt)
       return
     }
     if (c.pick) {
-      if (n && n.id !== c.pick && n.status === 'ready') {
-        const a = c.pick
-        c.fx.cancelPick()
-        c.fx.compare(a, n.id)
-      } else if (!n) {
-        c.fx.cancelPick()
-      }
+      pickPress(n)
       return
     }
-    const grabSelected = !!n && c.sel.has(n.id) && c.tool === 'select'
+    const grabSelected =
+      !!hit && c.sel.has(target(hit).id) && c.tool === 'select'
     if (e.pointerType === 'touch' && !grabSelected) {
-      begin({ type: 'tap', start: pt, last: pt, node: n, moved: false })
+      begin({
+        type: 'tap',
+        start: pt,
+        last: pt,
+        node: n,
+        obj: tapObj,
+        title: null,
+        shift: false,
+        moved: false,
+      })
       return
     }
     if (c.tool === 'mark') {
       begin({ type: 'pan', last: pt })
       return
     }
-    if (n) {
-      pressNode(e, n, pt)
+    if (hit) {
+      press(e, hit, pt)
       return
     }
-    if (!e.shiftKey) c.fx.setSel([], true)
-    const keep = e.shiftKey && selKind(c) !== 'group'
+    if (!e.shiftKey) c.fx.setSel([])
+    const keep = e.shiftKey && selKind(c) !== 'frame'
     const base = keep ? new Set(c.sel) : new Set<string>()
     begin({ type: 'marquee', start: pt, base, moved: false })
   }
@@ -179,26 +262,20 @@ export function createPointer(c: Ctx) {
       case 'drag':
         c.fx.dragMove(G, pt)
         break
-      case 'gdrag': {
-        if (!G.moved && Math.hypot(pt.x - G.start.x, pt.y - G.start.y) < 3) {
-          break
-        }
-        G.moved = true
-        const dx = (pt.x - G.start.x) / c.cam.s
-        const dy = (pt.y - G.start.y) / c.cam.s
-        G.g.x = G.ox + dx
-        G.g.y = G.oy + dy
-        c.fx.placeFrame(G.g)
-        for (const [n, x, y] of G.kids) {
-          n.ax = x + dx
-          n.ay = y + dy
-          c.fx.placeNode(n)
-        }
-        c.fx.invalidate()
+      case 'move':
+        c.fx.moveMove(G, pt)
         break
-      }
+      case 'fdrag':
+        c.fx.frameDragMove(G, pt)
+        break
       case 'resize':
         c.fx.resizeMove(G, pt)
+        break
+      case 'size':
+        c.fx.sizeMove(G, pt)
+        break
+      case 'rotate':
+        c.fx.rotateMove(G, pt, e.shiftKey)
         break
       case 'mark':
         c.fx.markMove(G, pt)
@@ -210,48 +287,68 @@ export function createPointer(c: Ctx) {
 
   function onUp(e: PointerEvent) {
     if (e.pointerType === 'touch' && touch.up(e.pointerId)) return
+    endGesture('commit')
+  }
+
+  /**
+   * Ends the gesture: a release, a second finger, what it holds going
+   * away, only looking, another project, the canvas closing. 'commit'
+   * keeps what it did, 'cancel' drops it; either way the canvas then
+   * shows the scene as it is.
+   */
+  function endGesture(how: 'commit' | 'cancel') {
     const G = c.G
     if (!G) return
+    const keep = how === 'commit'
+    // Moves since the last frame count: the edit is the one for the pointer now.
+    if (keep && c.stale) c.fx.aim()
+    c.stale = false
+    // Ended first: the edit sent below may bring a new scene at once.
+    c.G = null
+    d.el.classList.remove('is-panning')
+    d.mq.style.display = 'none'
     switch (G.type) {
       case 'tap':
-        if (!G.moved) tapped(G.node)
-        break
-      case 'marquee':
-        d.mq.style.display = 'none'
-        break
-      case 'drag':
-        c.fx.dragEnd(G)
-        break
-      case 'gdrag':
-        if (G.moved) c.fx.changed()
-        break
-      case 'resize':
-        c.fx.changed()
+        if (keep && !G.moved) tapped(G)
         break
       case 'mark':
-        c.fx.markEnd(G)
+        c.fx.markEnd(G, keep)
+        break
+      case 'drag':
+      case 'fdrag':
+      case 'resize':
+      case 'move':
+      case 'size':
+      case 'rotate':
+        c.fx.editEnd(G, keep)
+        c.fx.show()
+        // Pictures made bigger may want their full files now.
+        c.fx.sharpen()
+        break
+      case 'pinch':
+        c.fx.cameraChanged()
         break
       default:
         break
     }
-    c.G = null
-    d.el.classList.remove('is-panning')
     c.fx.invalidate()
   }
 
-  function tapped(n: NodeRec | null) {
+  function tapped(G: TapGesture) {
+    const n = G.node?.dead ? null : G.node
     if (c.pick && n?.status === 'ready' && n.id !== c.pick) {
       const a = c.pick
       c.fx.cancelPick()
       c.fx.compare(a, n.id)
       return
     }
-    c.fx.setSel(n ? [n.id] : [], true)
+    if (G.title && c.frames.has(G.title)) c.fx.setSel([G.title])
+    else select(G.obj ?? n?.id ?? null, G.shift)
   }
 
   function hoverCheck(e: PointerEvent) {
     const t = elOf(e.target)
-    const ne = t?.closest<HTMLElement>('.bd-cv-node') ?? null
+    const ne = t?.closest<HTMLElement>('.bd-cv-node, .bd-cv-obj') ?? null
     const te = ne ? null : (t?.closest<HTMLElement>('[data-cv-title]') ?? null)
     const id = ne?.dataset.cvId ?? null
     const gid = te?.dataset.cvTitle ?? null
@@ -265,6 +362,7 @@ export function createPointer(c: Ctx) {
     onDown,
     onMove,
     onUp,
+    endGesture,
     onWheel: touch.onWheel,
     onGestureStart: touch.onGestureStart,
     onGestureChange: touch.onGestureChange,

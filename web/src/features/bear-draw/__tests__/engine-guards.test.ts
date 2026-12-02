@@ -49,8 +49,7 @@ const project = (id: string): Project => ({
   cost: 0,
   messages: [],
   transcript: [],
-  groups: [],
-  nodes: [],
+  scene: { v: 2, background: null, items: [] },
 })
 
 function login(uid: number) {

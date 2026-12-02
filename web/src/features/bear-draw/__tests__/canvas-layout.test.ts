@@ -18,14 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, test } from 'vitest'
 
-import {
-  dispSize,
-  finishStroke,
-  fitCamera,
-  flow,
-  LAY,
-} from '../lib/canvas/geometry'
+import { finishStroke, fitCamera } from '../lib/canvas/geometry'
 import type { UV } from '../lib/canvas/types'
+import { dispSize, flow, LAY } from '../lib/scene/layout'
 
 const squares = (n: number, size = 800) =>
   Array.from({ length: n }, () => ({ w: size, h: size }))

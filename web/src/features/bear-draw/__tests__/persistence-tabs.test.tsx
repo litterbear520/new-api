@@ -22,9 +22,17 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
-import { useBearDrawPersistence } from '../hooks/use-persistence'
-import { loadProjectRecord } from '../lib/storage'
-import type { Message, Project } from '../types'
+import {
+  saveNow,
+  saveState,
+  useBearDrawPersistence,
+} from '../hooks/use-persistence'
+import { image } from '../lib/canvas-model'
+import { mergeProjects } from '../lib/project-merge'
+import { adjustItem } from '../lib/scene/ops'
+import { loadProjectRecord, saveProject } from '../lib/storage'
+import type { Message, Part, Project, TextItem } from '../types'
+import { frameItem, picture, scene, textItem } from './canvas-fixture'
 
 /*
  * This tab is "B"; what another tab "A" does is written straight into the
@@ -125,8 +133,7 @@ const project = (title: string, messages: Message[]): Project => ({
   cost: 0,
   messages,
   transcript: [],
-  groups: [],
-  nodes: [],
+  scene: { v: 2, background: null, items: [] },
 })
 
 const twoMessages = () => [user('u1'), reply('a1')]
@@ -204,6 +211,78 @@ describe('two tabs on one project', () => {
   })
 })
 
+describe('a picture drawing in another tab', () => {
+  type Progress = Extract<Part, { type: 'progress' }>
+  const drawing = (status: 'drawing' | 'done'): Message => ({
+    id: 'a1',
+    role: 'agent',
+    mode: 'agent',
+    parts: [
+      {
+        id: 'pr',
+        type: 'progress',
+        groupId: 'f',
+        items: [
+          {
+            id: 'i1',
+            nodeId: 'n',
+            label: 'n',
+            model: 'm',
+            prompt: 'p',
+            status,
+          },
+        ],
+      },
+    ],
+    status: status === 'done' ? 'done' : 'running',
+    startedAt: 1,
+    cost: 0,
+  })
+  const withPicture = (status: 'drawing' | 'done'): Project => ({
+    ...project('start', [user('u1'), drawing(status)]),
+    scene: scene([
+      frameItem('f'),
+      status === 'done'
+        ? picture('n', { frameId: 'f' })
+        : picture('n', { frameId: 'f', status: 'pending', img: undefined }),
+    ]),
+  })
+
+  test('this tab only changes the background: the picture the other tab finishes is stored drawn', async () => {
+    // Tab A is drawing 「n」; this tab (B) opens the project meanwhile.
+    const start = withPicture('drawing')
+    db.set('p1', { project: copy(start), rev: 1, uid: 1 })
+    await openPage()
+    act(() =>
+      useBearDrawStore.getState().updateProject('p1', (p) => ({
+        ...p,
+        scene: { ...p.scene, background: '#123456' },
+      }))
+    )
+    act(() => saveNow('p1'))
+    await waitFor(() =>
+      expect(db.get('p1')?.project.scene.background).toBe('#123456')
+    )
+
+    // Tab A's picture comes: its save merges with what B stored.
+    const stored = db.get('p1')?.project
+    if (!stored) throw new Error('not stored')
+    const merged = mergeProjects(start, withPicture('done'), stored)
+    expect(merged).not.toBeNull()
+    if (merged) otherTabStores(merged)
+
+    const last = db.get('p1')?.project
+    if (!last) throw new Error('not stored')
+    expect(image(last.scene, 'n')).toMatchObject({
+      status: 'ready',
+      img: { id: 'img-n' },
+    })
+    const part = last.messages[1]?.role === 'agent' && last.messages[1].parts[0]
+    expect((part as Progress).items[0].status).toBe('done')
+    expect(last.scene.background).toBe('#123456')
+  })
+})
+
 describe('news from another tab', () => {
   test('an idle tab reads the announced project again', async () => {
     await openPage()
@@ -234,5 +313,72 @@ describe('news from another tab', () => {
     act(() => channel().deliver({ id: 'p1', rev: null }))
 
     expect(findProject('p1')).toBeNull()
+  })
+})
+
+describe('what is stored', () => {
+  test('a new project with only a text and a background is stored', async () => {
+    await openPage()
+    const p: Project = {
+      ...project('poster', []),
+      id: 'p2',
+      scene: { ...scene([textItem('t')]), background: '#ccaabb' },
+    }
+    act(() => useBearDrawStore.getState().putProject(p))
+    await waitFor(() => expect(saveState('p2')).toBe('saved'))
+    expect(db.get('p2')?.project.scene).toEqual(p.scene)
+  })
+
+  test('a new project only opened is not stored; once stored, an emptied one is', async () => {
+    await openPage()
+    const p: Project = { ...project('blank', []), id: 'p3' }
+    act(() => useBearDrawStore.getState().putProject(p))
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    expect(db.has('p3')).toBe(false)
+    act(() =>
+      useBearDrawStore
+        .getState()
+        .updateProject('p1', (q) => ({ ...q, messages: [] }))
+    )
+    await waitFor(() => expect(db.get('p1')?.project.messages).toEqual([]))
+  })
+})
+
+describe('a save that failed, and another tab stores the project', () => {
+  const words = (p?: Project | null) =>
+    (p?.scene.items.find((it) => it.id === 't') as TextItem | undefined)?.text
+
+  test('this tab’s change is not dropped: it is saved, merged with theirs', async () => {
+    db.set('p1', {
+      project: {
+        ...project('old-title', twoMessages()),
+        scene: scene([textItem('t', { text: 'old' })]),
+      },
+      rev: 1,
+      uid: 1,
+    })
+    await openPage()
+    vi.mocked(saveProject).mockRejectedValueOnce(
+      new DOMException('full', 'QuotaExceededError')
+    )
+    act(() =>
+      useBearDrawStore.getState().updateProject('p1', (q) => ({
+        ...q,
+        scene: adjustItem(q.scene, 't', { text: 'local' }),
+      }))
+    )
+    act(() => saveNow('p1'))
+    await waitFor(() => expect(saveState('p1')).toBe('failed'))
+
+    const stored = db.get('p1')?.project
+    if (!stored) throw new Error('not stored')
+    const rev = otherTabStores({ ...stored, title: 'remote-title' })
+    act(() => channel().deliver({ id: 'p1', rev, uid: 1, busy: false }))
+    await waitFor(() => expect(saveState('p1')).toBe('saved'))
+    expect(db.get('p1')?.project.title).toBe('remote-title')
+    expect(words(db.get('p1')?.project)).toBe('local')
+    expect(findProject('p1')?.title).toBe('remote-title')
+    expect(words(findProject('p1'))).toBe('local')
+    expect(toast.warning).toHaveBeenCalledTimes(1)
   })
 })

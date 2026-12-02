@@ -104,6 +104,17 @@ export function report(err: unknown) {
 export const translate = (x: number, y: number) =>
   `translate3d(${x}px,${y}px,0)`
 
+/** An object's transform: at x, y, turned about its centre. */
+export const placeAt = (x: number, y: number, rotation?: number) =>
+  rotation ? `${translate(x, y)} rotate(${rotation}deg)` : translate(x, y)
+
+/** The box is more than half a unit away from where x, y, w, h draw it. */
+export const farFrom = (x: number, y: number, w: number, h: number, r: Rect) =>
+  Math.abs(r.x - x) > 0.5 ||
+  Math.abs(r.y - y) > 0.5 ||
+  Math.abs(r.w - w) > 0.5 ||
+  Math.abs(r.h - h) > 0.5
+
 /** Puts a screen-space box at r. */
 export function place(e: HTMLElement, r: Rect) {
   e.style.transform = translate(r.x, r.y)
@@ -141,5 +152,18 @@ export function mkPool(parent: HTMLElement, cls: string): Pool {
         if (items[i].style.display !== 'none') items[i].style.display = 'none'
       }
     },
+  }
+}
+
+/**
+ * Puts `els` (children of `parent`) in this order, moving only those out
+ * of place: an element moved in the DOM restarts its animations.
+ */
+export function orderChildren(parent: HTMLElement, els: readonly Element[]) {
+  let at: ChildNode | null = parent.firstChild
+  for (const el of els) {
+    if (el === at) at = at.nextSibling
+    else if (at) at.before(el)
+    else parent.append(el)
   }
 }

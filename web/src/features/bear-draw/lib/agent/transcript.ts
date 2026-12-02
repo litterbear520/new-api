@@ -24,7 +24,7 @@ import type {
   ApiMessage,
   ApiToolCall,
   Attachment,
-  CanvasNode,
+  ImageItem,
   Ratio,
   Skill,
   UserMessage,
@@ -103,7 +103,7 @@ export function describeRef(ref: Attachment, n: number): string {
  */
 export function shownPictures(
   why: 'asked' | 'drawn',
-  nodes: CanvasNode[],
+  nodes: ImageItem[],
   px = PLANNER_PICTURE_PX
 ): ApiMessage | null {
   const list = nodes.filter((n) => n.img)

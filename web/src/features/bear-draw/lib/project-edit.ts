@@ -20,13 +20,16 @@ import { findProject, newId, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import type {
   AgentMessage,
-  CanvasGroup,
-  CanvasNode,
+  ImageItem,
   Message,
   Part,
   ProgressItem,
   Project,
+  Scene,
 } from '../types'
+import { updateImage } from './canvas-model'
+import { sameValue } from './project-merge'
+import { blankDerived } from './scene/settle'
 
 /*
  * Small immutable edits of a project in the store, shared by the agent and
@@ -137,27 +140,21 @@ export function editProgressItem(
   }))
 }
 
-export function editNode(
-  projectId: string,
-  nodeId: string,
-  fn: (n: CanvasNode) => CanvasNode
-) {
+/** Changes what is on the canvas, with the functions of canvas-model.ts. */
+export function editScene(projectId: string, fn: (s: Scene) => Scene) {
   edit(projectId, (p) => {
-    if (!p.nodes.some((n) => n.id === nodeId)) return p
-    return { ...p, nodes: p.nodes.map((n) => (n.id === nodeId ? fn(n) : n)) }
+    const scene = fn(p.scene)
+    return scene === p.scene ? p : { ...p, scene }
   })
 }
 
-export function addGroup(
+/** Changes one canvas picture (canvas-model.ts updateImage). */
+export function editImage(
   projectId: string,
-  group: CanvasGroup,
-  nodes: CanvasNode[]
+  imageId: string,
+  fn: (it: ImageItem) => ImageItem
 ) {
-  edit(projectId, (p) => ({
-    ...p,
-    groups: [...p.groups.filter((g) => g.id !== group.id), group],
-    nodes: [...p.nodes, ...nodes],
-  }))
+  editScene(projectId, (s) => updateImage(s, imageId, fn))
 }
 
 /** Adds money to the message and the project. */
@@ -176,4 +173,53 @@ export function addCost(projectId: string, messageId: string, usd: number) {
 
 export function projectExists(projectId: string): boolean {
   return findProject(projectId) != null
+}
+
+/**
+ * The user moved or resized things on the canvas: the scene changes, but
+ * that is not an edit of the project (updatedAt stays, so the project
+ * does not jump to the top of the list).
+ */
+export function arrangeScene(projectId: string, fn: (s: Scene) => Scene) {
+  useBearDrawStore.getState().updateProject(projectId, (p) => {
+    const scene = fn(p.scene)
+    return scene === p.scene ? p : { ...p, scene }
+  })
+}
+
+/** Where an object is and how big: what moving, resizing and turning change. */
+const PLACE = ['x', 'y', 'w', 'h', 'rotation', 'sized', 'frameId'] as const
+
+/**
+ * `after` has the objects and content of `before` and only shows them
+ * elsewhere: moved, resized, turned, restacked or put in another frame.
+ */
+function onlyArranged(before: Scene, after: Scene): boolean {
+  if (before.background !== after.background) return false
+  if (before.items.length !== after.items.length) return false
+  const content = (s: Scene) =>
+    new Map(
+      blankDerived(s).items.map((it) => {
+        const rest: Record<string, unknown> = { ...it }
+        for (const k of PLACE) delete rest[k]
+        return [it.id, rest]
+      })
+    )
+  const was = content(before)
+  const now = content(after)
+  return [...now].every(([id, it]) => sameValue(was.get(id), it))
+}
+
+/**
+ * The user's edit on the canvas: a new object, a paste, words or a
+ * property changed, a deletion, edits the project (arrangeScene's moves
+ * and restacks do not).
+ */
+export function editCanvas(projectId: string, fn: (s: Scene) => Scene) {
+  useBearDrawStore.getState().updateProject(projectId, (p) => {
+    const scene = fn(p.scene)
+    if (scene === p.scene) return p
+    if (onlyArranged(p.scene, scene)) return { ...p, scene }
+    return { ...p, scene, updatedAt: Date.now() }
+  })
 }

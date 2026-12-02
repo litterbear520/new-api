@@ -16,7 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { CanvasNode, Message, Part, Project } from '../types'
+import type {
+  CanvasGroup,
+  CanvasNode,
+  Item,
+  Message,
+  NodeStatus,
+  Part,
+  Project,
+  Scene,
+} from '../types'
+import { images, updateImage } from './canvas-model'
+import { legacyFromScene, sceneFromLegacy } from './scene/migrate'
+import { sanitizeScene } from './scene/sanitize'
+import { settleScene } from './scene/settle'
 import { announce } from './tab-sync'
 
 /*
@@ -31,8 +44,25 @@ import { announce } from './tab-sync'
 const DB_NAME = 'xiaoxiong-design'
 const PROJECTS = 'projects'
 
-/** `rev` is missing on records stored before versions were kept (0). */
-type StoredProject = Project & { uid: number; rev?: number }
+/**
+ * A record as stored. `rev` is missing on records stored before versions
+ * were kept (0). Records from before the scene have groups and nodes
+ * instead; newer ones keep those next to the scene, written from it, so
+ * an older build can still open them (saveProject).
+ */
+type StoredProject = Omit<Project, 'scene'> & {
+  uid: number
+  rev?: number
+  scene?: unknown
+  /**
+   * A checksum of the groups and nodes written with the scene. An older
+   * build keeps the scene as it found it and writes its changes into groups
+   * and nodes, so they no longer match it once it changed the canvas.
+   */
+  legacySum?: string
+  groups?: unknown
+  nodes?: unknown
+}
 
 /** A project as stored (not settled), with its version. */
 export type ProjectRecord = { project: Project; rev: number; uid: number }
@@ -162,18 +192,196 @@ export function settleProject(p: Project): Project {
       }
     }
   }
-  const nodes = p.nodes.map((n) => {
-    if (n.status !== 'pending') return n
-    changed = true
-    const status = stoppedNodes.has(n.id) ? 'stopped' : 'failed'
-    return { ...n, status } satisfies CanvasNode
-  })
-  return changed ? { ...p, messages, nodes } : p
+  let scene = p.scene
+  for (const it of images(p.scene)) {
+    if (it.status !== 'pending') continue
+    const status = stoppedNodes.has(it.id) ? 'stopped' : 'failed'
+    scene = updateImage(scene, it.id, (x) => ({ ...x, status }))
+  }
+  if (scene !== p.scene) changed = true
+  return changed ? { ...p, messages, scene } : p
 }
 
-function toRecord(row: StoredProject): ProjectRecord {
-  const { uid, rev, ...project } = row
-  return { project, rev: rev ?? 0, uid }
+type Fields = Record<string, unknown>
+
+const isFields = (v: unknown): v is Fields =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+const isPixels = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0
+const isSize = (v: unknown): v is { w: number; h: number } =>
+  isFields(v) && isPixels(v.w) && isPixels(v.h)
+
+const STATUSES: ReadonlySet<unknown> = new Set<NodeStatus>([
+  'pending',
+  'ready',
+  'failed',
+  'stopped',
+])
+
+const isText = (v: unknown) => typeof v === 'string'
+const isFlag = (v: unknown) => typeof v === 'boolean'
+const isNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+const isRect = (v: unknown) =>
+  isFields(v) && [v.x, v.y, v.w, v.h].every(isNumber)
+
+/**
+ * A field's check, and the value it takes when it is missing or fails it;
+ * a field with no value to take is dropped instead.
+ */
+type Rule = [ok: (v: unknown) => boolean, or?: (x: Fields) => unknown]
+
+const BASE: Record<string, Rule> = {
+  frameId: [isText],
+  rotation: [isNumber],
+  hidden: [isFlag],
+  locked: [isFlag],
+  label: [isText],
+}
+
+/** The fields each kind the page knows reads (the box: sanitizeScene). */
+const RULES = new Map<unknown, Record<string, Rule>>([
+  [
+    'image',
+    {
+      label: [isText, () => ''],
+      status: [(v) => STATUSES.has(v), (x) => (x.img ? 'ready' : 'failed')],
+      // A bad pixel size: the stored picture's, else the box's, else 1024
+      // as the old canvas read a missing one.
+      natural: [
+        isSize,
+        (x) => {
+          const { w, h } = [x.img, x].find(isSize) ?? { w: 1024, h: 1024 }
+          return { w, h }
+        },
+      ],
+      meta: [isFields, () => ({})],
+      img: [(v) => isFields(v) && isText(v.id)],
+      sized: [isFlag],
+      flipX: [isFlag],
+      flipY: [isFlag],
+      crop: [isRect],
+      adjustments: [isFields],
+    },
+  ],
+  [
+    'frame',
+    {
+      title: [isText],
+      subtitle: [isText],
+      platform: [isText],
+      layoutMode: [(v) => v === 'auto' || v === 'manual'],
+      // Stored before frames kept it: what Delete went by then, the layout.
+      origin: [
+        (v) => v === 'set' || v === 'user',
+        (x) => (x.layoutMode === 'auto' ? 'set' : 'user'),
+      ],
+      fixedWidth: [isFlag],
+      fixedHeight: [isFlag],
+      aspectLocked: [isFlag],
+      layoutPreset: [isText],
+      color: [isText],
+      strokeColor: [isText],
+    },
+  ],
+  ['group', {}],
+  [
+    'text',
+    {
+      text: [isText, () => ''],
+      size: [isPixels, () => 32],
+      font: [isText],
+      color: [isText, () => '#222222'],
+    },
+  ],
+  [
+    'shape',
+    {
+      shape: [(v) => v === 'ellipse'],
+      color: [isText, () => '#e2e1de'],
+      strokeColor: [isText],
+      text: [isText],
+    },
+  ],
+  ['line', { color: [isText, () => '#393939'] }],
+])
+
+/**
+ * A stored canvas object, or null when it is none this page knows (no id,
+ * another kind). A field it reads that is missing or of the wrong type
+ * gets a stand-in, or goes when the field may be left out, so the code
+ * past this point can trust the types.
+ */
+function storedItem(x: unknown): Item | null {
+  if (!isFields(x) || !isText(x.id)) return null
+  const rules = RULES.get(x.kind)
+  if (!rules) return null
+  let out: Fields | null = null
+  for (const [k, [ok, or]] of Object.entries({ ...BASE, ...rules })) {
+    const v = x[k]
+    if (v === undefined ? !or : ok(v)) continue
+    out ??= { ...x }
+    if (or) out[k] = or(x)
+    else delete out[k]
+  }
+  return (out ?? x) as Item
+}
+
+/** A stored scene, or null when there is none to use. */
+function sceneOf(stored: unknown): Scene | null {
+  if (!isFields(stored) || !Array.isArray(stored.items)) return null
+  const items = stored.items.flatMap((x) => storedItem(x) ?? [])
+  // Nothing left of what was there: the frames and nodes still hold it.
+  if (!items.length && stored.items.length) return null
+  const bg = typeof stored.background === 'string' ? stored.background : null
+  return { v: 2, background: bg, items }
+}
+
+/**
+ * Frames and pictures stored before the scene, without what can't be read;
+ * the objects they become get the same repairs as a stored scene's.
+ */
+function legacyOf(groups: unknown, nodes: unknown): Scene {
+  const list = (v: unknown, ok: (x: Fields) => boolean) =>
+    Array.isArray(v) ? v.filter((x) => isFields(x) && ok(x)) : []
+  const scene = sceneFromLegacy(
+    list(
+      groups,
+      (g) => typeof g.id === 'string' && Array.isArray(g.children)
+    ) as CanvasGroup[],
+    list(nodes, (n) => typeof n.id === 'string') as CanvasNode[]
+  )
+  return { ...scene, items: scene.items.flatMap((x) => storedItem(x) ?? []) }
+}
+
+/** A checksum of the groups and nodes as stored. */
+function legacySum(groups: unknown, nodes: unknown): string {
+  const text = JSON.stringify([groups, nodes])
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  }
+  return `${(h >>> 0).toString(36)}.${text.length}`
+}
+
+/**
+ * The record as a project: its scene, or, for a record from before the
+ * scene, its frames and pictures as one (the same for every tab). When an
+ * older build changed the groups and nodes since, its changes are made on
+ * the scene.
+ */
+async function toRecord(row: StoredProject): Promise<ProjectRecord> {
+  const { uid, rev, scene, legacySum: sum, groups, nodes, ...rest } = row
+  const stored = sceneOf(scene)
+  let read = stored ?? legacyOf(groups, nodes)
+  // No checksum: nothing wrote the groups and nodes from this scene.
+  if (stored && sum !== undefined && sum !== legacySum(groups, nodes)) {
+    const mine = sanitizeScene(stored, Infinity)
+    const { withLegacyChanges } = await import('./legacy-changes')
+    read = withLegacyChanges(mine, legacyOf(groups, nodes))
+  }
+  // Pictures past the editing limit stay: they were drawn or uploaded.
+  const safe = settleScene(sanitizeScene(read, Infinity))
+  return { project: { ...rest, scene: safe }, rev: rev ?? 0, uid }
 }
 
 /** This user's projects as stored, newest first. */
@@ -185,9 +393,9 @@ export async function loadProjectRecords(
   const rows = (await done(
     tx.objectStore(PROJECTS).index('uid').getAll(uid)
   )) as StoredProject[]
-  return rows
-    .map(toRecord)
-    .sort((a, b) => b.project.updatedAt - a.project.updatedAt)
+  return (await Promise.all(rows.map(toRecord))).sort(
+    (a, b) => b.project.updatedAt - a.project.updatedAt
+  )
 }
 
 export async function loadProjects(uid: number): Promise<Project[]> {
@@ -241,22 +449,36 @@ export async function saveProject(
   const tx = db.transaction(PROJECTS, 'readwrite')
   const store = tx.objectStore(PROJECTS)
   let result = null as SaveResult | null
+  // Read in the transaction, made a project after it (that may load code).
+  let newer: StoredProject | undefined
   const read = store.get(p.id)
   read.addEventListener('success', () => {
     const row = read.result as StoredProject | undefined
     const rev = nextRev(row, expected)
     if (rev != null) {
-      store.put({ ...p, uid, rev } satisfies StoredProject)
+      const { groups, nodes } = legacyFromScene(p.scene)
+      store.put({
+        ...p,
+        groups,
+        nodes,
+        legacySum: legacySum(groups, nodes),
+        uid,
+        rev,
+      } satisfies StoredProject)
       result = { ok: true, rev }
       return
     }
-    result = row
-      ? { ok: false, stored: toRecord(row).project, rev: row.rev ?? 0 }
-      : { ok: false, stored: null, rev: null }
+    newer = row
+    result = { ok: false, stored: null, rev: null }
   })
   await committed(tx)
   if (!result) throw new Error('IndexedDB read failed')
-  return result
+  if (!newer) return result
+  return {
+    ok: false,
+    stored: (await toRecord(newer)).project,
+    rev: newer.rev ?? 0,
+  }
 }
 
 /** Rejects only when a stored record could not be deleted. */
@@ -273,7 +495,7 @@ export async function removeProjectRecord(id: string): Promise<void> {
 /** Every stored picture a project refers to. */
 export function imageIdsOf(p: Project): Set<string> {
   const ids = new Set<string>()
-  for (const n of p.nodes) if (n.img) ids.add(n.img.id)
+  for (const it of images(p.scene)) if (it.img) ids.add(it.img.id)
   for (const m of p.messages) {
     if (m.role === 'user') {
       for (const r of m.refs) ids.add(r.id)

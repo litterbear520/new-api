@@ -16,15 +16,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { ImageItem } from '../../types'
 import type { Ctx, NodeRec } from './context'
 import { esc, h, reduced, report } from './dom'
 import { ICONS } from './icons'
-import { nRect, pub } from './query'
+import { nRect, ticket } from './query'
+import type { FileSize, NodeStatus } from './types'
 
 /*
  * What a picture shows: the image, the waiting slot (filled by the page's
  * renderPending) or the failed card with 重试. A finished picture comes in
  * over its waiting slot through the page's revealer, or with a blur-in.
+ *
+ * Files: a finished picture shows once its small copy is read (or the
+ * picture, when it has none); until then it waits, and its waiting slot
+ * (the page's dots) stays until the picture comes in over it. The full
+ * picture is read only when it is wanted: shown big, circled, compared.
+ * A read or decode that comes back after the picture changed file, the
+ * canvas moved to another project or closed is dropped (ticket).
  *
  * Level of detail: with a thumbnail, a picture shows it until it covers
  * more screen pixels than the thumbnail has; then (once the camera rests)
@@ -52,27 +61,78 @@ async function whenDecoded(img: HTMLImageElement, done: () => void) {
   done()
 }
 
+/** A finished picture waits as 'pending' until a file of it is read. */
+function statusOf(n: NodeRec): NodeStatus {
+  const s = n.it.status
+  if (s === 'failed' || s === 'stopped') return 'failed'
+  return s === 'ready' && (n.thumb || n.full) ? 'ready' : 'pending'
+}
+
 export function createMedia(c: Ctx) {
+  const fileOf = (it: ImageItem) => it.img?.id ?? null
+
   /** Is the thumbnail too small for the picture's size on screen? */
   function wantsFull(n: NodeRec): boolean {
-    const thumbW =
-      n.thumbW || n.w * Math.min(1, THUMB_LONG / Math.max(n.w, n.h))
+    const { w, h } = n.it.natural
+    const thumbW = n.thumbW || w * Math.min(1, THUMB_LONG / Math.max(w, h))
     const px = n.dw * c.cam.s * (window.devicePixelRatio || 1)
     return px > thumbW * SHARPEN_AT
   }
 
   /** Which file a finished picture should show now. */
   function pick(n: NodeRec): string | null {
-    if (!n.src || !n.thumb || n.shown === n.src) return n.src
-    // A saved state is loading and the camera isn't final: start small.
-    if (c.restoring) return n.thumb
-    return wantsFull(n) ? n.src : n.thumb
+    const { thumb, full } = n
+    if (!thumb || (full && n.shown === full)) return full
+    // A project is opening and the camera isn't final: start small.
+    if (!full || c.quiet) return thumb
+    return wantsFull(n) ? full : thumb
+  }
+
+  /** Reads one of the picture's files; null when it is not stored or no longer wanted. */
+  function read(
+    n: NodeRec,
+    file: string | null,
+    size: FileSize
+  ): Promise<string | null> {
+    const load = c.o.loadFile
+    if (!file || !load || c.missing.has(file)) return Promise.resolve(null)
+    const key = `${file}:${size}`
+    n.reading.add(key)
+    const ok = ticket(c, () => !n.dead && n.file === file)
+    return load(n.it, size)
+      .catch(() => null)
+      .then((url) => {
+        n.reading.delete(key)
+        if (!url || !ok()) return null
+        if (size === 'thumb') n.thumb ??= url
+        else n.full ??= url
+        return url
+      })
+  }
+
+  /** The small copy first, or the picture when there is none. */
+  async function readFirst(n: NodeRec) {
+    const file = n.file
+    if (!file || c.missing.has(file) || !c.o.loadFile) return
+    if (n.reading.has(`${file}:thumb`) || n.reading.has(`${file}:full`)) return
+    const ok = ticket(c, () => !n.dead && n.file === file)
+    const url =
+      (await read(n, file, 'thumb')) ??
+      (ok() ? await read(n, file, 'full') : null)
+    if (!ok()) return
+    if (url) refreshPicture(n, false, true)
+    else c.missing.add(file)
+  }
+
+  function fullUrl(n: NodeRec): Promise<string | null> {
+    if (n.full) return Promise.resolve(n.full)
+    return read(n, n.file, 'full')
   }
 
   function hook(n: NodeRec) {
     if (!c.o.onRendered) return
     try {
-      c.o.onRendered(n.el, pub(n))
+      c.o.onRendered(n.el, n.it, n.status)
     } catch (err) {
       report(err)
     }
@@ -82,27 +142,28 @@ export function createMedia(c: Ctx) {
     n: NodeRec,
     img: HTMLImageElement,
     old: Element[],
-    token: number
+    ok: () => boolean
   ) {
     try {
-      await c.o.revealer?.(n.media, img, old, pub(n))
+      await c.o.revealer?.(n.media, img, old, n.it)
     } catch {
       // The picture is in place either way.
     }
-    if (n.tok === token) for (const x of old) x.remove()
+    if (ok()) for (const x of old) x.remove()
   }
 
   function showImage(n: NodeRec, src: string, animateIn: boolean) {
     const m = n.media
     const token = n.tok
+    const ok = ticket(c, () => !n.dead && n.tok === token)
     const img = new Image()
     img.className = 'bd-cv-img'
-    img.alt = n.label
+    img.alt = n.it.label
     img.draggable = false
     img.decoding = 'async'
     n.want = src
     const done = () => {
-      if (n.tok !== token || n.dead) return
+      if (!ok()) return
       n.want = null
       n.shown = src
       if (src === n.thumb) n.thumbW = img.naturalWidth
@@ -116,7 +177,7 @@ export function createMedia(c: Ctx) {
       if (animate && c.o.revealer) {
         const old = [...m.children]
         m.append(img)
-        void revealOver(n, img, old, token)
+        void revealOver(n, img, old, ok)
       } else if (animate) {
         const old = [...m.children]
         img.classList.add('bd-cv-reveal')
@@ -140,7 +201,7 @@ export function createMedia(c: Ctx) {
 
   function failedCard(n: NodeRec): string {
     const L = c.L
-    const label = n.label ? `<b>${esc(n.label)}</b>` : ''
+    const label = n.it.label ? `<b>${esc(n.it.label)}</b>` : ''
     return `<div class="bd-cv-failed"><span class="bd-cv-failed-ic">${ICONS.imageOff}</span>${label}<span>${esc(L.failedNote)}</span><button type="button" class="bd-cv-retry" data-cv-retry>${ICONS.retry}<span>${esc(L.retry)}</span></button></div>`
   }
 
@@ -151,13 +212,15 @@ export function createMedia(c: Ctx) {
     m.replaceChildren(h('div', 'bd-cv-shimmer'), slot)
     if (c.o.renderPending) {
       try {
-        c.o.renderPending(slot, pub(n))
+        c.o.renderPending(slot, n.it)
       } catch (err) {
         report(err)
       }
       return
     }
-    const label = n.label ? `<div class="bd-cv-pd-l">${esc(n.label)}</div>` : ''
+    const label = n.it.label
+      ? `<div class="bd-cv-pd-l">${esc(n.it.label)}</div>`
+      : ''
     slot.innerHTML = `<div class="bd-cv-pd"><div class="bd-cv-pd-dots"><i></i><i></i><i></i></div><div class="bd-cv-pd-t">${esc(c.L.drawing)}</div>${label}</div>`
   }
 
@@ -187,14 +250,60 @@ export function createMedia(c: Ctx) {
     hook(n)
   }
 
+  /**
+   * The one way a picture's look changes: its object in the scene changed
+   * (status, picture, name, size) or a file of it was read. Works out what
+   * it shows now and draws it again when that changed, or when `redraw`
+   * says so; a picture that just became ready comes in over its waiting
+   * slot when `reveal` is set. Then what depends on it follows (toolbar,
+   * 圈选 panel, which file its size on screen wants).
+   */
+  function refreshPicture(n: NodeRec, redraw: boolean, reveal: boolean) {
+    const id = fileOf(n.it)
+    const newFile = id !== n.file
+    if (newFile) {
+      n.file = id
+      n.thumb = null
+      n.full = null
+      n.thumbW = 0
+    }
+    const url = (size: FileSize) => (id && c.o.fileUrl?.(n.it, size)) || null
+    n.thumb ??= url('thumb')
+    n.full ??= url('full')
+    const prev = n.status
+    n.status = statusOf(n)
+    if (n.it.status === 'ready' && !n.thumb && !n.full) void readFirst(n)
+    // Still waiting (its file not read yet): the slot stays as it is.
+    const changed = n.status !== prev || (newFile && n.status === 'ready')
+    if (changed || redraw) {
+      renderMedia(n, reveal && prev !== 'ready' && n.status === 'ready')
+    }
+    if (n.status !== prev) {
+      c.tbKey = ''
+      if (c.tool === 'mark') c.fx.renderPanel()
+      c.fx.invalidate()
+    }
+    if (!c.G && !c.d.el.classList.contains('is-moving')) sharpenNode(n)
+  }
+
   /** The full picture, if its thumbnail is on screen and looks soft. */
   function sharpenNode(n: NodeRec) {
-    if (n.dead || n.status !== 'ready' || !n.src || n.shown !== n.thumb) return
-    if (n.want === n.src || !wantsFull(n)) return
+    if (n.dead || n.status !== 'ready' || !n.thumb || n.shown !== n.thumb) {
+      return
+    }
+    if ((n.full && n.want === n.full) || !wantsFull(n)) return
     const r = nRect(c, n)
     if (r.x > c.W || r.y > c.H || r.x + r.w < 0 || r.y + r.h < 0) return
+    if (!n.full) {
+      if (!n.reading.has(`${n.file}:full`)) {
+        void read(n, n.file, 'full').then((url) => {
+          if (url) sharpenNode(n)
+        })
+      }
+      return
+    }
     n.tok += 1
-    showImage(n, n.src, false)
+    showImage(n, n.full, false)
   }
 
   /** After the camera rests: full pictures where thumbnails look soft. */
@@ -202,5 +311,5 @@ export function createMedia(c: Ctx) {
     for (const n of c.nodes.values()) sharpenNode(n)
   }
 
-  return { renderMedia, sharpen }
+  return { renderMedia, refreshPicture, fullUrl, sharpen }
 }

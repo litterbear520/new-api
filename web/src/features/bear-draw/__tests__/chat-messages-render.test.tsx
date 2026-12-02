@@ -75,8 +75,7 @@ const project = (last: AgentMessage): Project => ({
   cost: 0.02,
   messages: [asked, answered, followUp, last],
   transcript: [],
-  groups: [],
-  nodes: [],
+  scene: { v: 2, background: null, items: [] },
 })
 
 describe('the conversation while the agent writes', () => {

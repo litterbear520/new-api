@@ -32,6 +32,7 @@ import { buildSystemPrompt } from '../lib/agent/prompt'
 import { parseCall } from '../lib/agent/tools'
 import { describeRef } from '../lib/agent/transcript'
 import { retryable, RETRY_WITHIN_MS } from '../lib/pictures'
+import { sceneFromLegacy } from '../lib/scene/migrate'
 import type { Attachment, CanvasNode, PlanItem, Project } from '../types'
 
 const node = (id: string, clear = false): CanvasNode =>
@@ -49,8 +50,7 @@ const node = (id: string, clear = false): CanvasNode =>
 const project = (nodes: CanvasNode[]): Project =>
   ({
     id: 'p',
-    nodes,
-    groups: [],
+    scene: sceneFromLegacy([], nodes),
     messages: [],
     transcript: [],
   }) as unknown as Project

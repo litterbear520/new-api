@@ -16,16 +16,22 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { FrameItem, ImageItem, Scene } from '../../types'
 import type { CanvasLabels } from './labels'
 
 /*
- * Public types of the infinite canvas (lib/canvas/canvas.ts). World units
- * are picture pixels at 100%; screen points are px inside the canvas.
+ * Public types of the infinite canvas (lib/canvas/canvas.ts). The canvas
+ * shows a scene it is given and never keeps its own copy of the objects:
+ * what the user changes comes back as an edit for the page to apply to
+ * its newest scene. World units are picture pixels at 100%; screen points
+ * are px inside the canvas.
  */
 
-/** What a picture on the canvas shows; the page maps 'stopped' to 'failed'. */
+/** What a picture on the canvas shows; 'stopped' shows as 'failed'. */
 export type NodeStatus = 'pending' | 'ready' | 'failed'
-export type Tool = 'select' | 'hand' | 'mark'
+/** The creation tools: a press on the canvas puts one of these there. */
+export type MakeTool = 'text' | 'rect' | 'ellipse' | 'line' | 'frame'
+export type Tool = 'select' | 'hand' | 'mark' | MakeTool
 export type CanvasTheme = 'light' | 'dark'
 export type Camera = { x: number; y: number; s: number }
 export type Point = { x: number; y: number }
@@ -33,17 +39,10 @@ export type Rect = { x: number; y: number; w: number; h: number }
 /** A point on a picture, both coordinates 0–1. */
 export type UV = [number, number]
 
-/** Free-form facts about a picture; the canvas reads these four. */
-export type CanvasMeta = {
-  model?: string
-  /** USD */
-  cost?: number
-  secs?: number
-  prompt?: string
-  [key: string]: unknown
-}
+/** A picture's small copy (shown zoomed out) or the picture itself. */
+export type FileSize = 'thumb' | 'full'
 
-/** A 圈选 mark as kept in the state (points 0–1). */
+/** A 圈选 mark as kept (points 0–1). */
 export type MarkState = { pts: UV[]; closed: boolean; note: string }
 
 /** A 圈选 mark handed to the page (points in picture pixels). */
@@ -54,133 +53,50 @@ export type MarkInfo = {
   points: Array<[number, number]>
 }
 
-export type PublicNode = {
-  type: 'image'
-  id: string
-  groupId: string | null
-  src: string | null
-  /** A small copy, shown while the picture is small on screen. */
-  thumb: string | null
-  /** Picture size. */
-  w: number
-  h: number
-  /** Size shown on the canvas (world units). */
-  dw: number
-  dh: number
-  label: string
-  status: NodeStatus
-  meta: CanvasMeta
-  x: number
-  y: number
-  marks: MarkInfo[]
+/** Where 圈选 marks wait until they are sent, by picture id. */
+export type MarkStore = {
+  get: (id: string) => readonly MarkState[] | undefined
+  set: (id: string, marks: MarkState[]) => void
 }
 
-export type PublicGroup = {
-  type: 'group'
-  id: string
-  title: string
-  subtitle: string
-  x: number
-  y: number
-  w: number
-  h: number
-  children: string[]
-}
-
-export type GroupSpec = {
-  id?: string
-  title?: string
-  subtitle?: string
-  /** Without x and y the frame goes below everything else. */
-  x?: number
-  y?: number
-}
-export type GroupPatch = Omit<GroupSpec, 'id'>
-
-export type ImageSpec = {
-  id?: string
-  groupId?: string | null
-  /** Place among the frame's pictures (default: last). */
-  index?: number
-  src?: string | null
-  /**
-   * A small copy of src (the 640 px thumbnail): shown while the picture
-   * covers fewer screen pixels than it has, so opening a canvas full of
-   * big pictures decodes small ones; src replaces it on zooming in.
-   */
-  thumb?: string | null
-  w?: number
-  h?: number
-  /** Width the user gave it on the canvas. */
-  dw?: number
-  label?: string
-  status?: NodeStatus
-  meta?: CanvasMeta
-  /** For pictures outside a frame; without them it goes below everything. */
-  x?: number
-  y?: number
-  marks?: MarkState[]
-}
-export type ImagePatch = Omit<ImageSpec, 'id' | 'index' | 'marks'>
-
-export type GroupState = {
-  id: string
-  title: string
-  subtitle: string
-  x: number
-  y: number
-  children: string[]
-}
-
-export type ImageState = {
-  id: string
-  groupId: string | null
-  src: string | null
-  w: number
-  h: number
-  /** Only when the user resized it. */
-  dw?: number
-  label: string
-  status: NodeStatus
-  meta: CanvasMeta
-  /** Only outside a frame. */
-  x?: number
-  y?: number
-  marks: MarkState[]
-}
-
-export type CanvasState = {
-  v: 1
-  camera: Camera
-  /** The camera only follows fits so far (the user never moved it). */
-  fitted: boolean
-  groups: GroupState[]
-  images: ImageState[]
-}
-
-/** What setState takes: missing positions are placed like new frames. */
-export type CanvasStateInput = {
-  camera?: Camera | null
-  groups?: Array<Partial<GroupState> & { id: string }>
-  images?: Array<ImageSpec & { id: string }>
-}
-
-export type SelectionKind = 'group' | 'image' | 'multi'
+/** A change the user made, applied to the newest scene on release. */
+export type SceneEdit = (scene: Scene) => Scene
 
 /**
- * Built-in action ids: edit, mark, compare, compare-source, download, copy-prompt, more,
- * retry, delete, export, fit, rename, fit-all, zoom-100, upload, drop-files
- * (also pasted files) and mark-done. Pages may add their own.
+ * Edits that make one step of 撤销 together, like a run of arrow-key
+ * nudges: the same `op` on the same objects, each at most `within` ms
+ * after the one before.
+ */
+export type CommitBurst = {
+  op: string
+  ids: readonly string[]
+  at: number
+  within: number
+}
+
+/** 'object': one text, shape, line or group. */
+export type SelectionKind = 'frame' | 'image' | 'object' | 'multi'
+
+/**
+ * Built-in action ids: edit, cite, mark, compare, compare-source, download,
+ * copy-prompt, more, retry, delete, delete-frame, delete-frame-all, export,
+ * fit, rename, fit-all, zoom-100, upload, drop-files (also pasted files),
+ * mark-done, undo, redo, and the commands on the selection (group, ungroup,
+ * front, forward, backward, back, lock, duplicate, copy, paste). For the
+ * page to do: background and layers (open its panel at `anchor`), save
+ * (⌘S), export-latest (⌘E and the tool bar: the set drawn last), chat (C). Pages may add their
+ * own.
  */
 export type ActionId = string
 
 export type ActionPayload = {
   ids: string[]
   kind: SelectionKind | null
-  nodes: PublicNode[]
+  /** The pictures meant: the selected ones, or the selected frame's. */
+  images: ImageItem[]
   /** Set when exactly one picture is meant. */
-  node?: PublicNode
-  group?: PublicGroup
+  image?: ImageItem
+  frame?: FrameItem
   /** Under the toolbar button that was pressed (screen px). */
   anchor?: Point
   /** Where files were dropped or the menu was opened (world units). */
@@ -228,8 +144,6 @@ export type MenuItem =
       run?: () => void
     }
 
-export type MenuTarget = PublicNode | PublicGroup | PublicNode[] | null
-
 export type FocusOptions = {
   animate?: boolean
   /** Do not zoom in further than this (default 1 = 100%). */
@@ -241,23 +155,47 @@ export type CanvasOptions = {
   /** UI text; English by default. */
   labels?: Partial<CanvasLabels>
   minimap?: boolean
-  /** Move the camera to new frames and pictures (default true). */
+  /** Move the camera to new frames (default true). */
   autoFocus?: boolean
+  /**
+   * Only looking: pan, zoom, select and the actions that leave the canvas
+   * as it is (download, cite, compare, copy the prompt, export).
+   */
+  readOnly?: boolean
   imageActions?: ActionSpec[]
-  groupActions?: ActionSpec[]
+  frameActions?: ActionSpec[]
   multiActions?: ActionSpec[]
   /** Money in the picture menu (default "$0.034"). */
   formatCost?: (usd: number) => string
   /** Runs before the built-in behaviour; returning false skips it. */
   onAction?: (id: ActionId, payload: ActionPayload) => boolean | void
-  /** Positions, sizes, marks or the camera changed (debounced). */
-  onChange?: (state: CanvasState) => void
-  /** The user changed the selection. */
+  /**
+   * The user changed the canvas: apply `edit` to the newest scene and
+   * show the result (setScene). Sent once, when the pointer is released.
+   * `selection` is what is selected once the edit shows (a new object is).
+   * `burst`: it joins the edit before it into one step of 撤销 (see
+   * CommitBurst).
+   */
+  onCommit?: (
+    edit: SceneEdit,
+    selection: readonly string[],
+    burst?: CommitBurst
+  ) => void
+  /**
+   * The camera came to rest (debounced): where it is, or null while it
+   * only follows fits (the next visit fits again).
+   */
+  onCamera?: (camera: Camera | null) => void
+  /** The selection changed: the user's doing, select(), or its objects went. */
   onSelect?: (ids: string[]) => void
+  /** A picture's file, once it is in memory. */
+  fileUrl?: (it: ImageItem, size: FileSize) => string | null
+  /** Reads a picture's file into memory (null when it is not stored). */
+  loadFile?: (it: ImageItem, size: FileSize) => Promise<string | null>
   /** A picture's content was (re)drawn. */
-  onRendered?: (el: HTMLElement, node: PublicNode) => void
+  onRendered?: (el: HTMLElement, it: ImageItem, status: NodeStatus) => void
   /** Fills a waiting picture's slot (default: dots and "Drawing now"). */
-  renderPending?: (slot: HTMLElement, node: PublicNode) => void
+  renderPending?: (slot: HTMLElement, it: ImageItem) => void
   /**
    * Shows a finished picture over its waiting slot. `img` is already in
    * `media`; `old` goes away once the returned promise settles.
@@ -266,43 +204,64 @@ export type CanvasOptions = {
     media: HTMLElement,
     img: HTMLImageElement,
     old: Element[],
-    node: PublicNode
+    it: ImageItem
   ) => Promise<void> | null | undefined
-  /** Replaces the right-click menu; an array (even empty) wins. */
-  contextMenu?: (target: MenuTarget) => MenuItem[] | null | undefined
 }
 
 export type CanvasApi = {
   el: HTMLDivElement
-  addGroup: (spec?: GroupSpec) => PublicGroup
-  updateGroup: (id: string, patch: GroupPatch) => void
-  addImage: (spec?: ImageSpec) => PublicNode
-  updateImage: (id: string, patch: ImagePatch) => PublicNode | null
-  remove: (id: string) => void
+  /**
+   * Empty, on the floating toolbar before its buttons: the page puts its
+   * controls for the selection here. It shows, moves and hides with the
+   * toolbar (hidden during gestures, while only looking for objects other
+   * than pictures).
+   */
+  propsSlot: HTMLDivElement
+  /**
+   * Shows this scene. Objects keep their elements by id; only those whose
+   * object is another reference are updated. Every object shows but
+   * hidden ones (and what hidden frames and groups hold). Returns the ids
+   * it shows now and did not before. `mine`: the user's own edit (undo,
+   * redo, a panel), so new frames do not pull the camera along.
+   */
+  setScene: (scene: Scene, mine?: boolean) => string[]
+  /**
+   * Another project: its scene, its saved camera (null fits everything)
+   * and where its 圈选 marks wait. A camera move not reported yet is
+   * reported first (onCamera, for the last project); selection, gestures,
+   * menus and the comparison go, and results still being read for the
+   * last project are dropped.
+   */
+  reset: (scene: Scene, camera: Camera | null, marks?: MarkStore) => void
   select: (ids: string[] | string | null) => void
   getSelection: () => string[]
-  getNode: (id: string) => PublicNode | PublicGroup | null
   /** Frames the given ids, or everything for 'all' / null. */
   focus: (ids: string[] | string | null, opt?: FocusOptions) => void
   setTool: (tool: Tool) => void
   getTool: () => Tool
+  setReadOnly: (on: boolean) => void
+  /** Whether 撤销 and 重做 have a step to take (their buttons are off without). */
+  setSteps: (steps: { undo: boolean; redo: boolean }) => void
   zoomTo: (scale: number, opt?: { animate?: boolean }) => void
   zoomIn: () => void
   zoomOut: () => void
   fit: () => void
   getCamera: () => Camera
   setCamera: (camera: Camera, opt?: { animate?: boolean }) => void
-  compare: (a: string, b: string) => void
+  /**
+   * Opens 对比 on two pictures once their files are read; false while
+   * either is not a finished picture on the canvas.
+   */
+  compare: (a: string, b: string) => boolean
   closeCompare: () => void
   clearMarks: (id?: string) => void
   setMinimap: (on: boolean) => void
   /** ms = 0 keeps it until the next toast. */
   toast: (message: string, ms?: number) => void
-  getState: () => CanvasState
-  setState: (state: CanvasStateInput | string) => void
   setTheme: (theme: CanvasTheme) => void
   getTheme: () => CanvasTheme
   /** New UI text, e.g. after the language changed. */
   setLabels: (labels: Partial<CanvasLabels>) => void
+  /** A gesture going on is dropped; a camera move not reported yet is reported. */
   destroy: () => void
 }

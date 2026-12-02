@@ -16,13 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { visibleItems } from '../scene/ops'
+import { CLIP_TYPE } from './commands'
 import type { Ctx } from './context'
 import { elOf, isTyping, modalOpen, nothingFocused } from './dom'
 import { local, measure, toWorld } from './query'
 
 /*
- * Keyboard shortcuts (V H M, + −, ⇧1 ⇧2 ⇧0, ⌘A, Delete, Esc, arrows and
- * Space to pan) and pictures dropped on or pasted into the canvas.
+ * Keyboard shortcuts (V H M T R L F, C for the chat, + −, ⇧1 ⇧2 ⇧0, ⌘A,
+ * ⌘Z ⌘⇧Z, ⌘G ⌘⇧G, ⌘D, ⌘S to save now, ⌘E to export, ⌘] ⌘[ ⌘⇧] ⌘⇧[,
+ * Delete, Esc, Tab, arrows to move the selection or
+ * pan, Space to pan), objects copied and pasted (⌘C ⌘V), and pictures
+ * dropped on or pasted into the canvas.
  *
  * Where the keyboard is decides which keys count. The canvas itself
  * focused: all of them. A control inside it focused (a toolbar button, a
@@ -83,15 +88,43 @@ export function createInput(c: Ctx) {
       c.fx.zoomTo(1)
     } else if (k.toLowerCase() === 'a') {
       e.preventDefault()
-      c.fx.setSel([...c.nodes.keys()], true)
-    } else if (k.toLowerCase() === 'z' && !e.shiftKey && c.tool === 'mark') {
+      // Every object on its own (not in a frame or group) that can be picked.
+      const top = visibleItems(c.scene).filter(
+        (it) => !it.frameId && !it.locked
+      )
+      c.fx.setSel(top.map((it) => it.id))
+    } else if (k.toLowerCase() === 'z' && c.tool === 'mark') {
+      if (e.shiftKey) return
       // the newest circle, or the ones 「清空」 just removed
       e.preventDefault()
       c.fx.undoMark()
+    } else if (k.toLowerCase() === 'z') {
+      e.preventDefault()
+      c.fx.act(e.shiftKey ? 'redo' : 'undo', {})
+    } else if (k.toLowerCase() === 'g') {
+      e.preventDefault()
+      c.fx.act(e.shiftKey ? 'ungroup' : 'group', {})
+    } else if (k.toLowerCase() === 'd') {
+      // Not the browser's bookmark.
+      e.preventDefault()
+      c.fx.act('duplicate', {})
+    } else if (k.toLowerCase() === 's') {
+      // Saved now, not the browser's 存储网页.
+      e.preventDefault()
+      c.fx.act('save', {})
+    } else if (k.toLowerCase() === 'e') {
+      e.preventDefault()
+      c.fx.act('export-latest', {})
+    } else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
+      // By key position: Shift changes the character on many layouts.
+      e.preventDefault()
+      const up = e.code === 'BracketRight'
+      const [near, far] = up ? ['forward', 'front'] : ['backward', 'back']
+      c.fx.act(e.shiftKey ? far : near, {})
     }
   }
 
-  /** Single characters: V H M, + −, ⇧1 ⇧2 ⇧0. */
+  /** Single characters: V H M T R L F, C, + −, ⇧1 ⇧2 ⇧0. */
   function charKeys(e: KeyboardEvent) {
     if (e.shiftKey && e.code === 'Digit1') {
       e.preventDefault()
@@ -118,6 +151,24 @@ export function createInput(c: Ctx) {
       case 'm':
         c.fx.setTool('mark')
         break
+      case 't':
+        c.fx.setTool('text')
+        break
+      case 'r':
+        c.fx.setTool('rect')
+        break
+      case 'o':
+        c.fx.setTool('ellipse')
+        break
+      case 'l':
+        c.fx.setTool('line')
+        break
+      case 'f':
+        c.fx.setTool('frame')
+        break
+      case 'c':
+        c.fx.act('chat', {})
+        break
       case '=':
       case '+':
         c.fx.zoomIn()
@@ -132,17 +183,17 @@ export function createInput(c: Ctx) {
   }
 
   function escape() {
-    const G = c.G
-    if (c.pick) {
+    if (c.cmpAsk) {
+      // A 对比 still reading its pictures: it does not open.
+      c.fx.closeCompare()
+    } else if (c.pick) {
       c.fx.cancelPick()
-    } else if (G?.type === 'mark') {
-      G.path.remove()
-      G.halo.remove()
-      c.G = null
+    } else if (c.G?.type === 'mark') {
+      c.fx.endGesture('cancel')
     } else if (c.tool !== 'select') {
       c.fx.setTool('select')
     } else {
-      c.fx.setSel([], true)
+      c.fx.setSel([])
     }
   }
 
@@ -181,9 +232,23 @@ export function createInput(c: Ctx) {
       return
     }
     if (e.altKey) return
+    if (e.key === 'Tab') {
+      // From one object to the next while the canvas has the keyboard;
+      // past the last one it moves on as usual.
+      if (where === 'canvas' && c.fx.tabTo(e.shiftKey)) e.preventDefault()
+      return
+    }
     const dir = PAN_KEYS[e.key]
     if (dir) {
-      if (where === 'canvas') pan(e, dir)
+      if (where !== 'canvas') return
+      // The selection moves (1 px, Shift 10); with none the view pans.
+      if (c.sel.size && !c.readOnly) {
+        e.preventDefault()
+        const step = e.shiftKey ? 10 : 1
+        c.fx.nudge(-dir[0] * step, -dir[1] * step)
+      } else {
+        pan(e, dir)
+      }
       return
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -220,21 +285,48 @@ export function createInput(c: Ctx) {
     c.fx.closeMenu()
   }
 
-  /** Pictures pasted while the canvas is in use go onto it. */
+  /**
+   * ⌘C with objects selected: they are kept to paste on this canvas, and
+   * the clipboard gets a mark for them instead of what it held.
+   */
+  function onCopy(e: ClipboardEvent) {
+    if (!c.alive || isTyping(e.target) || !e.clipboardData || !c.sel.size) {
+      return
+    }
+    // Text selected on the page is what is meant.
+    if (!scope() || window.getSelection()?.toString()) return
+    if (c.fx.copy(e.clipboardData)) e.preventDefault()
+  }
+
+  /**
+   * Pictures pasted while the canvas is in use go onto it; objects copied
+   * on it come back while the clipboard still holds their mark (or
+   * nothing, where a browser drops the mark).
+   */
   function onPaste(e: ClipboardEvent) {
-    if (!c.alive || isTyping(e.target) || !e.clipboardData || !scope()) return
-    const files = imageFiles(e.clipboardData.files)
-    if (!files.length) return
+    if (!c.alive || c.readOnly || isTyping(e.target) || !e.clipboardData) return
+    if (!scope()) return
+    const data = e.clipboardData
+    const files = imageFiles(data.files)
+    if (files.length) {
+      e.preventDefault()
+      const worldPoint = toWorld(c, { x: c.W / 2, y: c.H / 2 })
+      c.fx.act('drop-files', { files, worldPoint })
+      return
+    }
+    const token = data.getData?.(CLIP_TYPE) || null
+    const empty = ![...(data.types ?? [])].length
+    if (!token && !empty) return
     e.preventDefault()
-    const worldPoint = toWorld(c, { x: c.W / 2, y: c.H / 2 })
-    c.fx.act('drop-files', { files, worldPoint })
+    c.fx.paste(token)
   }
 
   const hasFiles = (e: DragEvent) =>
     !!e.dataTransfer && [...e.dataTransfer.types].includes('Files')
 
   d.el.addEventListener('dragover', (e) => {
-    if (!hasFiles(e)) return
+    // Only looking: the page takes the files (into the message).
+    if (!hasFiles(e) || c.readOnly) return
     e.preventDefault()
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
     d.dropEl.hidden = false
@@ -244,7 +336,7 @@ export function createInput(c: Ctx) {
     if (!(to instanceof Node) || !d.el.contains(to)) d.dropEl.hidden = true
   })
   d.el.addEventListener('drop', (e) => {
-    if (!hasFiles(e) || !e.dataTransfer) return
+    if (!hasFiles(e) || !e.dataTransfer || c.readOnly) return
     e.preventDefault()
     d.dropEl.hidden = true
     measure(c)
@@ -253,5 +345,5 @@ export function createInput(c: Ctx) {
     c.fx.act('drop-files', { files, worldPoint: toWorld(c, local(c, e)) })
   })
 
-  return { onKey, onKeyUp, onBlur, onDocDown, onPaste }
+  return { onKey, onKeyUp, onBlur, onDocDown, onCopy, onPaste }
 }

@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Archive, PanelLeftOpen } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -29,8 +29,15 @@ import { Tip } from '@/features/draw/components/tip'
 import { useMoney } from '@/features/draw/hooks/use-money'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import {
+  saveNow,
+  type SaveState,
+  saveState,
+  watchSaves,
+} from '../../hooks/use-persistence'
 import type { MarkInfo } from '../../lib/canvas/types'
 import type { Project } from '../../types'
+import { lastFinishedFrame } from '../canvas/canvas-actions'
 import { CanvasView } from '../canvas/canvas-view'
 import { openDialog } from '../dialogs/dialog-bus'
 import type { CanvasHandle } from './use-canvas-focus'
@@ -79,7 +86,8 @@ function CanvasSky() {
   )
 }
 
-function EmptyCanvas() {
+/** An empty canvas (C-65): where to start; only looking, where pictures come. */
+function EmptyCanvas(props: { readOnly: boolean }) {
   const { t } = useTranslation()
   return (
     <div className='bd-cvp-empty'>
@@ -88,7 +96,11 @@ function EmptyCanvas() {
         <i />
         <i />
       </div>
-      <b>{t('Pictures will appear here')}</b>
+      <b>
+        {props.readOnly
+          ? t('Pictures will appear here')
+          : t('Type your idea to start creating, or press C to chat')}
+      </b>
       <span>
         {t('You can also drag product photos and references straight in')}
       </span>
@@ -96,17 +108,40 @@ function EmptyCanvas() {
   )
 }
 
-/** The last set with a finished picture: what 「导出」 packs. */
-function lastFinishedGroup(p: Project): string | null {
-  const ready = new Set(
-    p.nodes
-      .filter((n) => n.status === 'ready' && n.groupId)
-      .map((n) => n.groupId)
-  )
-  for (let i = p.groups.length - 1; i >= 0; i--) {
-    if (ready.has(p.groups[i].id)) return p.groups[i].id
+const useSaveState = (id: string): SaveState =>
+  useSyncExternalStore(watchSaves, () => saveState(id))
+
+/**
+ * Where saving the project is (C-66, C-67): 保存中… while a change waits or
+ * is written, 已保存, or the failure with 重试保存.
+ */
+function SaveStatus(props: { projectId: string }) {
+  const { t } = useTranslation()
+  const state = useSaveState(props.projectId)
+  if (state === 'off') return null
+  if (state === 'failed') {
+    return (
+      <>
+        <span className='bd-cvp-save is-failed' role='status'>
+          {t('Save failed')}
+        </span>
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          className='bd-cvp-act'
+          onClick={() => saveNow(props.projectId)}
+        >
+          {t('Retry saving')}
+        </Button>
+      </>
+    )
   }
-  return null
+  return (
+    <span className='bd-cvp-save' role='status'>
+      {state === 'saving' ? t('Saving…') : t('Saved')}
+    </span>
+  )
 }
 
 /**
@@ -120,6 +155,8 @@ export function CanvasPane(props: {
   project: Project
   dark: boolean
   hidden: boolean
+  /** Narrow cards: the canvas is only looked at. */
+  readOnly: boolean
   chatHidden: boolean
   canvasRef: (handle: CanvasHandle | null) => void
   onShowChat: () => void
@@ -127,26 +164,33 @@ export function CanvasPane(props: {
   onMarked: (nodeId: string, png: Blob, marks?: MarkInfo[]) => void
   onUpload: (files: File[]) => void
   onExport: (groupId: string) => void
+  /** C on the canvas: the chat, its box focused. */
+  onChat: () => void
 }) {
   const { t } = useTranslation()
   const money = useMoney()
   const kit = useBearDrawStore((s) => s.brandKit)
   const p = props.project
-  const finished = lastFinishedGroup(p)
+  const finished = lastFinishedFrame(p)
+  // A failed save takes no more edits until it is saved (C-67).
+  const failed = useSaveState(p.id) === 'failed'
   return (
     <section className='bd-cvp' aria-label={t('Canvas')} hidden={props.hidden}>
-      {props.dark && <CanvasSky />}
+      {/* The night sky only while the project has no background of its own. */}
+      {props.dark && !p.scene.background && <CanvasSky />}
       <div className='bd-cvp-root'>
         <CanvasView
           ref={props.canvasRef}
           project={p}
+          readOnly={props.readOnly || failed}
           onEdit={props.onEdit}
           onMarked={props.onMarked}
           onUpload={props.onUpload}
           onExport={props.onExport}
+          onChat={props.onChat}
         />
       </div>
-      {p.nodes.length === 0 && <EmptyCanvas />}
+      {p.scene.items.length === 0 && <EmptyCanvas readOnly={props.readOnly} />}
       {props.chatHidden && (
         <div className='bd-cvp-left'>
           <Tip label={t('Show the chat')} side='bottom'>
@@ -167,6 +211,7 @@ export function CanvasPane(props: {
         </div>
       )}
       <div className='bd-cvp-top'>
+        <SaveStatus projectId={p.id} />
         {p.cost > 0 && (
           <span className='bd-cvp-cost bd-num'>
             {t('This project {{cost}}', { cost: money.cost(p.cost) })}

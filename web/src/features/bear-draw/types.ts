@@ -151,7 +151,26 @@ export type Skill = {
 
 export type NodeStatus = 'pending' | 'ready' | 'failed' | 'stopped'
 
-/** A picture on the canvas. Pending nodes are frames waiting for their picture. */
+/** How a picture came to be: drawn, uploaded or edited from another one. */
+export type NodeMeta = {
+  model?: string
+  cost?: number
+  secs?: number
+  /** The description it was drawn from. */
+  prompt?: string
+  startedAt?: number
+  /** Delivery size, e.g. "800×800"; export crops to it. */
+  size?: string
+  /** Uploaded by the user (not drawn). */
+  upload?: boolean
+  /** The canvas picture this one was edited from. */
+  parentId?: string
+}
+
+/**
+ * The old stored format of a canvas picture, before the scene: only
+ * storage and the conversion to a scene read it.
+ */
 export type CanvasNode = {
   id: string
   groupId: string | null
@@ -166,23 +185,13 @@ export type CanvasNode = {
   x?: number
   y?: number
   label: string
-  meta: {
-    model?: string
-    cost?: number
-    secs?: number
-    /** The description it was drawn from. */
-    prompt?: string
-    startedAt?: number
-    /** Delivery size, e.g. "800×800"; export crops to it. */
-    size?: string
-    /** Uploaded by the user (not drawn). */
-    upload?: boolean
-    /** The canvas picture this one was edited from. */
-    parentId?: string
-  }
+  meta: NodeMeta
 }
 
-/** A frame on the canvas holding one set of pictures. */
+/**
+ * The old stored format of a canvas frame, before the scene: only storage
+ * and the conversion to a scene read it.
+ */
 export type CanvasGroup = {
   id: string
   title: string
@@ -195,6 +204,120 @@ export type CanvasGroup = {
 }
 
 export type CanvasCamera = { x: number; y: number; s: number }
+
+/* ------------------------------------------------------------------ */
+/* Canvas scene: one flat list of objects (takes over from groups + nodes) */
+/* ------------------------------------------------------------------ */
+
+/** A part of a picture, each value 0..1 of the picture's own size. */
+export type Rect01 = { x: number; y: number; w: number; h: number }
+
+/**
+ * What every canvas object has. `x`, `y`, `w`, `h` are the box it shows in,
+ * in world units, before `rotation` (degrees, about the box centre).
+ * `frameId` names the frame or group that owns it; positions stay absolute.
+ */
+export type ItemBase = {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+  frameId?: string
+  rotation?: number
+  hidden?: boolean
+  locked?: boolean
+  /** The name shown in the layers list. */
+  label?: string
+}
+
+/** A picture. While `status` is pending the box is its placeholder. */
+export type ImageItem = ItemBase & {
+  kind: 'image'
+  /** Every picture has a name: the chat and the planner call it by it. */
+  label: string
+  status: NodeStatus
+  /** The stored picture, once it has arrived. */
+  img?: ImageRef
+  /** The picture's pixel size; while it is pending, the size it was planned at. */
+  natural: { w: number; h: number }
+  /**
+   * The user set the box's size. A picture that arrives at another pixel
+   * size then keeps its width; otherwise the box follows the picture.
+   */
+  sized?: boolean
+  meta: NodeMeta
+  flipX?: boolean
+  flipY?: boolean
+  crop?: Rect01
+  adjustments?: Record<string, number>
+}
+
+/** A frame: a titled area that owns objects and can lay them out itself. */
+export type FrameItem = ItemBase & {
+  kind: 'frame'
+  /**
+   * set: the drawing or an upload made it for its pictures, and it goes
+   * with them on Delete. user: drawn with the frame tool or put around a
+   * selection; Delete leaves what it holds. Fixed when the frame is made.
+   */
+  origin: 'set' | 'user'
+  title?: string
+  subtitle?: string
+  /** Platform name used for export file names, e.g. 淘宝. */
+  platform?: string
+  /** auto: the frame places its children in rows and sizes itself. */
+  layoutMode?: 'auto' | 'manual'
+  fixedWidth?: boolean
+  fixedHeight?: boolean
+  aspectLocked?: boolean
+  layoutPreset?: string
+  color?: string
+  strokeColor?: string
+}
+
+/** Objects that select and move as one. */
+export type GroupItem = ItemBase & { kind: 'group' }
+
+export type TextItem = ItemBase & {
+  kind: 'text'
+  text: string
+  size: number
+  font?: string
+  color: string
+}
+
+export type ShapeItem = ItemBase & {
+  kind: 'shape'
+  /** Unset: a rectangle. */
+  shape?: 'ellipse'
+  color: string
+  strokeColor?: string
+  /** Words written in the middle of the shape. */
+  text?: string
+}
+
+export type LineItem = ItemBase & { kind: 'line'; color: string }
+
+export type Item =
+  | ImageItem
+  | FrameItem
+  | GroupItem
+  | TextItem
+  | ShapeItem
+  | LineItem
+
+export type ItemKind = Item['kind']
+
+/**
+ * Everything on a project's canvas. Later items paint above earlier ones.
+ * `background` null follows the page theme.
+ */
+export type Scene = {
+  v: 2
+  background: string | null
+  items: readonly Item[]
+}
 
 /** A line of UI text, translated when shown: t(key, params). */
 export type Phrase = { key: string; params?: Record<string, string | number> }
@@ -475,8 +598,8 @@ export type Project = {
    * they are turned into small JPEGs when sent.
    */
   transcript: ApiMessage[]
-  groups: CanvasGroup[]
-  nodes: CanvasNode[]
+  /** What is on the canvas. */
+  scene: Scene
   camera?: CanvasCamera | null
   /** Chat and canvas, chat only or canvas only (remembered; unset = chat only). */
   layout?: ProjectLayout

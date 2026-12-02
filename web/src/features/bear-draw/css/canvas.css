@@ -176,7 +176,6 @@ For commercial licensing, please contact support@quantumnous.com
 .bd-cv.is-moving .bd-cv-world {
   will-change: transform;
 }
-.bd-cv-frames,
 .bd-cv-nodes {
   position: absolute;
   left: 0;
@@ -221,6 +220,76 @@ For commercial licensing, please contact support@quantumnous.com
   pointer-events: none;
   -webkit-user-drag: none;
 }
+/* A frame drawn with the frame tool: its own fill, square corners. */
+.bd-cv-frame.is-filled {
+  border-radius: 0;
+}
+/* Texts, shapes, lines and groups (objects.ts, create.ts). */
+.bd-cv-obj {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.bd-cv-obj.is-group {
+  pointer-events: none;
+}
+.bd-cv-obj.is-ellipse {
+  border-radius: 50%;
+}
+/* Words in a shape (the toolbar's 形状里的文字), centred, cut at its edges. */
+.bd-cv-shape-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  overflow: hidden;
+  font-size: 24px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.bd-cv-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  outline: none;
+}
+.bd-cv-obj.is-editing {
+  outline: 1.5px solid var(--bd-accent);
+  outline-offset: 2px;
+}
+/* A turned text is typed in this box over the canvas (create.ts). */
+.bd-cv-textpop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(300px, calc(100% - 32px));
+  max-height: 40%;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bd-cv-menu-bg);
+  color: var(--bd-ink);
+  font: 400 15px/1.4 var(--bd-sans);
+  box-shadow:
+    0 0 0 1px var(--bd-cv-glass-bd),
+    var(--bd-cv-glass-shadow);
+}
+.bd-cv-textpop .bd-cv-text {
+  min-height: 1.4em;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.bd-cv-obj.is-editing .bd-cv-text {
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
 .bd-cv-world.bd-cv-flowing .bd-cv-node,
 .bd-cv-world.bd-cv-flowing .bd-cv-frame {
   transition:
@@ -232,12 +301,12 @@ For commercial licensing, please contact support@quantumnous.com
   transition: none !important;
   z-index: 5;
 }
+.bd-cv-node.is-laid.is-sel {
+  z-index: 2;
+}
 .bd-cv-node.is-drag .bd-cv-media {
   transform: scale(1.012);
   box-shadow: var(--bd-cv-lift-shadow);
-}
-.bd-cv-node.is-sel {
-  z-index: 2;
 }
 .bd-cv-node.is-new > .bd-cv-media {
   animation: bd-cv-pop 0.5s var(--bd-ease) both;
@@ -538,6 +607,9 @@ For commercial licensing, please contact support@quantumnous.com
 .bd-cv-sel.is-group {
   border-radius: 30px;
 }
+.bd-cv-turn {
+  border: 1px solid color-mix(in oklab, var(--bd-accent) 55%, transparent);
+}
 .bd-cv-sel.is-union {
   border: 1px dashed color-mix(in oklab, var(--bd-accent) 70%, transparent);
   border-radius: 6px;
@@ -565,6 +637,14 @@ For commercial licensing, please contact support@quantumnous.com
   content: '';
   position: absolute;
   inset: -7px;
+}
+/* The rotation handle, above the top edge (selection-view.ts). */
+.bd-cv-hd.is-rot {
+  border-radius: 50%;
+  cursor: grab;
+}
+.bd-cv-hd.is-rot:active {
+  cursor: grabbing;
 }
 .bd-cv-size {
   z-index: 2;
@@ -667,6 +747,110 @@ For commercial licensing, please contact support@quantumnous.com
   flex: none;
 }
 
+/* The toolbar's actions (toolbar.ts) and the page's controls before them
+   (canvas-object-bar.tsx): one pill. */
+.bd-cv-tb-acts {
+  display: contents;
+}
+.bd-cv-tb-props {
+  display: flex;
+  align-items: center;
+}
+.bd-cv-tb-props:empty {
+  display: none;
+}
+.bd-cv-props {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  font-size: 12.5px;
+  color: var(--bd-ink2);
+}
+.bd-cv-props[inert] {
+  opacity: 0.6;
+}
+.bd-cv-pf-kind {
+  padding-right: 4px;
+  font-weight: 500;
+  color: var(--bd-ink);
+}
+.bd-cv-pf-name {
+  color: var(--bd-ink3);
+}
+.bd-cv-pf-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bd-cv-pf-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  color: inherit;
+}
+.bd-cv-pf-btn:hover {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-cv-pf-btn[aria-pressed='true'],
+.bd-cv-pf-btn[aria-expanded='true'] {
+  background: var(--bd-sel);
+  color: var(--bd-ink);
+}
+.bd-cv-pf-btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.bd-cv-pf-num,
+.bd-cv-pf-text,
+.bd-cv-pf-select {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--bd-bd2);
+  border-radius: 8px;
+  background: var(--bd-s1);
+  color: var(--bd-ink);
+  font: inherit;
+}
+.bd-cv-pf-num {
+  width: 64px;
+  font-variant-numeric: tabular-nums;
+}
+.bd-cv-pf-text {
+  width: 132px;
+}
+.bd-cv-pf-color {
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--bd-bd2);
+  border-radius: 8px;
+  background: var(--bd-s1);
+  cursor: pointer;
+}
+/* 编辑对象: under the bar, solid. */
+.bd-cv-props-pop {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bd-s2);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--bd-ink) 8%, transparent),
+    0 10px 30px -8px rgb(15 23 42 / 0.22);
+}
+.bd-cv-props-pop label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--bd-ink3);
+}
+
 /* ---------- fixed UI ---------- */
 .bd-cv-ui {
   position: absolute;
@@ -697,8 +881,18 @@ For commercial licensing, please contact support@quantumnous.com
   left: 50%;
   transform: translateX(-50%);
 }
-.bd-cv-zoom {
-  right: 16px;
+.bd-cv-foot {
+  left: 16px;
+}
+/* The background button: the project's colour, or light and dark halves
+   while it follows the theme. */
+.bd-cv-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fff 50%, #1f2433 50%);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--bd-ink) 22%, transparent);
 }
 .bd-cv-bar button {
   height: 34px;
@@ -740,21 +934,16 @@ For commercial licensing, please contact support@quantumnous.com
   flex: none;
 }
 .bd-cv-zoom-pct {
-  min-width: 72px;
+  min-width: 56px;
   justify-content: center;
   font-variant-numeric: tabular-nums;
   padding: 0 6px 0 10px !important;
   gap: 2px !important;
 }
-.bd-cv-zoom-pct .bd-cv-i {
-  width: 14px !important;
-  height: 14px !important;
-  opacity: 0.6;
-}
 
 .bd-cv-mini {
   position: absolute;
-  right: 16px;
+  left: 16px;
   bottom: 66px;
   width: 200px;
   height: 128px;
@@ -1374,32 +1563,25 @@ For commercial licensing, please contact support@quantumnous.com
 
 /* ---------- narrow (phones, collapsed panes) ---------- */
 @container bd-cv (max-width: 640px) {
-  .bd-cv-tools button span,
   .bd-cv-tb-btn span {
     display: none;
-  }
-  .bd-cv-tools button {
-    width: 38px;
-    padding: 0;
-    justify-content: center;
   }
   .bd-cv-tb-btn {
     width: 34px;
     padding: 0;
     justify-content: center;
   }
+  /* The tools along the bottom, the view bar above them at the left. */
   .bd-cv-tools {
-    left: 12px;
-    transform: none;
     bottom: 12px;
   }
-  .bd-cv-zoom {
-    right: 12px;
-    bottom: 12px;
+  .bd-cv-foot {
+    left: 12px;
+    bottom: 60px;
   }
   .bd-cv-mini {
-    right: 12px;
-    bottom: 60px;
+    left: 12px;
+    bottom: 108px;
     width: 160px;
     height: 104px;
   }
@@ -1417,4 +1599,134 @@ For commercial licensing, please contact support@quantumnous.com
   .bd-cv-world.bd-cv-flowing .bd-cv-frame {
     transition: none !important;
   }
+}
+
+/* ---------- panels over the canvas (canvas-panels.tsx) ---------- */
+.bd-cv-pnl {
+  position: absolute;
+  z-index: 4;
+  width: 264px;
+  max-width: calc(100% - 16px);
+  padding: 8px;
+  border-radius: 12px;
+  transform: translateY(-100%);
+  background: var(--bd-s2);
+  color: var(--bd-ink);
+  font-size: 13px;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--bd-ink) 8%, transparent),
+    0 10px 30px -8px rgb(15 23 42 / 0.22);
+}
+.bd-cv-pnl-h {
+  padding: 4px 6px 8px;
+  font-weight: 600;
+}
+.bd-cv-pnl-empty {
+  margin: 0;
+  padding: 6px;
+  color: var(--bd-ink3);
+}
+.bd-cv-layer-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bd-cv-layer-list ul {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bd-cv-layer-list li {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+.bd-cv-layer-list li:hover {
+  background: var(--bd-hov);
+}
+.bd-cv-layer-list li.is-sel {
+  background: color-mix(in oklab, var(--bd-accent) 13%, transparent);
+}
+.bd-cv-layer-list button {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bd-cv-layer-list button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bd-cv-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  padding: 0 4px 8px;
+}
+.bd-cv-swatches button {
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--bd-ink) 18%, transparent);
+}
+.bd-cv-swatches button[aria-pressed='true'] {
+  outline: 2px solid var(--bd-accent);
+  outline-offset: 2px;
+}
+.bd-cv-bgpnl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px;
+}
+.bd-cv-bgpnl-row input {
+  width: 36px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.bd-cv-bgpnl-theme {
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bd-hov);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bd-cv-bgpnl-theme[aria-pressed='true'] {
+  background: color-mix(in oklab, var(--bd-accent) 13%, transparent);
+}
+
+/* Saving, in the pane's bar (canvas-pane.tsx). */
+.bd-cvp-save {
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+  white-space: nowrap;
+}
+.bd-cvp-save.is-failed {
+  color: var(--bd-danger);
 }

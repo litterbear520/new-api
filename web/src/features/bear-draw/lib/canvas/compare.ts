@@ -20,6 +20,7 @@ import type { CompareState, Ctx, NodeRec } from './context'
 import { elOf, esc, focusEl, h, nothingFocused, reduced } from './dom'
 import { clamp } from './geometry'
 import { ICONS } from './icons'
+import { ticket } from './query'
 
 /*
  * 对比 two pictures over the canvas: a slider when they have the same
@@ -44,7 +45,7 @@ function setDivider(box: HTMLElement, p: number) {
 export function createCompare(c: Ctx) {
   function bar(A: NodeRec, B: NodeRec, same: boolean): string {
     const L = c.L
-    const names = `<span class="bd-cv-cmp-names"><i>A</i>${esc(A.label || 'A')}<i>B</i>${esc(B.label || 'B')}</span>`
+    const names = `<span class="bd-cv-cmp-names"><i>A</i>${esc(A.it.label || 'A')}<i>B</i>${esc(B.it.label || 'B')}</span>`
     const seg = same
       ? `<div class="bd-cv-seg" role="radiogroup" aria-label="${esc(L.compareView)}"><button type="button" role="radio" data-m="slide">${esc(L.slide)}</button><button type="button" role="radio" data-m="side">${esc(L.sideBySide)}</button></div>`
       : ''
@@ -52,13 +53,17 @@ export function createCompare(c: Ctx) {
     return `<div class="bd-cv-cmp-bar"><b>${esc(L.compare)}</b>${names}${seg}${close}</div>`
   }
 
-  function compare(a: string, b: string) {
+  /**
+   * Opens 对比 once both full pictures are read; false (and a toast unless
+   * `quiet`) when either is not a finished picture on the canvas.
+   */
+  function compare(a: string, b: string, quiet = false): boolean {
     const A = c.nodes.get(String(a))
     const B = c.nodes.get(String(b))
-    if (!A || !B) return
-    if (A.status !== 'ready' || B.status !== 'ready') {
-      c.fx.toast(c.L.bothReady)
-      return
+    if (!A || !B) return false
+    if (A.it.status !== 'ready' || B.it.status !== 'ready') {
+      if (!quiet) c.fx.toast(c.L.bothReady)
+      return false
     }
     // Kept across a comparison that replaces another.
     const at = document.activeElement
@@ -68,11 +73,33 @@ export function createCompare(c: Ctx) {
       !c.d.el.contains(at)
         ? (c.cmp?.opener ?? null)
         : at
+    if (A.full && B.full) {
+      open(A, B, A.full, B.full, opener)
+      return true
+    }
+    const ask = {}
+    c.cmpAsk = ask
+    const ok = ticket(c, () => c.cmpAsk === ask && !A.dead && !B.dead)
+    void Promise.all([c.fx.fullUrl(A), c.fx.fullUrl(B)]).then(([sa, sb]) => {
+      if (!ok()) return
+      c.cmpAsk = null
+      if (sa && sb) open(A, B, sa, sb, opener)
+    })
+    return true
+  }
+
+  function open(
+    A: NodeRec,
+    B: NodeRec,
+    a: string,
+    b: string,
+    opener: HTMLElement | null
+  ) {
     closeCompare(true)
     c.fx.closeMenu()
     c.fx.cancelPick()
-    const ra = A.w / A.h
-    const rb = B.w / B.h
+    const ra = A.it.natural.w / A.it.natural.h
+    const rb = B.it.natural.w / B.it.natural.h
     const same = Math.abs(ra - rb) / ra < 0.02
     const el = h('div', 'bd-cv-cmp')
     el.setAttribute('role', 'dialog')
@@ -83,6 +110,8 @@ export function createCompare(c: Ctx) {
       el,
       A,
       B,
+      a,
+      b,
       same,
       mode: same ? 'slide' : 'side',
       p: 0.5,
@@ -133,7 +162,7 @@ export function createCompare(c: Ctx) {
     sh: number
   ) {
     const { A, B } = cm
-    const r = A.w / A.h
+    const r = A.it.natural.w / A.it.natural.h
     let bw = sw
     let bh = bw / r
     if (bh > sh) {
@@ -141,7 +170,7 @@ export function createCompare(c: Ctx) {
       bw = bh * r
     }
     const L = c.L
-    stage.innerHTML = `<div class="bd-cv-cmp-box" style="width:${bw}px;height:${bh}px;--bd-cv-p:${cm.p * 100}%" tabindex="0" role="slider" aria-label="${esc(L.divider)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(cm.p * 100)}"><img class="bd-cv-cmp-b" alt="" draggable="false" src="${esc(B.src)}"><img class="bd-cv-cmp-a" alt="" draggable="false" src="${esc(A.src)}"><span class="bd-cv-cmp-tag is-a">A · ${esc(A.label)}</span><span class="bd-cv-cmp-tag is-b">B · ${esc(B.label)}</span><div class="bd-cv-cmp-line"></div><div class="bd-cv-cmp-knob">${ICONS.chevL}${ICONS.chevR}</div></div>`
+    stage.innerHTML = `<div class="bd-cv-cmp-box" style="width:${bw}px;height:${bh}px;--bd-cv-p:${cm.p * 100}%" tabindex="0" role="slider" aria-label="${esc(L.divider)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(cm.p * 100)}"><img class="bd-cv-cmp-b" alt="" draggable="false" src="${esc(cm.b)}"><img class="bd-cv-cmp-a" alt="" draggable="false" src="${esc(cm.a)}"><span class="bd-cv-cmp-tag is-a">A · ${esc(A.it.label)}</span><span class="bd-cv-cmp-tag is-b">B · ${esc(B.it.label)}</span><div class="bd-cv-cmp-line"></div><div class="bd-cv-cmp-knob">${ICONS.chevL}${ICONS.chevR}</div></div>`
     const box = stage.firstElementChild
     if (!(box instanceof HTMLElement)) return
     const setP = (clientX: number) => {
@@ -182,17 +211,18 @@ export function createCompare(c: Ctx) {
     sh: number
   ) {
     const half = (sw - 24) / 2
-    const fig = (n: NodeRec, k: string) => {
-      const r = n.w / n.h
+    const fig = (n: NodeRec, src: string, k: string) => {
+      const { w: nw, h: nh } = n.it.natural
+      const r = nw / nh
       let w = half
       let hh = w / r
       if (hh > sh - 28) {
         hh = sh - 28
         w = hh * r
       }
-      return `<figure class="bd-cv-cmp-fig"><div class="bd-cv-cmp-img" style="width:${w}px;height:${hh}px"><img alt="" draggable="false" src="${esc(n.src)}"></div><figcaption><i>${k}</i>${esc(n.label)} <span>${n.w} × ${n.h}</span></figcaption></figure>`
+      return `<figure class="bd-cv-cmp-fig"><div class="bd-cv-cmp-img" style="width:${w}px;height:${hh}px"><img alt="" draggable="false" src="${esc(src)}"></div><figcaption><i>${k}</i>${esc(n.it.label)} <span>${nw} × ${nh}</span></figcaption></figure>`
     }
-    stage.innerHTML = `<div class="bd-cv-cmp-side">${fig(cm.A, 'A')}${fig(cm.B, 'B')}</div>`
+    stage.innerHTML = `<div class="bd-cv-cmp-side">${fig(cm.A, cm.a, 'A')}${fig(cm.B, cm.b, 'B')}</div>`
   }
 
   function renderCompare() {
@@ -217,7 +247,9 @@ export function createCompare(c: Ctx) {
     else renderSide(cm, stage, sw, sh)
   }
 
+  /** Closes 对比, or takes back one still reading its pictures. */
   function closeCompare(instant?: boolean) {
+    c.cmpAsk = null
     const cm = c.cmp
     if (!cm) return
     c.cmp = null
@@ -228,7 +260,7 @@ export function createCompare(c: Ctx) {
       cm.el.remove()
     } else {
       cm.el.classList.add('is-out')
-      window.setTimeout(() => cm.el.remove(), 180)
+      c.fx.later(() => cm.el.remove(), 180)
     }
     c.tbKey = ''
     c.fx.invalidate()

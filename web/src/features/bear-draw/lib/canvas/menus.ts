@@ -204,9 +204,19 @@ export function createMenus(c: Ctx) {
       return
     }
     const k = b.dataset.ui
-    if (k === 'upload') c.fx.act('upload', {})
-    else if (k === 'mini') c.fx.setMini(!c.miniOn)
+    if (k === 'mini') c.fx.setMini(!c.miniOn)
     else if (k === 'zoom') zoomMenu(b)
+    else if (k === 'zoom-in') c.fx.zoomIn()
+    else if (k === 'zoom-out') c.fx.zoomOut()
+    else if (k === 'upload' || k === 'undo' || k === 'redo') c.fx.act(k, {})
+    else if (k === 'export') c.fx.act('export-latest', {})
+    else if (k === 'bg' || k === 'layers') {
+      // The page opens its panel above the button.
+      measure(c)
+      const r = b.getBoundingClientRect()
+      const anchor = { x: r.left - c.rect.left, y: r.top - c.rect.top }
+      c.fx.act(k === 'bg' ? 'background' : 'layers', { anchor })
+    }
   })
 
   return { closeMenu, openMenu }

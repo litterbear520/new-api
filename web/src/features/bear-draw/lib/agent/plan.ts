@@ -30,7 +30,6 @@ import type {
   AdLawHit,
   ApiMessage,
   Attachment,
-  CanvasNode,
   InputRole,
   Part,
   PictureJob,
@@ -42,9 +41,10 @@ import type {
   UserMessage,
 } from '../../types'
 import { findPromptAdLaw } from '../adlaw'
+import { addFrame, image, images, type NewImage } from '../canvas-model'
 import { parseSize } from '../export'
 import { drawPicture, estimatePicture, type PictureOutcome } from '../pictures'
-import { addGroup, addPart, edit, editPart } from '../project-edit'
+import { addPart, edit, editPart, editScene } from '../project-edit'
 import { MAX_INPUTS, type PlanArgsT } from './tools'
 import { shownPictures } from './transcript'
 
@@ -170,7 +170,9 @@ export function unclearBase(
   bases: Array<string | undefined>
 ): string[] | null {
   const ready = new Set(
-    p.nodes.filter((n) => n.status === 'ready').map((n) => n.id)
+    images(p.scene)
+      .filter((n) => n.status === 'ready')
+      .map((n) => n.id)
   )
   const circled = [
     ...new Set(
@@ -203,7 +205,9 @@ export function inputProblem(
   args: PlanArgsT
 ): string | null {
   const ready = new Set(
-    p.nodes.filter((n) => n.status === 'ready' && n.img).map((n) => n.id)
+    images(p.scene)
+      .filter((n) => n.status === 'ready' && n.img)
+      .map((n) => n.id)
   )
   const refs = turnRefs(p, agentMessageId)
   const marks = turnMarks(p, agentMessageId)
@@ -259,7 +263,7 @@ function roledInputs(
   let circles: { at: number; copy?: Attachment } | undefined
   for (const x of item.inputs ?? []) {
     if (x.node) {
-      const node = p.nodes.find((n) => n.id === x.node && n.img)
+      const node = image(p.scene, x.node)
       if (!node?.img || ids.includes(node.img.id)) continue
       ids.push(node.img.id)
       roles.push(
@@ -307,7 +311,7 @@ export function itemInputs(
   const ids: string[] = roled?.ids ?? []
   const roles: string[] = roled?.roles ?? []
   if (!roled && item.base) {
-    const node = p.nodes.find((n) => n.id === item.base && n.img)
+    const node = image(p.scene, item.base)
     if (node?.img) {
       ids.push(node.img.id)
       roles.push('the picture to edit')
@@ -372,7 +376,9 @@ export function makePlan(
   const refs = p ? turnRefs(p, agentMessageId) : []
   const marks = p ? turnMarks(p, agentMessageId) : []
   const ready = new Set(
-    (p?.nodes ?? []).filter((n) => n.status === 'ready').map((n) => n.id)
+    (p ? images(p.scene) : [])
+      .filter((n) => n.status === 'ready')
+      .map((n) => n.id)
   )
   const items = args.items.map((it, i): PlanItem => {
     // Inputs replace base and refs: with them, only they say what is edited.
@@ -383,7 +389,7 @@ export function makePlan(
     const target = inputs?.find((x) => x.role === 'edit_target')
     const baseClear = Boolean(
       base
-        ? p?.nodes.find((n) => n.id === base)?.img?.clear
+        ? p && image(p.scene, base)?.img?.clear
         : target?.ref && refs[target.ref - 1]?.clear
     )
     const transparent = it.transparent ?? baseClear
@@ -480,8 +486,8 @@ export function drawnPictures(
   const done = drawn.results.filter((r) => r.status === 'done')
   if (!p || !done.length || done.length > CHECK_MAX) return []
   const nodes = done.flatMap((r) => {
-    const n = p.nodes.find((x) => x.id === r.node_id && x.img)
-    return n ? [n] : []
+    const n = image(p.scene, r.node_id)
+    return n?.img ? [n] : []
   })
   const message = shownPictures('drawn', nodes, CHECK_PX)
   return message ? [message] : []
@@ -496,7 +502,7 @@ export function lostInput(p: Project, plan: PlanPart): string | null {
     const ids = it.inputs
       ? it.inputs.flatMap((x) => (x.node ? [x.node] : []))
       : [it.base].filter((id): id is string => Boolean(id))
-    const gone = ids.find((id) => !p.nodes.some((n) => n.id === id && n.img))
+    const gone = ids.find((id) => !image(p.scene, id)?.img)
     if (gone) {
       return `Nothing was drawn and nothing was charged: 「${it.label}」 needs the canvas picture ${gone}, and the user removed it after the plan was made. Tell the user, and offer a plan without it.`
     }
@@ -522,7 +528,7 @@ export async function drawPlan(
   const marks = turnMarks(p, agentMessageId)
   const todo = plan.items.filter((x) => x.on)
   const groupId = newId('g')
-  const nodes: CanvasNode[] = []
+  const pictures: NewImage[] = []
   const items: ProgressItem[] = []
   const jobs: PictureJob[] = []
   for (const it of todo) {
@@ -541,12 +547,10 @@ export async function drawPlan(
       inputs: inputs.ids,
       ratio: it.ratio,
     }
-    nodes.push({
+    pictures.push({
       id: nodeId,
-      groupId,
       status: 'pending',
-      w,
-      h,
+      natural: { w, h },
       label: it.label,
       meta: {
         model: it.model,
@@ -574,16 +578,12 @@ export async function drawPlan(
   ]
     .filter(Boolean)
     .join(' · ')
-  addGroup(
-    projectId,
-    {
-      id: groupId,
-      title: plan.title,
-      subtitle,
-      platform: plan.platform,
-      children: nodes.map((n) => n.id),
-    },
-    nodes
+  editScene(projectId, (s) =>
+    addFrame(
+      s,
+      { id: groupId, title: plan.title, subtitle, platform: plan.platform },
+      pictures
+    )
   )
   // A project named after its first message takes the name of its first plan.
   edit(projectId, (x) =>

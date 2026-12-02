@@ -132,8 +132,7 @@ function project(items: PlanItem[], state = 'pending'): Project {
       },
     ],
     transcript: [],
-    groups: [],
-    nodes: [],
+    scene: { v: 2, background: null, items: [] },
   } as Project
 }
 

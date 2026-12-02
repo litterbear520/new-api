@@ -22,6 +22,7 @@ import { primeImageUrls, revokeImageUrls } from '@/features/draw/lib/images'
 import { getImageBlob } from '@/features/draw/lib/storage'
 
 import { SKILLS } from '../data/skills'
+import { addFrame, frame, type NewImage } from '../lib/canvas-model'
 import {
   coverCrop,
   exportFileName,
@@ -29,7 +30,10 @@ import {
   parseSize,
   safeName,
 } from '../lib/export'
-import type { CanvasNode, Project } from '../types'
+import { sceneFromLegacy } from '../lib/scene/migrate'
+import { createContainer } from '../lib/scene/ops'
+import { settleScene } from '../lib/scene/settle'
+import type { CanvasNode, Project, Scene } from '../types'
 
 vi.mock('@/features/draw/lib/storage', () => ({ getImageBlob: vi.fn() }))
 
@@ -138,8 +142,12 @@ describe('exportGroup', () => {
     cost: 0,
     messages: [],
     transcript: [],
-    groups: [{ id: 'g1', title: '主图套图', platform: '淘宝', children }],
-    nodes: [node('n1', 'ready'), node('n2', 'pending'), node('n3', 'ready')],
+    scene: sceneFromLegacy(
+      [{ id: 'g1', title: '主图套图', platform: '淘宝', children }],
+      [node('n1', 'ready'), node('n2', 'pending'), node('n3', 'ready')].map(
+        (n) => ({ ...n, groupId: children.includes(n.id) ? 'g1' : null })
+      )
+    ),
   })
   let saved: Blob | null = null
   let savedName = ''
@@ -212,5 +220,51 @@ describe('exportGroup', () => {
     } finally {
       revokeImageUrls(['img-n1'])
     }
+  })
+
+  describe('pictures of the set put in a group', () => {
+    const pic = (id: string): NewImage => ({
+      id,
+      label: id,
+      status: 'ready',
+      img: { id: `img-${id}`, w: 1024, h: 1024 },
+      natural: { w: 1024, h: 1024 },
+      meta: {},
+    })
+    const grouped = (members: string[]): Scene => {
+      const set = addFrame(
+        { v: 2, background: null, items: [] },
+        {
+          id: 'g1',
+          title: '主图套图',
+          subtitle: '3 pictures',
+          platform: '淘宝',
+        },
+        ['a', 'b', 'c'].map(pic)
+      )
+      return settleScene(createContainer(set, members, 'group', 'grp'))
+    }
+
+    test.each([
+      ['some of them', ['a', 'b']],
+      ['all of them', ['a', 'b', 'c']],
+    ])(
+      'with %s grouped, the set still counts and packs every picture, in layer order',
+      async (_name, members) => {
+        const scene = grouped(members)
+        expect(scene.items.find((it) => it.id === 'grp')).toMatchObject({
+          frameId: 'g1',
+        })
+        expect(frame(scene, 'g1')?.subtitle).toBe('3 pictures')
+        const count = await exportGroup({ ...project([]), scene }, 'g1')
+        expect(count).toBe(3)
+        const text = await savedText()
+        const at = ['a', 'b', 'c'].map((id) =>
+          text.indexOf(`淘宝-${id.charCodeAt(0) - 96}-${id}-1024x1024.jpg`)
+        )
+        expect(at.every((i) => i >= 0)).toBe(true)
+        expect([...at].sort((x, y) => x - y)).toEqual(at)
+      }
+    )
   })
 })

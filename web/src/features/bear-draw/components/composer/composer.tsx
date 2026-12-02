@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 import { useNightSeaStore } from '@/stores/night-sea-store'
 
+import { images } from '../../lib/canvas-model'
 import { DrawBear } from '../bear/draw-bear'
 import { lastAgent, useDrawBear } from '../bear/use-draw-bear'
 import { AuroraBack, AuroraRing } from './aurora'
@@ -76,15 +77,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     )
     const home = props.variant === 'home'
     // "@" needs a finished picture to point at
-    const hasPictures = useBearDrawStore((s) =>
-      props.projectId
-        ? Boolean(
-            s.projects
-              .find((p) => p.id === props.projectId)
-              ?.nodes.some((n) => n.status === 'ready')
-          )
-        : false
-    )
+    const hasPictures = useBearDrawStore((s) => {
+      const p = props.projectId
+        ? s.projects.find((x) => x.id === props.projectId)
+        : undefined
+      return Boolean(p && images(p.scene).some((n) => n.status === 'ready'))
+    })
     const picker = c.picker
     const ta = c.taRef
 

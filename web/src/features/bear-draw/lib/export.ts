@@ -23,7 +23,8 @@ import {
   stamp,
 } from '@/features/draw/lib/images'
 
-import type { CanvasNode, ImageRef, Project } from '../types'
+import type { ImageItem, ImageRef, Project } from '../types'
+import { frame, imagesIn } from './canvas-model'
 import { makeZip, type ZipFile } from './zip'
 
 /*
@@ -123,7 +124,7 @@ type Rendered = { data: Uint8Array; w: number; h: number; png: boolean }
 
 /** One picture as delivered: cut to its size, JPEG (PNG when transparent). */
 async function render(
-  node: CanvasNode,
+  node: ImageItem,
   img: ImageRef
 ): Promise<Rendered | null> {
   // Also a picture kept only in memory (storage was full).
@@ -192,14 +193,12 @@ export async function exportGroup(
   project: Project,
   groupId: string
 ): Promise<number> {
-  const group = project.groups.find((g) => g.id === groupId)
+  const group = frame(project.scene, groupId)
   if (!group) return 0
-  const byId = new Map(project.nodes.map((n) => [n.id, n]))
-  const prefix = group.platform || group.title
+  const prefix = group.platform || group.title || ''
   const files: ZipFile[] = []
-  for (const id of group.children) {
-    const node = byId.get(id)
-    if (node?.status !== 'ready' || !node.img) continue
+  for (const node of imagesIn(project.scene, groupId)) {
+    if (node.status !== 'ready' || !node.img) continue
     // cropping and encoding one picture is a long task: breathe between two
     if (files.length) await yieldToMain()
     const pic = await render(node, node.img).catch(() => null)
@@ -224,7 +223,7 @@ export async function exportGroup(
     download(new Blob([one.data as BlobPart], { type }), one.name)
     return 1
   }
-  download(makeZip(files), `${safeName(group.title, FALLBACK_NAME)}.zip`)
+  download(makeZip(files), `${safeName(group.title ?? '', FALLBACK_NAME)}.zip`)
   return files.length
 }
 

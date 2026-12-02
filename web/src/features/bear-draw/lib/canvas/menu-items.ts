@@ -16,26 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { groupTarget, lockedIn, selectionRoots } from '../scene/ops'
+import { CHANGES_CANVAS, frameContents } from './actions'
 import type { Ctx, NodeRec } from './context'
 import { elOf, esc, h, isTyping } from './dom'
 import { ICONS } from './icons'
 import {
+  containable,
   firstOf,
   local,
   measure,
-  pub,
-  pubG,
-  pubNodes,
   selKind,
   selNode,
   toWorld,
 } from './query'
-import type {
-  ActionPayload,
-  MenuItem,
-  MenuTarget,
-  SelectionKind,
-} from './types'
+import type { ActionPayload, MenuItem, SelectionKind } from './types'
 
 /* What the right-click and ⋯ menus offer for the selection. */
 
@@ -51,49 +46,163 @@ const ON_TOOLBAR = new Set([
   'copy-prompt',
 ])
 
+/** The command key as this system shows it. */
+const MAC =
+  typeof navigator !== 'undefined' &&
+  /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
+const keys = (k: string, shift = false) =>
+  MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`
+
 export function createMenuItems(c: Ctx) {
-  function defaultMenu(
-    kind: SelectionKind | null,
-    n: NodeRec | null
-  ): MenuItem[] {
+  /**
+   * Group, ungroup, copy, restack and lock, as far as they apply to the
+   * selection: a locked selection offers only to unlock (and copy).
+   */
+  function arrange(): MenuItem[] {
     const L = c.L
+    const list = c.scene.items.filter((it) => c.sel.has(it.id))
+    if (!list.length) return []
+    const locked = list.every((it) => it.locked)
+    const copyable = list.some(
+      (it) => it.kind !== 'image' || it.status !== 'pending'
+    )
+    const copies: MenuItem[] = copyable
+      ? [
+          {
+            id: 'duplicate',
+            label: L.duplicate,
+            icon: ICONS.copyPlus,
+            kbd: keys('D'),
+          },
+          { id: 'copy', label: L.copy, icon: ICONS.copy, kbd: keys('C') },
+        ]
+      : []
+    const lock: Entry = locked
+      ? { id: 'lock', label: L.unlock, icon: ICONS.unlock }
+      : { id: 'lock', label: L.lock, icon: ICONS.lock }
+    if (locked) return [lock, ...copies]
+    // Inside something locked: nothing to change here but copies.
+    if (list.every((it) => lockedIn(c.scene, it.id))) return copies
+    const out: MenuItem[] = []
+    if (containable(c)) {
+      out.push({ id: 'arrange', label: L.arrange, icon: ICONS.arrange })
+    }
+    if (selectionRoots(c.scene, [...c.sel]).length > 1) {
+      out.push({
+        id: 'group',
+        label: L.group,
+        icon: ICONS.group,
+        kbd: keys('G'),
+      })
+    }
+    if (list.some((it) => it.kind === 'group')) {
+      out.push({
+        id: 'ungroup',
+        label: L.ungroup,
+        icon: ICONS.ungroup,
+        kbd: keys('G', true),
+      })
+    }
+    out.push(
+      ...copies,
+      { sep: true },
+      {
+        id: 'front',
+        label: L.bringToFront,
+        icon: ICONS.toFront,
+        kbd: keys(']', true),
+      },
+      {
+        id: 'forward',
+        label: L.bringForward,
+        icon: ICONS.forward,
+        kbd: keys(']'),
+      },
+      {
+        id: 'backward',
+        label: L.sendBackward,
+        icon: ICONS.backward,
+        kbd: keys('['),
+      },
+      {
+        id: 'back',
+        label: L.sendToBack,
+        icon: ICONS.toBack,
+        kbd: keys('[', true),
+      },
+      lock
+    )
+    return out
+  }
+
+  /** The deletes: none for a locked selection, two ways for a frame. */
+  function deletes(kind: SelectionKind | null): MenuItem[] {
+    const L = c.L
+    const held = (id: string) => !c.sel.has(id) || lockedIn(c.scene, id)
+    if (c.scene.items.every((it) => held(it.id))) return []
     const del: Entry = {
       id: 'delete',
       label: L.delete,
       icon: ICONS.trash,
       danger: true,
     }
-    if (kind === 'group') {
+    if (kind !== 'frame') return [kind === 'image' ? { ...del, kbd: '⌫' } : del]
+    const g = c.frames.get(firstOf(c.sel) ?? '')
+    // What the key deletes, as it decides it.
+    if (g && frameContents('delete')(g.it)) {
       return [
+        { id: 'delete-frame', label: L.deleteFrame, icon: ICONS.trash },
+        { ...del, label: L.deleteSet },
+      ]
+    }
+    return [
+      { ...del, label: L.deleteFrame, kbd: '⌫' },
+      {
+        id: 'delete-frame-all',
+        label: L.deleteFrameAll,
+        icon: ICONS.trash,
+        danger: true,
+      },
+    ]
+  }
+
+  function defaultMenu(
+    kind: SelectionKind | null,
+    n: NodeRec | null
+  ): MenuItem[] {
+    const L = c.L
+    const tail = (head: MenuItem[]): MenuItem[] => {
+      const parts = [head, arrange(), deletes(kind)].filter((p) => p.length)
+      return parts.flatMap((p, i) => (i ? [{ sep: true } as const, ...p] : p))
+    }
+    if (kind === 'frame') {
+      return tail([
         { id: 'export', label: L.exportSet, icon: ICONS.folderDown },
         { id: 'fit', label: L.viewSet, icon: ICONS.scan },
         { id: 'rename', label: L.rename, icon: ICONS.pen },
-        { sep: true },
-        { ...del, label: L.deleteSet },
-      ] satisfies MenuItem[]
+      ])
     }
+    if (kind === 'object') return tail([])
     if (kind === 'multi') {
-      return [
-        {
-          id: 'download',
-          label: L.downloadCount(c.sel.size),
-          icon: ICONS.download,
-        },
-        { id: 'fit', label: L.viewThese, icon: ICONS.scan },
-        { sep: true },
-        del,
-      ] satisfies MenuItem[]
+      const pictures = [...c.sel].filter((id) => c.nodes.has(id)).length
+      const head: MenuItem[] = pictures
+        ? [
+            {
+              id: 'download',
+              label: L.downloadCount(pictures),
+              icon: ICONS.download,
+            },
+          ]
+        : []
+      head.push({ id: 'fit', label: L.viewThese, icon: ICONS.scan })
+      return tail(head)
     }
     if (n?.status === 'failed') {
-      return [
-        { id: 'retry', label: L.retry, icon: ICONS.retry },
-        { sep: true },
-        del,
-      ] satisfies MenuItem[]
+      return tail([{ id: 'retry', label: L.retry, icon: ICONS.retry }])
     }
     const fit: Entry = { id: 'fit', label: L.viewLarger, icon: ICONS.scan }
-    if (n?.status === 'pending') return [fit, { sep: true }, del]
-    const parent = c.nodes.get(String(n?.meta.parentId ?? ''))
+    if (n?.status === 'pending') return tail([fit])
+    const parent = c.nodes.get(String(n?.it.meta.parentId ?? ''))
     const list: MenuItem[] = [
       { id: 'edit', label: L.edit, icon: ICONS.sparkles },
       { id: 'mark', label: L.markWhat, icon: ICONS.lasso, kbd: 'M' },
@@ -110,25 +219,24 @@ export function createMenuItems(c: Ctx) {
       { id: 'compare', label: L.compareWith, icon: ICONS.compare },
       { id: 'download', label: L.download, icon: ICONS.download }
     )
-    if (n?.meta.prompt) {
+    if (n?.it.meta.prompt) {
       list.push({ id: 'copy-prompt', label: L.copyPrompt, icon: ICONS.copy })
     }
-    list.push({ sep: true }, fit, { ...del, kbd: '⌫' })
-    return list
+    list.push({ sep: true }, fit)
+    return tail(list)
   }
 
+  /** The menu for the selection; while only looking, without changes. */
   function menuItems(kind: SelectionKind | null): MenuItem[] {
-    const n = selNode(c)
-    const g = kind === 'group' ? c.groups.get(firstOf(c.sel) ?? '') : undefined
-    if (c.o.contextMenu) {
-      let target: MenuTarget = null
-      if (n) target = pub(n)
-      else if (g) target = pubG(g)
-      else if (kind === 'multi') target = pubNodes(c, [...c.sel])
-      const custom = c.o.contextMenu(target)
-      if (Array.isArray(custom)) return custom
-    }
-    return defaultMenu(kind, n)
+    const list = defaultMenu(kind, selNode(c))
+    if (!c.readOnly) return list
+    // Nothing to paste into while only looking, so nothing to copy either.
+    const out = (id: string) => CHANGES_CANVAS.has(id) || id === 'copy'
+    const kept = list.filter((it) => it.sep || !it.id || !out(it.id))
+    // No separator left at either end or twice in a row.
+    return kept.filter(
+      (it, i) => !it.sep || (i > 0 && i < kept.length - 1 && !kept[i + 1]?.sep)
+    )
   }
 
   const costText = (usd: number) =>
@@ -137,7 +245,7 @@ export function createMenuItems(c: Ctx) {
   /** Model, cost, time and description on top of a picture's menu. */
   function metaHead(n: NodeRec | null): HTMLElement | null {
     if (!n) return null
-    const m = n.meta
+    const m = n.it.meta
     const bits = [
       m.model ? c.L.modelName(m.model) : null,
       m.cost != null ? costText(m.cost) : null,
@@ -156,7 +264,7 @@ export function createMenuItems(c: Ctx) {
   function openMore(p: ActionPayload) {
     const kind = selKind(c)
     let items = menuItems(kind)
-    if (!c.o.contextMenu && kind === 'image') {
+    if (kind === 'image') {
       // an edited picture's toolbar has 对比原图 only: 对比… stays in ⋯
       const onBar = (id: string) =>
         ON_TOOLBAR.has(id) &&
@@ -182,27 +290,40 @@ export function createMenuItems(c: Ctx) {
     e.preventDefault()
     measure(c)
     const pt = local(c, e)
-    const ne = t.closest<HTMLElement>('.bd-cv-node')
+    const ne = t.closest<HTMLElement>('.bd-cv-node, .bd-cv-obj')
     const te = t.closest<HTMLElement>('[data-cv-title]')
     if (ne) {
-      const id = ne.dataset.cvId ?? ''
-      if (!c.sel.has(id)) c.fx.setSel([id], true)
+      // A group's member stands for its group, as a click does.
+      const id = groupTarget(c.scene, ne.dataset.cvId ?? '', [...c.sel])
+      if (!c.sel.has(id)) c.fx.setSel([id])
     } else if (te) {
-      c.fx.setSel([te.dataset.cvTitle ?? ''], true)
+      c.fx.setSel([te.dataset.cvTitle ?? ''])
     } else {
       const L = c.L
       const worldPoint = toWorld(c, pt)
       const items: MenuItem[] = [
         { id: 'fit-all', label: L.fitAll, icon: ICONS.scan, kbd: '⇧1' },
         { id: 'zoom-100', label: L.zoom100, icon: ICONS.plus, kbd: '⇧0' },
-        { sep: true },
-        {
-          id: 'upload',
-          label: L.upload,
-          icon: ICONS.upload,
-          payload: { worldPoint },
-        },
       ]
+      if (!c.readOnly) {
+        items.push(
+          { sep: true },
+          {
+            id: 'upload',
+            label: L.upload,
+            icon: ICONS.upload,
+            payload: { worldPoint },
+          }
+        )
+        if (c.clip?.epoch === c.epoch) {
+          items.push({
+            id: 'paste',
+            label: L.paste,
+            icon: ICONS.paste,
+            kbd: keys('V'),
+          })
+        }
+      }
       c.fx.openMenu(items, pt)
       return
     }

@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { union } from '../scene/layout'
 import type { Ctx } from './context'
-import { union } from './geometry'
 import { contentBounds, viewWorld } from './query'
 import type { Rect } from './types'
 
@@ -85,23 +85,31 @@ export function createMinimap(c: Ctx) {
       h: Math.max(min, r.h * k),
     })
     const { ink, accent } = c.colors
-    x.fillStyle = ink
     x.strokeStyle = ink
-    for (const g of c.groups.values()) {
-      roundRect(x, box(g), 3)
-      x.globalAlpha = c.sel.has(g.id) ? 0.12 : 0.05
-      x.fill()
-      x.globalAlpha = 0.12
-      x.lineWidth = 1
-      x.stroke()
-    }
-    for (const n of c.nodes.values()) {
-      roundRect(x, box({ x: n.ax, y: n.ay, w: n.dw, h: n.dh }, 1.5), 1.5)
-      if (c.sel.has(n.id)) {
+    // In the scene's order, as the canvas paints them.
+    for (const it of c.scene.items) {
+      const g = c.frames.get(it.id)
+      if (g) {
+        roundRect(x, box(g), 3)
+        x.fillStyle = ink
+        x.globalAlpha = c.sel.has(g.id) ? 0.12 : 0.05
+        x.fill()
+        x.globalAlpha = 0.12
+        x.lineWidth = 1
+        x.stroke()
+        continue
+      }
+      const o = c.objs.get(it.id)
+      const n = c.nodes.get(it.id)
+      if (o && o.it.kind !== 'group') roundRect(x, box(o, 1.5), 1.5)
+      else if (n) {
+        roundRect(x, box({ x: n.ax, y: n.ay, w: n.dw, h: n.dh }, 1.5), 1.5)
+      } else continue
+      if (c.sel.has(it.id)) {
         x.globalAlpha = 0.95
         x.fillStyle = accent
       } else {
-        x.globalAlpha = n.status === 'ready' ? 0.3 : 0.12
+        x.globalAlpha = n && n.status !== 'ready' ? 0.12 : 0.3
         x.fillStyle = ink
       }
       x.fill()

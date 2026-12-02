@@ -65,6 +65,37 @@ let unsubscribe: (() => void) | null = null
 /** Projects whose last save failed, by id. */
 const unsaved = new Set<string>()
 let warned = false
+/** This browser keeps nothing (no IndexedDB): projects last for the visit. */
+let storageOff = false
+const listeners = new Set<() => void>()
+
+/** Something about saving changed: the status shown follows (watchSaves). */
+function told() {
+  for (const fn of listeners) fn()
+}
+
+/**
+ * Where a project's saving is, from the saves themselves: 'saving' while a
+ * change waits or is being written, 'failed' when the last write failed,
+ * 'off' when this browser stores nothing.
+ */
+export type SaveState = 'saving' | 'saved' | 'failed' | 'off'
+
+export function saveState(id: string): SaveState {
+  if (storageOff) return 'off'
+  if (timers.has(id) || writes.has(id)) return 'saving'
+  return unsaved.has(id) ? 'failed' : 'saved'
+}
+
+/** Calls `fn` whenever saving changes; returns the unwatch. */
+export function watchSaves(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+/** Changes not stored yet anywhere: closing the page now would lose them. */
+const pending = () =>
+  !storageOff && (timers.size > 0 || writes.size > 0 || unsaved.size > 0)
 
 /**
  * What this tab last read or stored of each project: the version, the
@@ -77,6 +108,7 @@ const writes = new Map<string, Promise<void>>()
 
 function saveFailed(id: string) {
   unsaved.add(id)
+  told()
   if (warned) return
   warned = true
   toast.warning(
@@ -97,6 +129,7 @@ function savedOk(uid: number, id: string) {
     else if (!timers.has(failed)) scheduleSave(uid, p)
   }
   if (!unsaved.size) warned = false
+  told()
 }
 
 /** The agent or pictures of this tab are working on it (not waiting for you). */
@@ -165,8 +198,8 @@ function mergeWithStored(
 
 async function write(uid: number, id: string): Promise<void> {
   const cur = findProject(id)
-  if (!cur || !worthSaving(cur)) return
   const base = bases.get(id)
+  if (!cur || (!base && !madeSomething(cur))) return
   if (base?.view === cur) return
   const mine = base ? ownChanges(base.raw, base.view, cur) : cur
   let record = mine
@@ -216,6 +249,7 @@ function queueWrite(uid: number, id: string): Promise<void> {
   writes.set(id, next)
   const forget = () => {
     if (writes.get(id) === next) writes.delete(id)
+    told()
   }
   next.then(forget, forget).catch(() => undefined)
   return next
@@ -227,8 +261,15 @@ function save(uid: number, id: string) {
     .catch(() => saveFailed(id))
 }
 
-/** An empty project (opened, nothing sent) is not worth storing. */
-const worthSaving = (p: Project) => p.messages.length > 0 || p.nodes.length > 0
+/**
+ * The user made something in a project never stored: a message, an object
+ * or a background. One just opened is not worth storing; one stored once
+ * always is, even emptied.
+ */
+const madeSomething = (p: Project) =>
+  p.messages.length > 0 ||
+  p.scene.items.length > 0 ||
+  p.scene.background !== null
 
 function scheduleSave(uid: number, p: Project) {
   const old = timers.get(p.id)
@@ -245,6 +286,21 @@ function scheduleSave(uid: number, p: Project) {
       save(uid, p.id)
     }, wait),
   })
+  told()
+}
+
+/**
+ * Writes the project now (⌘S, 重试保存): what waits for its moment, or,
+ * after a failed save, the project again.
+ */
+export function saveNow(id: string) {
+  const s = useBearDrawStore.getState()
+  if (s.uid == null) return
+  const timer = timers.get(id)
+  if (timer) clearTimeout(timer.t)
+  timers.delete(id)
+  if (timer || unsaved.has(id)) save(s.uid, id)
+  told()
 }
 
 /**
@@ -259,13 +315,22 @@ export function flush() {
     save(s.uid, id)
   }
   timers.clear()
+  told()
 }
+
+/**
+ * This tab has a change of the project not stored yet: waiting, being
+ * written, or left by a failed write. A stored copy never replaces it; the
+ * next save merges the two.
+ */
+const ownChangeLeft = (id: string) =>
+  timers.has(id) || writes.has(id) || unsaved.has(id)
 
 /** Reads a project another tab stored, unless this tab has its own change coming. */
 async function reload(uid: number, id: string) {
   const record = await loadProjectRecord(id)
   const s = useBearDrawStore.getState()
-  if (s.uid !== uid || timers.has(id) || writes.has(id) || busyHere(id)) return
+  if (s.uid !== uid || ownChangeLeft(id) || busyHere(id)) return
   if (!record) {
     deletedElsewhere(id, false)
     return
@@ -279,9 +344,14 @@ function onOtherTab(news: ProjectNews) {
   if (!s.loaded || s.uid == null) return
   if (news.uid != null && news.uid !== s.uid) return
   if (news.rev != null && bases.get(news.id)?.rev === news.rev) return
+  // A change left by a failed write: try it again now, merged with theirs.
+  if (unsaved.has(news.id) && !timers.has(news.id) && !writes.has(news.id)) {
+    save(s.uid, news.id)
+    return
+  }
   // A change of ours still to be saved merges with theirs then, and a
   // reply being written here is not cut off.
-  if (timers.has(news.id) || writes.has(news.id) || busyHere(news.id)) return
+  if (ownChangeLeft(news.id) || busyHere(news.id)) return
   if (news.rev == null) {
     deletedElsewhere(news.id, false)
     return
@@ -317,6 +387,12 @@ function watch() {
     if (document.visibilityState === 'hidden') flush()
   })
   window.addEventListener('pagehide', flush)
+  // Changes not stored yet: the browser asks before the page goes (C-68).
+  window.addEventListener('beforeunload', (e) => {
+    if (!pending()) return
+    e.preventDefault()
+    e.returnValue = ''
+  })
   listenToOtherTabs(onOtherTab)
 }
 
@@ -337,6 +413,10 @@ export function useBearDrawPersistence(uid: number | undefined): LoadState {
       const have = new Set(records.map((r) => r.project.id))
       const copies = (await classicRooms(uid)).filter((p) => !have.has(p.id))
       if (cancelled) return
+      // Storage works (again): a load that failed before turned saving off.
+      storageOff = false
+      setFailed(false)
+      told()
       bases.clear()
       const projects = records.map((r) => {
         const view = settleProject(r.project)
@@ -362,6 +442,8 @@ export function useBearDrawPersistence(uid: number | undefined): LoadState {
     load().catch(() => {
       if (cancelled) return
       // no IndexedDB (some private windows): projects last for this visit
+      storageOff = true
+      told()
       setFailed(true)
       useBearDrawStore.getState().init(uid, [])
     })

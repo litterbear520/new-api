@@ -19,32 +19,50 @@ For commercial licensing, please contact support@quantumnous.com
 import type { Ctx } from './context'
 import { now, place, translate } from './dom'
 import { clamp, mod } from './geometry'
-import { gRect, markNode, nRect, sRect, selKind } from './query'
+import { drawnRect, gRect, markNode, nRect, sRect, selKind } from './query'
 import { renderSelection } from './selection-view'
 import type { Rect } from './types'
 
 /*
- * The render loop: one rAF frame moves the world layer and redraws the
- * screen-space overlay (titles, hover, drop ghosts, selection, badges).
+ * The render loop: one rAF frame shows a gesture's pointer moves (at most
+ * once a frame, however many moves came), moves the world layer and
+ * redraws the screen-space overlay (titles, hover, drop ghosts,
+ * selection, badges).
  */
 export function createView(c: Ctx) {
   const d = c.d
+  let cameraDue = false
 
   function invalidate() {
     if (!c.raf && c.alive) c.raf = requestAnimationFrame(frame)
   }
 
+  function reshow() {
+    c.stale = true
+    invalidate()
+  }
+
+  function later(fn: () => void, ms: number) {
+    const t = window.setTimeout(() => {
+      c.later.delete(t)
+      fn()
+    }, ms)
+    c.later.add(t)
+  }
+
   /**
-   * While the camera moves; settles into a saved state shortly after, and
-   * pictures now shown bigger than their thumbnails get their full files.
+   * While the camera moves; reported once it rests (or at once when the
+   * canvas closes or moves to another project), and pictures now shown
+   * bigger than their thumbnails get their full files.
    */
   function moving() {
     d.el.classList.add('is-moving')
+    cameraDue = true
     window.clearTimeout(c.timers.mov)
     c.timers.mov = window.setTimeout(() => {
       d.el.classList.remove('is-moving')
       c.fx.sharpen()
-      changed()
+      cameraChanged()
     }, 170)
   }
 
@@ -65,12 +83,21 @@ export function createView(c: Ctx) {
     c.timers.settle = window.setTimeout(invalidate, 340)
   }
 
-  function changed() {
-    if (c.restoring) return
-    window.clearTimeout(c.timers.ch)
-    c.timers.ch = window.setTimeout(() => {
-      if (c.alive) c.o.onChange?.(c.fx.getState())
-    }, 250)
+  function cameraChanged() {
+    cameraDue = true
+    window.clearTimeout(c.timers.cam)
+    c.timers.cam = window.setTimeout(() => flushCamera(), 250)
+  }
+
+  /**
+   * Reports the camera now if a report is due (`send` false drops it): where
+   * it is, or null while it only follows fits (the next visit fits again).
+   */
+  function flushCamera(send = true) {
+    window.clearTimeout(c.timers.cam)
+    if (!cameraDue || !c.alive) return
+    cameraDue = false
+    if (send) c.o.onCamera?.(c.fitTarget == null ? { ...c.cam } : null)
   }
 
   function toast(message: string, ms?: number) {
@@ -98,7 +125,7 @@ export function createView(c: Ctx) {
     const kind = selKind(c)
     const rects = new Map<string, Rect>()
     for (const id of c.gOrder) {
-      const g = c.groups.get(id)
+      const g = c.frames.get(id)
       if (g) rects.set(id, gRect(c, g))
     }
     // Another frame ends in the strip the title would take.
@@ -116,7 +143,7 @@ export function createView(c: Ctx) {
       return false
     }
     for (const id of c.gOrder) {
-      const g = c.groups.get(id)
+      const g = c.frames.get(id)
       const r = rects.get(id)
       if (!g || !r) continue
       const t = g.tEl
@@ -133,7 +160,7 @@ export function createView(c: Ctx) {
       if (t.style.display) t.style.display = ''
       t.style.transform = translate(r.x, r.y - 28)
       t.style.maxWidth = `${Math.max(480, r.w)}px`
-      t.classList.toggle('is-sel', kind === 'group' && c.sel.has(id))
+      t.classList.toggle('is-sel', kind === 'frame' && c.sel.has(id))
     }
   }
 
@@ -142,10 +169,14 @@ export function createView(c: Ctx) {
     let r: Rect | null = null
     let label = ''
     const n = c.hoverId ? c.nodes.get(c.hoverId) : undefined
-    const g = c.hoverG ? c.groups.get(c.hoverG) : undefined
+    const o = c.hoverId ? c.objs.get(c.hoverId) : undefined
+    const g = c.hoverG ? c.frames.get(c.hoverG) : undefined
     if (!busy && n && !c.sel.has(n.id)) {
       r = nRect(c, n)
-      label = n.label
+      label = n.it.label
+    } else if (!busy && o && !c.sel.has(o.id) && o.it.kind !== 'group') {
+      const b = drawnRect(c, o.id)
+      r = b && sRect(c, b.x, b.y, b.w, b.h)
     } else if (!busy && g && !c.sel.has(g.id)) {
       r = gRect(c, g)
     }
@@ -166,16 +197,16 @@ export function createView(c: Ctx) {
     }
   }
 
-  /** Dashed boxes where the dragged pictures will land. */
+  /** Dashed boxes where the dragged pictures will land in a frame. */
   function renderGhosts() {
     const pool = d.ghostPool
     pool.begin()
     const G = c.G
-    if (G?.type === 'drag' && G.started && G.target) {
+    if (G?.type === 'drag' && G.started && G.to && c.frames.has(G.to.frameId)) {
       for (const id of G.ids) {
+        // Drawn under the pointer; its object has it where it lands.
         const n = c.nodes.get(id)
-        if (!n?.slot) continue
-        place(pool.next(), sRect(c, n.slot.x, n.slot.y, n.dw, n.dh))
+        if (n) place(pool.next(), sRect(c, n.it.x, n.it.y, n.dw, n.dh))
       }
     }
     pool.end()
@@ -201,6 +232,12 @@ export function createView(c: Ctx) {
   }
 
   function frame() {
+    // Before c.raf clears, so showing it asks for no other frame.
+    if (c.stale && c.G && c.alive) {
+      c.stale = false
+      c.fx.aim()
+      c.fx.show()
+    }
     c.raf = 0
     if (!c.alive) return
     const s = c.cam.s
@@ -232,11 +269,14 @@ export function createView(c: Ctx) {
 
   return {
     invalidate,
+    reshow,
+    later,
     frame,
     moving,
     flowing,
     settle,
-    changed,
+    cameraChanged,
+    flushCamera,
     toast,
     hideToast,
   }

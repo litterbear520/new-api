@@ -31,6 +31,7 @@ import { useImageUrl } from '@/features/draw/hooks/use-image-url'
 import { useMoney } from '@/features/draw/hooks/use-money'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { images } from '../../lib/canvas-model'
 import type { Project } from '../../types'
 import { ProjectMenuRow } from '../project/project-menu-row'
 import { useProjectNav } from '../project/use-project-nav'
@@ -44,7 +45,7 @@ function ResumeItem(props: { project: Project }) {
   const ago = useRelativeTime()
   const money = useMoney()
   const p = props.project
-  const first = p.nodes.find((n) => n.status === 'ready' && n.img)
+  const first = images(p.scene).find((n) => n.status === 'ready' && n.img)
   const url = useImageUrl(first?.img?.id, 'thumb')
   const title = p.title || t('Untitled project')
   return (

@@ -122,7 +122,7 @@ export function createCamera(c: Ctx) {
    * was asked to (nobody panned or zoomed since), frame it again.
    */
   function keepFraming() {
-    if (!c.fitTarget || c.restoring) return
+    if (!c.fitTarget || c.quiet) return
     // Following a new frame wins; it frames that one instead.
     if (c.follow && c.follow.until > now()) {
       scheduleFocus()

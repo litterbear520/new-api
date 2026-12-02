@@ -34,7 +34,13 @@ const project = {
   id: 'p1',
   title: 'Mugs',
   cost: 0,
-  nodes: [{ status: 'ready' }, { status: 'ready' }, { status: 'failed' }],
+  scene: {
+    items: [
+      { kind: 'image', status: 'ready' },
+      { kind: 'image', status: 'ready' },
+      { kind: 'image', status: 'failed' },
+    ],
+  },
 } as unknown as Project
 
 function header(layout: ProjectLayout, narrow = false) {

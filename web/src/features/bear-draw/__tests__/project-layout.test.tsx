@@ -23,6 +23,7 @@ import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import type { ComposerHandle } from '../components/composer/composer'
 import { useProjectActions } from '../components/project/use-project-actions'
+import { sceneFromLegacy } from '../lib/scene/migrate'
 import type { Project, ProjectLayout } from '../types'
 
 function project(layout?: ProjectLayout): Project {
@@ -34,19 +35,21 @@ function project(layout?: ProjectLayout): Project {
     cost: 0,
     messages: [],
     transcript: [],
-    groups: [{ id: 'g1', title: '主图', x: 0, y: 0, children: ['n1'] }],
-    nodes: [
-      {
-        id: 'n1',
-        groupId: 'g1',
-        status: 'ready',
-        w: 1024,
-        h: 1024,
-        label: '首图',
-        meta: {},
-        img: { id: 'i1', w: 1024, h: 1024 },
-      },
-    ],
+    scene: sceneFromLegacy(
+      [{ id: 'g1', title: '主图', x: 0, y: 0, children: ['n1'] }],
+      [
+        {
+          id: 'n1',
+          groupId: 'g1',
+          status: 'ready',
+          w: 1024,
+          h: 1024,
+          label: '首图',
+          meta: {},
+          img: { id: 'i1', w: 1024, h: 1024 },
+        },
+      ]
+    ),
     layout,
   }
 }

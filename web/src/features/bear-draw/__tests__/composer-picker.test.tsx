@@ -24,6 +24,7 @@ import { useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { Composer } from '../components/composer/composer'
 import { DEFAULT_PREFS } from '../constants'
+import { sceneFromLegacy } from '../lib/scene/migrate'
 import type { Project } from '../types'
 
 vi.mock('../lib/engine', () => ({
@@ -56,19 +57,21 @@ const project: Project = {
   cost: 0,
   messages: [],
   transcript: [],
-  groups: [{ id: 'g1', title: '淘宝主图', children: ['n1'] }],
-  nodes: [
-    {
-      id: 'n1',
-      groupId: 'g1',
-      status: 'ready',
-      img: { id: 'img-n1', w: 800, h: 800 },
-      w: 800,
-      h: 800,
-      label: '首图',
-      meta: {},
-    },
-  ],
+  scene: sceneFromLegacy(
+    [{ id: 'g1', title: '淘宝主图', children: ['n1'] }],
+    [
+      {
+        id: 'n1',
+        groupId: 'g1',
+        status: 'ready',
+        img: { id: 'img-n1', w: 800, h: 800 },
+        w: 800,
+        h: 800,
+        label: '首图',
+        meta: {},
+      },
+    ]
+  ),
 }
 
 function setup(projectId?: string) {

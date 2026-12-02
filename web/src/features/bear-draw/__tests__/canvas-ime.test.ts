@@ -18,23 +18,18 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { createCanvas } from '../lib/canvas/canvas'
-import type { CanvasApi } from '../lib/canvas/types'
+import { frame, updateImage } from '../lib/canvas-model'
+import type { MarkState } from '../lib/canvas/types'
+import {
+  cleanUp,
+  frameItem,
+  picture,
+  scene,
+  showScene,
+  type Shown,
+} from './canvas-fixture'
 
-const made: CanvasApi[] = []
-
-function canvas(): CanvasApi {
-  const root = document.createElement('div')
-  document.body.append(root)
-  const cv = createCanvas(root, { autoFocus: false })
-  made.push(cv)
-  return cv
-}
-
-afterEach(() => {
-  for (const cv of made.splice(0)) cv.destroy()
-  document.body.replaceChildren()
-})
+afterEach(cleanUp)
 
 /** Enter or Esc as an input method sends it: composing, or Safari's 229. */
 const imeKey = (key: string, how: 'composing' | '229') =>
@@ -46,8 +41,10 @@ const imeKey = (key: string, how: 'composing' | '229') =>
     keyCode: how === '229' ? 229 : 0,
   })
 
-function renaming(cv: CanvasApi) {
-  cv.addGroup({ id: 'g1', title: '主图', x: 0, y: 0 })
+function renaming(
+  shown: Shown = showScene(scene([frameItem('g1', { title: '主图' })]))
+) {
+  const { cv } = shown
   const title = cv.el.querySelector<HTMLElement>('[data-cv-title="g1"]')
   if (!title) throw new Error('no frame title')
   title.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
@@ -61,18 +58,27 @@ const editing = (name: HTMLElement) =>
   name.closest('[data-cv-title]')?.classList.contains('is-editing') ?? false
 
 /** One ready picture with two marks, selected, with the 圈选 tool on. */
-function marking(cv: CanvasApi) {
-  cv.addImage({
-    id: 'a',
-    w: 800,
-    h: 800,
-    src: 'blob:a',
-    label: '第一张',
-    marks: [
-      { pts: [[0.1, 0.1]], closed: true, note: '' },
-      { pts: [[0.5, 0.5]], closed: true, note: '' },
+function marking(
+  shown: Shown = showScene(scene([picture('a', { label: '第一张' })]))
+) {
+  const { cv, scene: now } = shown
+  const drafts = new Map<string, MarkState[]>([
+    [
+      'a',
+      [
+        { pts: [[0.1, 0.1]], closed: true, note: '' },
+        { pts: [[0.5, 0.5]], closed: true, note: '' },
+      ],
     ],
-  })
+  ])
+  cv.reset(
+    now(),
+    { x: 0, y: 0, s: 1 },
+    {
+      get: (id) => drafts.get(id),
+      set: (id, marks) => drafts.set(id, marks),
+    }
+  )
   cv.select('a')
   cv.setTool('mark')
   const notes = [...cv.el.querySelectorAll<HTMLInputElement>('input[data-mk]')]
@@ -84,7 +90,7 @@ describe('frame rename with an input method', () => {
   test.each(['composing', '229'] as const)(
     'Enter while composing (%s) keeps the title in editing',
     (how) => {
-      const name = renaming(canvas())
+      const name = renaming()
       name.textContent = 'zhu'
       name.dispatchEvent(imeKey('Enter', how))
       expect(editing(name)).toBe(true)
@@ -92,7 +98,7 @@ describe('frame rename with an input method', () => {
   )
 
   test('Esc while composing does not put the old title back', () => {
-    const name = renaming(canvas())
+    const name = renaming()
     name.textContent = '主图二'
     name.dispatchEvent(imeKey('Escape', 'composing'))
     expect(editing(name)).toBe(true)
@@ -100,14 +106,17 @@ describe('frame rename with an input method', () => {
   })
 
   test('a plain Enter still commits the new title', () => {
-    const cv = canvas()
-    const name = renaming(cv)
+    const shown = showScene(scene([frameItem('g1', { title: '主图' })]))
+    const name = renaming(shown)
     name.textContent = '主图二'
     name.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
     )
     expect(editing(name)).toBe(false)
-    expect(cv.getState().groups[0].title).toBe('主图二')
+    expect(frame(shown.scene(), 'g1')?.title).toBe('主图二')
+    expect(shown.cv.el.querySelector('[data-cv-title="g1"]')?.textContent).toBe(
+      '主图二'
+    )
   })
 })
 
@@ -115,7 +124,7 @@ describe('圈选 notes with an input method', () => {
   test.each(['composing', '229'] as const)(
     'Enter while composing (%s) stays in the note',
     (how) => {
-      const [first] = marking(canvas())
+      const [first] = marking()
       first.focus()
       first.dispatchEvent(imeKey('Enter', how))
       expect(document.activeElement).toBe(first)
@@ -123,14 +132,14 @@ describe('圈选 notes with an input method', () => {
   )
 
   test('Esc while composing stays in the note', () => {
-    const [first] = marking(canvas())
+    const [first] = marking()
     first.focus()
     first.dispatchEvent(imeKey('Escape', 'composing'))
     expect(document.activeElement).toBe(first)
   })
 
   test('a plain Enter moves to the next note', () => {
-    const [first, second] = marking(canvas())
+    const [first, second] = marking()
     first.focus()
     first.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
@@ -139,14 +148,17 @@ describe('圈选 notes with an input method', () => {
   })
 
   test('the panel is not redrawn under a composition, only after it', async () => {
-    const cv = canvas()
-    const [first] = marking(cv)
+    const shown = showScene(scene([picture('a', { label: '第一张' })]))
+    const { cv } = shown
+    const [first] = marking(shown)
     first.focus()
     first.dispatchEvent(
       new CompositionEvent('compositionstart', { bubbles: true })
     )
     // the header shows the picture's name: a new name redraws the panel
-    cv.updateImage('a', { label: '第二张' })
+    shown.set(
+      updateImage(shown.scene(), 'a', (it) => ({ ...it, label: '第二张' }))
+    )
     expect(first.isConnected).toBe(true)
     expect(cv.el.textContent).not.toContain('第二张')
 

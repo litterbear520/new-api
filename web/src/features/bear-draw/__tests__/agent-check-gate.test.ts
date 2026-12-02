@@ -70,8 +70,7 @@ function project(): Project {
       },
     ],
     transcript: [{ role: 'user', content: 'a poster for a tea shop' }],
-    groups: [],
-    nodes: [],
+    scene: { v: 2, background: null, items: [] },
   }
 }
 

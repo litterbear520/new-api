@@ -18,32 +18,35 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { createCanvas } from '../lib/canvas/canvas'
+import { image } from '../lib/canvas-model'
 import type { CanvasApi } from '../lib/canvas/types'
+import {
+  cleanUp,
+  frameItem,
+  groupItem,
+  lineItem,
+  picture,
+  scene,
+  shapeItem,
+  showScene,
+  type Shown,
+  textItem,
+} from './canvas-fixture'
 
 /* The canvas from the keyboard: which keys count where, toolbars, menus, 对比. */
 
-const made: CanvasApi[] = []
-let resize = () => {}
-
-/** A 1000×600 canvas; jsdom has no layout, so the size is set by hand. */
-function canvas(): CanvasApi {
-  const root = document.createElement('div')
-  document.body.append(root)
-  const cv = createCanvas(root, { autoFocus: false })
-  made.push(cv)
-  Object.defineProperty(cv.el, 'clientWidth', { value: 1000 })
-  Object.defineProperty(cv.el, 'clientHeight', { value: 600 })
-  resize()
-  return cv
-}
+/** A 1000×600 canvas showing nothing yet. */
+const canvas = (): CanvasApi => showScene(scene([])).cv
 
 /** Two finished pictures of the same shape, side by side. */
-function twoPictures(cv: CanvasApi) {
-  cv.setCamera({ x: 0, y: 0, s: 0.25 })
-  cv.addImage({ id: 'a', x: 200, y: 400, w: 800, h: 800, src: 'blob:a' })
-  cv.addImage({ id: 'b', x: 1200, y: 400, w: 800, h: 800, src: 'blob:b' })
-}
+const twoPictures = (): Shown =>
+  showScene(
+    scene([
+      picture('a', { x: 200, y: 400 }),
+      picture('b', { x: 1200, y: 400 }),
+    ]),
+    { camera: { x: 0, y: 0, s: 0.25 } }
+  )
 
 /** Sends a key to whatever has the focus (or the page). */
 function press(key: string, opts: KeyboardEventInit = {}): KeyboardEvent {
@@ -72,23 +75,12 @@ const nextFrame = () =>
   new Promise<void>((r) => requestAnimationFrame(() => r()))
 
 beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(cb: () => void) {
-        resize = cb
-      }
-      observe() {}
-      disconnect() {}
-    }
-  )
   vi.stubGlobal('devicePixelRatio', 1)
   HTMLImageElement.prototype.decode = () => Promise.resolve()
 })
 
 afterEach(() => {
-  for (const cv of made.splice(0)) cv.destroy()
-  document.body.replaceChildren()
+  cleanUp()
   vi.unstubAllGlobals()
 })
 
@@ -110,8 +102,7 @@ describe('which keys count where', () => {
   })
 
   test('with the focus elsewhere on the page, the pointer over the canvas does not make keys count', () => {
-    const cv = canvas()
-    twoPictures(cv)
+    const { cv, scene: now } = twoPictures()
     cv.select(['a'])
     const other = document.createElement('button')
     document.body.append(other)
@@ -120,23 +111,22 @@ describe('which keys count where', () => {
     press('m')
     press('Delete')
     expect(cv.getTool()).toBe('select')
-    expect(cv.getNode('a')).not.toBeNull()
+    expect(image(now(), 'a')).toBeDefined()
   })
 
   test('with nothing focused and the pointer over the canvas, single characters do nothing but Delete works', () => {
-    const cv = canvas()
-    twoPictures(cv)
+    const { cv, scene: now } = twoPictures()
     cv.select(['a'])
     pointerOver(cv)
     press('m')
     expect(cv.getTool()).toBe('select')
     press('Delete')
-    expect(cv.getNode('a')).toBeNull()
+    expect(image(now(), 'a')).toBeUndefined()
+    expect(cv.el.querySelector('[data-cv-id="a"]')).toBeNull()
   })
 
   test('an open modal dialog stops every canvas key', () => {
-    const cv = canvas()
-    twoPictures(cv)
+    const { cv, scene: now } = twoPictures()
     cv.select(['a'])
     pointerOver(cv)
     const dialog = document.createElement('div')
@@ -144,7 +134,7 @@ describe('which keys count where', () => {
     dialog.setAttribute('aria-modal', 'true')
     document.body.append(dialog)
     press('Delete')
-    expect(cv.getNode('a')).not.toBeNull()
+    expect(image(now(), 'a')).toBeDefined()
     dialog.remove()
     // Base UI hides the rest of the page instead.
     cv.el.parentElement?.setAttribute('aria-hidden', 'true')
@@ -161,6 +151,31 @@ describe('which keys count where', () => {
     q(cv, '.bd-cv-tools [data-tool="select"]')?.focus()
     press('m')
     expect(cv.getTool()).toBe('mark')
+  })
+})
+
+describe('⌘A', () => {
+  test('selects every visible, unlocked object on its own, of every kind', () => {
+    const v = showScene(
+      scene([
+        frameItem('f'),
+        picture('in', { frameId: 'f' }),
+        groupItem('g'),
+        shapeItem('m1', { frameId: 'g', x: 3000 }),
+        shapeItem('m2', { frameId: 'g', x: 3400 }),
+        textItem('t', { x: 2000 }),
+        shapeItem('s', { x: 2400 }),
+        lineItem('l', { x: 2800 }),
+        picture('p', { x: 4000 }),
+        shapeItem('lk', { x: 5000, locked: true }),
+        shapeItem('hid', { x: 6000, hidden: true }),
+      ])
+    )
+    v.cv.el.focus()
+    press('a', { metaKey: true })
+    expect([...v.cv.getSelection()].sort()).toEqual(
+      ['f', 'g', 'l', 'p', 's', 't'].sort()
+    )
   })
 })
 
@@ -188,25 +203,33 @@ describe('toolbars take one Tab stop', () => {
   test('the tool bar: one button in the Tab order, arrows, Home and End move', () => {
     const cv = canvas()
     const bar = q(cv, '.bd-cv-tools')
-    const buttons = [...(bar?.querySelectorAll('button') ?? [])]
-    expect(buttons.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1])
+    // Select, hand, circle, upload, the five creation tools and export;
+    // export is off (no finished set yet) and takes no stop.
+    expect(bar?.querySelectorAll('button')).toHaveLength(10)
+    const buttons = [
+      ...(bar?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ??
+        []),
+    ]
+    const last = buttons.length - 1
+    expect(buttons).toHaveLength(9)
+    const stops = (i: number) => buttons.map((_, k) => (k === i ? 0 : -1))
+    expect(buttons.map((b) => b.tabIndex)).toEqual(stops(0))
     buttons[0].focus()
     press('ArrowRight')
     expect(focused()).toBe(buttons[1])
-    expect(buttons.map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1])
+    expect(buttons.map((b) => b.tabIndex)).toEqual(stops(1))
     press('End')
-    expect(focused()).toBe(buttons[3])
+    expect(focused()).toBe(buttons[last])
     press('ArrowRight')
     expect(focused()).toBe(buttons[0])
     press('ArrowLeft')
-    expect(focused()).toBe(buttons[3])
+    expect(focused()).toBe(buttons[last])
     press('Home')
     expect(focused()).toBe(buttons[0])
   })
 
   test('the picture toolbar: one Tab stop, kept on the same action when it is rebuilt', async () => {
-    const cv = canvas()
-    twoPictures(cv)
+    const { cv } = twoPictures()
     cv.select(['a'])
     await settle()
     await nextFrame()
@@ -264,20 +287,19 @@ describe('canvas menus give the focus back', () => {
 })
 
 describe('对比 from the keyboard', () => {
-  async function openFromToolbar(cv: CanvasApi) {
-    twoPictures(cv)
+  async function openFromToolbar() {
+    const { cv } = twoPictures()
     cv.select(['a', 'b'])
     await settle()
     await nextFrame()
     const btn = q(cv, '.bd-cv-tb [data-act="compare"]')
     btn?.focus()
     btn?.click()
-    return btn
+    return cv
   }
 
   test('the focus goes in (to the slider); the two modes are one radio group', async () => {
-    const cv = canvas()
-    await openFromToolbar(cv)
+    const cv = await openFromToolbar()
     const group = q(cv, '.bd-cv-cmp [role="radiogroup"]')
     const radios = [
       ...(group?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
@@ -302,8 +324,7 @@ describe('对比 from the keyboard', () => {
   })
 
   test('the divider moves only while the slider has the focus', async () => {
-    const cv = canvas()
-    await openFromToolbar(cv)
+    const cv = await openFromToolbar()
     const slider = () => q(cv, '.bd-cv-cmp [role="slider"]')
     q(cv, '.bd-cv-cmp-x')?.focus()
     press('ArrowRight')
@@ -316,8 +337,7 @@ describe('对比 from the keyboard', () => {
   })
 
   test('Esc closes it and the toolbar button that opened it gets the focus back', async () => {
-    const cv = canvas()
-    await openFromToolbar(cv)
+    const cv = await openFromToolbar()
     press('Escape')
     expect(q(cv, '.bd-cv-cmp:not(.is-out)')).toBeNull()
     await nextFrame()
@@ -327,8 +347,7 @@ describe('对比 from the keyboard', () => {
   })
 
   test('closed with its button, the focus goes to the canvas when the opener is gone', () => {
-    const cv = canvas()
-    twoPictures(cv)
+    const { cv } = twoPictures()
     cv.compare('a', 'b')
     expect(q(cv, '.bd-cv-cmp')?.contains(focused())).toBe(true)
     q(cv, '.bd-cv-cmp-x')?.click()
@@ -336,9 +355,12 @@ describe('对比 from the keyboard', () => {
   })
 
   test('two shapes (side by side): the focus goes to the close button, Esc brings it back', () => {
-    const cv = canvas()
-    cv.addImage({ id: 'a', x: 0, y: 0, w: 800, h: 800, src: 'blob:a' })
-    cv.addImage({ id: 'b', x: 900, y: 0, w: 800, h: 1200, src: 'blob:b' })
+    const { cv } = showScene(
+      scene([
+        picture('a', { x: 0, y: 0 }),
+        picture('b', { x: 900, y: 0, natural: { w: 800, h: 1200 } }),
+      ])
+    )
     cv.el.focus()
     cv.compare('a', 'b')
     expect(q(cv, '.bd-cv-cmp [role="radiogroup"]')).toBeNull()

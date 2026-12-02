@@ -16,16 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { adjustItem, lockedIn } from '../scene/ops'
 import type { Ctx } from './context'
 import { report } from './dom'
-import { pubG } from './query'
+import { kidsOf } from './query'
 
 /* Renaming a frame in place: its title becomes editable text. */
 
 export function createRename(c: Ctx) {
   function startRename(gid: string) {
-    const g = c.groups.get(gid)
-    if (!g) return
+    const g = c.frames.get(gid)
+    if (!g || c.readOnly || lockedIn(c.scene, gid)) return
     if (c.renaming) commitRename()
     const nm = g.tEl.querySelector<HTMLElement>('.bd-cv-gt-name')
     if (!nm) return
@@ -33,7 +34,7 @@ export function createRename(c: Ctx) {
     nm.contentEditable = 'plaintext-only'
     if (nm.contentEditable !== 'plaintext-only') nm.contentEditable = 'true'
     nm.spellcheck = false
-    c.renaming = { g, nm, old: g.title }
+    c.renaming = { g, nm, old: g.it.title ?? '' }
     nm.focus()
     const range = document.createRange()
     range.selectNodeContents(nm)
@@ -70,22 +71,25 @@ export function createRename(c: Ctx) {
     r.nm.removeAttribute('contenteditable')
     r.g.tEl.classList.remove('is-editing')
     const title = (r.nm.textContent ?? '').trim().slice(0, 60) || r.old
-    r.g.title = title
-    c.fx.setTitle(r.g)
-    if (title !== r.old) {
+    const { id } = r.g
+    if (title !== r.old && !c.readOnly) {
+      let skip = false
       try {
-        c.o.onAction?.('rename', {
-          ids: [r.g.id],
-          kind: 'group',
-          nodes: [],
-          group: pubG(r.g),
-          title,
-        })
+        skip =
+          c.o.onAction?.('rename', {
+            ids: [id],
+            kind: 'frame',
+            images: kidsOf(c, id).map((n) => n.it),
+            frame: r.g.it,
+            title,
+          }) === false
       } catch (err) {
         report(err)
       }
-      c.fx.changed()
+      if (!skip) c.fx.commit((s) => adjustItem(s, id, { title }))
     }
+    // The title the scene has now (the page's rename came back at once).
+    c.fx.setTitle(r.g)
     c.fx.invalidate()
   }
 

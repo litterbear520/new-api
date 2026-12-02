@@ -65,6 +65,11 @@ export function wireCanvas(
       c.fx.startRename(title.dataset.cvTitle ?? '')
       return
     }
+    const te = t?.closest<HTMLElement>('.bd-cv-obj.is-text')
+    if (te && c.tool === 'select') {
+      c.fx.editText(te.dataset.cvId ?? '')
+      return
+    }
     const ne = t?.closest<HTMLElement>('.bd-cv-node')
     if (ne && c.tool === 'select') {
       c.fx.focus([ne.dataset.cvId ?? ''], { maxScale: 1 })
@@ -73,6 +78,7 @@ export function wireCanvas(
   window.addEventListener('keydown', input.onKey)
   window.addEventListener('keyup', input.onKeyUp)
   window.addEventListener('blur', input.onBlur)
+  window.addEventListener('copy', input.onCopy)
   window.addEventListener('paste', input.onPaste)
   document.addEventListener('pointerdown', input.onDocDown, true)
 
@@ -86,6 +92,7 @@ export function wireCanvas(
     window.removeEventListener('keydown', input.onKey)
     window.removeEventListener('keyup', input.onKeyUp)
     window.removeEventListener('blur', input.onBlur)
+    window.removeEventListener('copy', input.onCopy)
     window.removeEventListener('paste', input.onPaste)
     document.removeEventListener('pointerdown', input.onDocDown, true)
     ro?.disconnect()

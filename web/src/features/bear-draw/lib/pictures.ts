@@ -38,7 +38,7 @@ import { findProject, newId } from '@/stores/bear-draw-store'
 
 import { MAX_DRAWING } from '../constants'
 import type { PictureJob, ProgressItem, Ratio } from '../types'
-import { addCost, editNode, editProgressItem, findPart } from './project-edit'
+import { addCost, editImage, editProgressItem, findPart } from './project-edit'
 
 /*
  * Pictures are drawn outside React, at most MAX_DRAWING at once; the rest
@@ -289,7 +289,7 @@ async function draw(
     status: 'drawing',
     startedAt: start,
   })
-  editNode(t.projectId, t.nodeId, (n) => ({
+  editImage(t.projectId, t.nodeId, (n) => ({
     ...n,
     status: 'pending',
     meta: { ...n.meta, startedAt: start },
@@ -332,12 +332,11 @@ async function draw(
     cost,
     error: undefined,
   })
-  editNode(t.projectId, t.nodeId, (n) => ({
+  editImage(t.projectId, t.nodeId, (n) => ({
     ...n,
     status: 'ready',
     img,
-    w: img.w,
-    h: img.h,
+    natural: { w: img.w, h: img.h },
     meta: { ...n.meta, cost, secs, model: job.model, startedAt: undefined },
   }))
   addCost(t.projectId, t.messageId, cost)
@@ -369,7 +368,7 @@ export async function drawPicture(
       status: 'failed',
       error: err,
     })
-    editNode(t.projectId, t.nodeId, (n) => ({
+    editImage(t.projectId, t.nodeId, (n) => ({
       ...n,
       status: 'failed',
       meta: { ...n.meta, startedAt: undefined },

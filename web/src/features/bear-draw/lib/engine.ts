@@ -51,6 +51,14 @@ import {
 import { findSkill, loadSkillForModel } from './agent/skills'
 import { ratioRule, userTurnText } from './agent/transcript'
 import { storeFiles, storePicture } from './attachments'
+import {
+  addFrame,
+  appendImages,
+  deleteImage,
+  frames,
+  image,
+  type NewImage,
+} from './canvas-model'
 import type { MarkInfo } from './canvas/types'
 import { markSpots } from './mark-spots'
 import {
@@ -64,9 +72,10 @@ import {
   addPart,
   agentMessage,
   edit,
+  editImage,
   editMessage,
-  editNode,
   editPart,
+  editScene,
   editProgressItem,
   findPart,
 } from './project-edit'
@@ -113,8 +122,7 @@ export function createProject(title?: string): Project {
     cost: 0,
     messages: [],
     transcript: [],
-    groups: [],
-    nodes: [],
+    scene: { v: 2, background: null, items: [] },
     camera: null,
   }
   useBearDrawStore.getState().putProject(p)
@@ -387,7 +395,7 @@ export function stop(projectId: string, opts?: { quiet?: boolean }): void {
         if (it.status !== 'queued') continue
         queued++
         editProgressItem(projectId, part.id, it.id, { status: 'stopped' })
-        editNode(projectId, it.nodeId, (n) => ({ ...n, status: 'stopped' }))
+        editImage(projectId, it.nodeId, (n) => ({ ...n, status: 'stopped' }))
       }
     }
     if (m.status === 'running' || m.status === 'waiting') {
@@ -630,7 +638,7 @@ export function retryPicture(projectId: string, nodeId: string): void {
         status: 'queued',
         error: undefined,
       })
-      editNode(projectId, nodeId, (n) => ({ ...n, status: 'pending' }))
+      editImage(projectId, nodeId, (n) => ({ ...n, status: 'pending' }))
       refreshResult(projectId, m.id)
       setLive(projectId, 'draw')
       retrying.set(projectId, (retrying.get(projectId) ?? 0) + 1)
@@ -672,17 +680,7 @@ export function retryStep(projectId: string, messageId: string): void {
 
 /** Removes a picture from the canvas (its message keeps showing it). */
 export function deletePicture(projectId: string, nodeId: string): void {
-  edit(projectId, (p) => ({
-    ...p,
-    nodes: p.nodes.filter((n) => n.id !== nodeId),
-    groups: p.groups.map((g) => {
-      if (!g.children.includes(nodeId)) return g
-      const children = g.children.filter((c) => c !== nodeId)
-      // "5 · 淘宝" counts the pictures in the frame
-      const subtitle = g.subtitle?.replace(/\d+/, String(children.length))
-      return { ...g, children, subtitle }
-    }),
-  }))
+  editScene(projectId, (s) => deleteImage(s, nodeId))
 }
 
 export function renameProject(projectId: string, title: string): void {
@@ -730,39 +728,24 @@ export async function uploadToCanvas(
 ): Promise<number> {
   const stored = await storeFiles(files)
   if (!stored.length) return 0
-  edit(projectId, (p) => {
-    let group = p.groups.find((g) => g.platform === '__uploads')
-    const groups = [...p.groups]
-    if (!group) {
-      group = {
-        id: newId('g'),
-        title: t('Your pictures'),
-        subtitle: t('References and product photos'),
-        platform: '__uploads',
-        children: [],
-      }
-      groups.push(group)
-    }
-    const nodes = stored.map((a) => ({
+  editScene(projectId, (s) => {
+    const pictures = stored.map((a): NewImage => ({
       id: newId('n'),
-      groupId: group.id,
-      status: 'ready' as const,
+      status: 'ready',
       img: { id: a.id, w: a.w, h: a.h },
-      w: a.w,
-      h: a.h,
+      natural: { w: a.w, h: a.h },
       label: (a.name ?? t('Picture')).replace(/\.\w+$/, '').slice(0, 14),
       meta: { upload: true },
     }))
-    const gid = group.id
-    return {
-      ...p,
-      nodes: [...p.nodes, ...nodes],
-      groups: groups.map((g) =>
-        g.id === gid
-          ? { ...g, children: [...g.children, ...nodes.map((n) => n.id)] }
-          : g
-      ),
+    const uploads = frames(s).find((f) => f.platform === '__uploads')
+    if (uploads) return appendImages(s, uploads.id, pictures)
+    const frame = {
+      id: newId('g'),
+      title: t('Your pictures'),
+      subtitle: t('References and product photos'),
+      platform: '__uploads',
     }
+    return addFrame(s, frame, pictures)
   })
   return stored.length
 }
@@ -782,11 +765,12 @@ export async function storeMarked(
   png: Blob,
   marks: MarkInfo[] = []
 ): Promise<Attachment | null> {
-  const node = findProject(projectId)?.nodes.find((n) => n.id === nodeId)
+  const p = findProject(projectId)
+  const node = p && image(p.scene, nodeId)
   if (!node) return null
   const stored = await storePicture(png).catch(() => null)
   if (!stored) return null
-  const spots = markSpots(marks, node.w, node.h)
+  const spots = markSpots(marks, node.natural.w, node.natural.h)
   return {
     ...stored,
     nodeId,

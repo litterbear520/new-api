@@ -25,15 +25,48 @@ export type CanvasLabels = {
   canvas: string
   canvasTools: string
   pictureActions: string
+  /** The toolbar's name when it is not a picture's. */
+  objectActions: string
   select: string
   selectTip: string
   hand: string
   handTip: string
   mark: string
   markTip: string
+  /** The creation tools, with their keys: "Text (T)". */
+  text: string
+  rect: string
+  ellipse: string
+  line: string
+  frame: string
+  /** A new object past the limit (MAX_ITEMS). */
+  tooMany: string
+  /** Commands on the selection (commands.ts). */
+  group: string
+  ungroup: string
+  /** Several objects into a new auto frame (C-24). */
+  arrange: string
+  bringToFront: string
+  bringForward: string
+  sendBackward: string
+  sendToBack: string
+  lock: string
+  unlock: string
+  duplicate: string
+  copy: string
+  paste: string
+  deleteFrame: string
+  deleteFrameAll: string
+  /** The box a turned text is typed in. */
+  editText: string
   upload: string
   uploadTip: string
   minimap: string
+  export: string
+  background: string
+  layers: string
+  undo: string
+  redo: string
   zoom: string
   dropHint: string
   edit: string
@@ -57,6 +90,10 @@ export type CanvasLabels = {
   /** Under a selected frame. */
   setCount: (count: number) => string
   selectedCount: (count: number) => string
+  /** The name a copy of a picture gets: its place among the pictures. */
+  pictureName: (n: number) => string
+  /** Several objects selected, not all of them pictures. */
+  selectedObjects: (count: number) => string
   markFirst: string
   thisPicture: string
   exitMark: string
@@ -108,15 +145,42 @@ export const DEFAULT_LABELS: CanvasLabels = {
   canvas: 'Canvas',
   canvasTools: 'Canvas tools',
   pictureActions: 'Picture actions',
+  objectActions: 'Selected object tools',
   select: 'Select',
   selectTip: 'Select (V)',
   hand: 'Hand',
   handTip: 'Hand (H) · or hold Space and drag',
   mark: 'Circle',
   markTip: 'Circle (M) · circle what to change on the picture',
+  text: 'Text (T)',
+  rect: 'Rectangle (R)',
+  ellipse: 'Ellipse (O)',
+  line: 'Line (L)',
+  frame: 'Frame (F)',
+  tooMany: 'At most 1,000 objects',
+  group: 'Group objects',
+  ungroup: 'Ungroup',
+  arrange: 'Auto arrange',
+  bringToFront: 'Bring to front',
+  bringForward: 'Bring forward',
+  sendBackward: 'Send backward',
+  sendToBack: 'Send to back',
+  lock: 'Lock',
+  unlock: 'Unlock',
+  duplicate: 'Make a copy',
+  copy: 'Copy',
+  paste: 'Paste',
+  deleteFrame: 'Delete frame',
+  deleteFrameAll: 'Delete frame and contents',
+  editText: 'Edit text',
   upload: 'Upload pictures',
   uploadTip: 'Upload pictures · or drop them on the canvas',
   minimap: 'Minimap',
+  export: 'Export',
+  background: 'Background',
+  layers: 'Layers',
+  undo: 'Undo',
+  redo: 'Redo',
   zoom: 'Zoom',
   dropHint: 'Let go to put the pictures on the canvas',
   edit: 'Keep editing',
@@ -138,6 +202,8 @@ export const DEFAULT_LABELS: CanvasLabels = {
   failedSize: (size) => `Not drawn · ${size}`,
   setCount: (count) => `${count} pictures in this set`,
   selectedCount: (count) => `${count} pictures selected`,
+  selectedObjects: (count) => `${count} objects selected`,
+  pictureName: (n) => `Picture ${n}`,
   markFirst: 'Click a finished picture, then circle what to change on it',
   thisPicture: 'This picture',
   exitMark: 'Exit circling',

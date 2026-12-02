@@ -26,6 +26,7 @@ import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { flush as flushSaves } from '../../hooks/use-persistence'
 import { SKIPPED_PICTURES_TEXT, storeFailedText } from '../../lib/attachments'
+import { image, imagesIn } from '../../lib/canvas-model'
 import type { MarkInfo } from '../../lib/canvas/types'
 import { storeMarked, uploadToCanvas } from '../../lib/engine'
 import { exportGroup } from '../../lib/export'
@@ -123,11 +124,8 @@ export function useProjectActions(o: Options) {
       if (!project || packing.current) return
       // WeChat and QQ ignore downloads: the long-press sheet on the canvas
       if (blocksDownloads(navigator.userAgent)) {
-        const ids = new Set(
-          project.groups.find((g) => g.id === groupId)?.children
-        )
-        const ready = project.nodes.flatMap((n) =>
-          ids.has(n.id) && n.status === 'ready' && n.img
+        const ready = imagesIn(project.scene, groupId).flatMap((n) =>
+          n.status === 'ready' && n.img
             ? [{ id: n.img.id, label: n.label, w: n.img.w, h: n.img.h }]
             : []
         )
@@ -157,9 +155,9 @@ export function useProjectActions(o: Options) {
   /** Canvas pictures go into the composer as @ references. */
   const onEdit = useCallback(
     (nodeIds: string[]) => {
-      const nodes = findProject(o.projectId)?.nodes ?? []
+      const p = findProject(o.projectId)
       const refs = nodeIds.flatMap((id) => {
-        const node = nodes.find((n) => n.id === id)
+        const node = p && image(p.scene, id)
         return node?.img
           ? [{ ...node.img, nodeId: node.id, label: node.label }]
           : []

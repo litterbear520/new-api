@@ -18,10 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useNightSeaStore } from '@/stores/night-sea-store'
 
+import type { Scene } from '../../types'
 import { createActions } from './actions'
 import { createCamera } from './camera'
+import { createCommands } from './commands'
 import { createCompare } from './compare'
 import type { Ctx, Fx } from './context'
+import { createMaking } from './create'
 import { createDrag } from './drag'
 import { clamp, MAX_S, MIN_S } from './geometry'
 import { createGroups } from './groups'
@@ -34,20 +37,27 @@ import { createMenuItems } from './menu-items'
 import { createMenus } from './menus'
 import { createMinimap } from './minimap'
 import { createNodes } from './nodes'
+import { createObjects } from './objects'
 import { createPointer } from './pointer'
-import { contentBounds, measure, pub, pubG } from './query'
+import { contentBounds, measure } from './query'
+import { createReconcile } from './reconcile'
 import { createRename } from './rename'
 import { createSelection } from './selection'
-import { createStateIo } from './state'
-import type { CanvasApi, CanvasOptions, CanvasTheme } from './types'
+import type { CanvasApi, CanvasOptions, CanvasTheme, MarkState } from './types'
 import { applyStaticLabels, buildDom } from './ui'
 import { createView } from './view'
 import { wireCanvas } from './wire'
 
 /*
- * The drawing page's infinite canvas, framework-free. Frames hold sets of
- * pictures in rows; pictures can be dragged between frames or left free,
- * resized, circled (圈选), compared, downloaded. See types.ts for the API.
+ * The drawing page's infinite canvas, framework-free. It shows the scene
+ * the page gives it (setScene): frames hold sets of pictures in rows;
+ * pictures can be dragged between frames or left free, resized, circled
+ * (圈选), compared, downloaded; texts, shapes, lines and frames can be
+ * made, selected, moved, resized and turned, texts typed in place;
+ * objects can be grouped, restacked, locked, duplicated, copied and
+ * pasted. What the user changes
+ * goes back to the page as an edit of the scene (onCommit). See types.ts
+ * for the API.
  */
 export function createCanvas(
   root: HTMLElement,
@@ -55,13 +65,26 @@ export function createCanvas(
 ): CanvasApi {
   // Filled right below; the modules only call it after creation.
   const fx = {} as Fx
+  // Until the page gives a store: kept while this canvas lives.
+  const drafts = new Map<string, MarkState[]>()
+  const empty: Scene = { v: 2, background: null, items: [] }
   const c: Ctx = {
     o: opts,
     L: mergeLabels(DEFAULT_LABELS, opts.labels),
     d: buildDom(root),
-    groups: new Map(),
+    scene: empty,
     nodes: new Map(),
+    frames: new Map(),
+    objs: new Map(),
     gOrder: [],
+    kids: new Map(),
+    missing: new Set(),
+    marks: {
+      get: (id) => drafts.get(id),
+      set: (id, marks) => drafts.set(id, marks),
+    },
+    readOnly: false,
+    steps: { undo: false, redo: false },
     cam: { x: 80, y: 80, s: 1 },
     W: 0,
     H: 0,
@@ -69,6 +92,7 @@ export function createCanvas(
     sel: new Set(),
     tool: 'select',
     G: null,
+    stale: false,
     hoverId: null,
     hoverG: null,
     pick: null,
@@ -76,12 +100,14 @@ export function createCanvas(
     markCleared: null,
     raf: 0,
     camAnim: 0,
-    timers: { mov: 0, ch: 0, flow: 0, toast: 0, focus: 0, settle: 0 },
+    epoch: 0,
+    later: new Set(),
+    timers: { mov: 0, cam: 0, flow: 0, toast: 0, focus: 0, settle: 0 },
     follow: null,
     fitTarget: null,
     settleUntil: 0,
     camInit: false,
-    restoring: false,
+    quiet: false,
     alive: true,
     spaceDown: false,
     pointerInside: false,
@@ -91,11 +117,15 @@ export function createCanvas(
     menuEl: null,
     menuOpener: null,
     cmp: null,
+    cmpAsk: null,
     renaming: null,
+    editing: null,
+    clip: null,
     tbKey: '',
     tbFocus: null,
     tbW: 0,
     tbH: 0,
+    tbStale: false,
     zoomTxt: '',
     theme: 'light',
     themeExplicit: false,
@@ -109,36 +139,64 @@ export function createCanvas(
   function applyTheme(theme: CanvasTheme) {
     c.theme = theme === 'dark' ? 'dark' : 'light'
     d.el.classList.toggle('bd-cv-dark', c.theme === 'dark')
-    // The night palette (base.css) for the canvas itself, under the night sea.
-    d.el.classList.toggle(
-      'bd-night',
-      c.theme === 'dark' && useNightSeaStore.getState().on
-    )
+    paintBackground()
     fx.readColors()
     fx.invalidate()
   }
 
+  /**
+   * The project's background (C-43), or the theme's while it has none:
+   * the night sea shows only then.
+   */
+  function paintBackground() {
+    const bg = c.scene.background
+    d.el.style.background = bg ?? ''
+    d.el.classList.toggle('has-bg', !!bg)
+    // The night palette (base.css) for the canvas itself, under the night sea.
+    d.el.classList.toggle(
+      'bd-night',
+      !bg && c.theme === 'dark' && useNightSeaStore.getState().on
+    )
+    const swatch = d.bgBtn.querySelector<HTMLElement>('.bd-cv-swatch')
+    if (swatch) swatch.style.background = bg ?? ''
+  }
+
+  const nodes = createNodes(c)
+  const groups = createGroups(c)
+  const drag = createDrag(c)
+  const pointer = createPointer(c)
   Object.assign(fx, {
+    // How each kind of object is shown.
+    kinds: {
+      image: nodes.view,
+      frame: groups.view,
+      ...createObjects(c).kinds,
+    },
+    ...createReconcile(c),
     ...createView(c),
     ...createSelection(c),
-    ...createGroups(c),
-    ...createNodes(c),
+    placeNode: nodes.placeNode,
+    placeFrame: groups.placeFrame,
+    setTitle: groups.setTitle,
+    endGesture: pointer.endGesture,
     ...createMedia(c),
     ...createCamera(c),
-    ...createDrag(c),
+    ...drag,
     ...createMarks(c),
     ...createMarkPanel(c),
     ...createActions(c),
     ...createMenus(c),
     ...createMenuItems(c),
     ...createRename(c),
+    ...createMaking(c),
+    ...createCommands(c),
     ...createCompare(c),
     ...createMinimap(c),
-    ...createStateIo(c),
     applyTheme,
+    paintBackground,
   } satisfies Fx)
 
-  const unwire = wireCanvas(c, createPointer(c), createInput(c), onResize)
+  const unwire = wireCanvas(c, pointer, createInput(c), onResize)
 
   /**
    * The pane may still be opening (its width animates): until the user
@@ -179,38 +237,51 @@ export function createCanvas(
     attributeFilter: ['class'],
   })
 
+  // The page's controls on the toolbar changed: its size, at the next frame.
+  const props = new MutationObserver(() => {
+    c.tbStale = true
+    fx.invalidate()
+  })
+  props.observe(d.tbProps, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    characterData: true,
+  })
+
   applyStaticLabels(d, c.L)
   fx.setMini(c.miniOn)
   fx.setTool('select')
+  fx.setReadOnly(!!opts.readOnly)
   applyTheme(detectTheme())
 
   function destroy() {
     if (!c.alive) return
+    // A gesture going on changes nothing; a camera move not reported yet is.
+    fx.endGesture('cancel')
+    // Text being typed is kept, as when it loses the focus.
+    fx.commitText()
+    fx.flushCamera()
     c.alive = false
     if (c.raf) cancelAnimationFrame(c.raf)
     fx.stopCam()
     for (const t of Object.values(c.timers)) window.clearTimeout(t)
+    for (const t of c.later) window.clearTimeout(t)
+    c.later.clear()
     for (const n of c.nodes.values()) n.dead = true
     unwire()
     mo.disconnect()
+    props.disconnect()
     d.el.remove()
   }
 
   return {
     el: d.el,
-    addGroup: (spec) => fx.addGroup(spec ?? {}),
-    updateGroup: (id, patch) => fx.updateGroup(String(id), patch),
-    addImage: (spec) => fx.addImage(spec ?? {}),
-    updateImage: (id, patch) => fx.updateImage(String(id), patch),
-    remove: (id) => fx.remove(String(id)),
-    select: (ids) => fx.setSel(ids, false),
+    propsSlot: d.tbProps,
+    setScene: fx.setScene,
+    reset: fx.reset,
+    select: (ids) => fx.setSel(ids),
     getSelection: () => [...c.sel],
-    getNode: (id) => {
-      const n = c.nodes.get(String(id))
-      if (n) return pub(n)
-      const g = c.groups.get(String(id))
-      return g ? pubG(g) : null
-    },
     focus: (ids, opt) => {
       c.follow = null
       window.clearTimeout(c.timers.focus)
@@ -218,6 +289,8 @@ export function createCanvas(
     },
     setTool: fx.setTool,
     getTool: () => c.tool,
+    setReadOnly: fx.setReadOnly,
+    setSteps: fx.setSteps,
     zoomTo: fx.zoomTo,
     zoomIn: fx.zoomIn,
     zoomOut: fx.zoomOut,
@@ -238,15 +311,14 @@ export function createCanvas(
       c.cam.x = to.x
       c.cam.y = to.y
       c.cam.s = clamp(to.s, MIN_S, MAX_S)
+      fx.cameraChanged()
       fx.invalidate()
     },
-    compare: (a, b) => fx.compare(a, b),
+    compare: (a, b) => fx.compare(a, b, true),
     closeCompare: () => fx.closeCompare(),
     clearMarks: (id) => fx.clearMarks(id),
     setMinimap: (on) => fx.setMini(!!on),
     toast: (message, ms) => fx.toast(message, ms),
-    getState: fx.getState,
-    setState: fx.setState,
     setTheme: (theme) => {
       c.themeExplicit = true
       applyTheme(theme)
@@ -256,7 +328,7 @@ export function createCanvas(
       c.L = mergeLabels(c.L, labels)
       applyStaticLabels(d, c.L)
       c.tbKey = ''
-      for (const g of c.groups.values()) fx.setTitle(g)
+      for (const g of c.frames.values()) fx.setTitle(g)
       for (const n of c.nodes.values()) {
         if (n.status === 'failed') fx.renderMedia(n, false)
       }

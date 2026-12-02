@@ -21,20 +21,48 @@ import { toast } from 'sonner'
 
 import { findProject } from '@/stores/bear-draw-store'
 
+import { saveNow } from '../../hooks/use-persistence'
+import { frame, frames, images } from '../../lib/canvas-model'
+import { frameContents } from '../../lib/canvas/actions'
 import type { ActionPayload, CanvasApi, MarkInfo } from '../../lib/canvas/types'
-import { deletePicture, retryPicture } from '../../lib/engine'
+import { retryPicture } from '../../lib/engine'
 import {
   downloadPictures,
   pictureFiles,
   shareFiles,
   sharesToPhotos,
 } from '../../lib/export'
-import { edit } from '../../lib/project-edit'
+import { editScene } from '../../lib/project-edit'
+import { adjustItem, removeObjects } from '../../lib/scene/ops'
+import { picturesByFrame, settleScene } from '../../lib/scene/settle'
 import type { Project } from '../../types'
-import { deletedFrom, restoreDeleted } from './delete-undo'
+import { recordStep, takeBack } from './canvas-history'
 import { blocksDownloads, openSaveSheet } from './save-sheet-state'
 
 /* What the canvas's actions do on the drawing page. */
+
+/**
+ * The set with a finished picture the chat drew last: what 「导出」 packs.
+ * Frames the chat did not draw (uploads, the user's own) come after, the
+ * top one first. Null: none has a finished picture yet.
+ */
+export function lastFinishedFrame(
+  project: Pick<Project, 'scene' | 'messages'>
+): string | null {
+  const pictures = picturesByFrame(project.scene.items)
+  const done = (id: string) =>
+    pictures.get(id)?.some((n) => n.status === 'ready') ?? false
+  const drawn = project.messages.flatMap((m) =>
+    m.role === 'agent'
+      ? m.parts.flatMap((x) => (x.type === 'progress' ? [x.groupId] : []))
+      : []
+  )
+  const others = frames(project.scene)
+    .map((f) => f.id)
+    .filter((id) => !drawn.includes(id))
+  const newestFirst = [...[...drawn].reverse(), ...[...others].reverse()]
+  return newestFirst.find(done) ?? null
+}
 
 export type CanvasCallbacks = {
   /** 接着改: the page puts "@label" into the composer. */
@@ -48,6 +76,8 @@ export type CanvasCallbacks = {
   onUpload: (files: File[]) => void
   /** 导出这一组 */
   onExport: (groupId: string) => void
+  /** C on the canvas: the chat, its box focused. */
+  onChat?: () => void
 }
 
 export type ActionContext = {
@@ -59,44 +89,39 @@ export type ActionContext = {
   pickFiles: () => void
 }
 
-/** Removing a frame removes its pictures, then the empty frame. */
-function remove(projectId: string, p: ActionPayload) {
-  if (p.kind !== 'group' || !p.group) {
-    for (const id of p.ids) deletePicture(projectId, id)
-    return
-  }
-  for (const n of p.nodes) deletePicture(projectId, n.id)
-  const gid = p.group.id
-  edit(projectId, (proj) =>
-    proj.nodes.some((n) => n.groupId === gid)
-      ? proj
-      : { ...proj, groups: proj.groups.filter((g) => g.id !== gid) }
-  )
-}
+type DeleteHow = 'delete' | 'delete-frame' | 'delete-frame-all'
 
-/** Deletes, then offers 撤销 for a few seconds (no confirmation first). */
-function removeWithUndo(x: ActionContext, p: ActionPayload) {
+/**
+ * Deletes as one step of 撤销 (locked objects stay; frameContents says
+ * what a frame takes along); when pictures or a set go, a toast offers
+ * 撤销 for a few seconds (no confirmation first), which takes back that
+ * delete alone, even after other steps.
+ */
+function removeWithUndo(x: ActionContext, p: ActionPayload, how: DeleteHow) {
   const pid = x.project.id
-  const before = findProject(pid)
-  const set = p.kind === 'group' && p.group ? p.group.id : null
-  const ids = set ? p.nodes.map((n) => n.id) : p.ids
-  remove(pid, p)
-  if (!before) return
-  const del = deletedFrom(before, ids, set)
-  if (!del.nodes.length && !set) return
+  const before = findProject(pid)?.scene
+  const contents = frameContents(how)
+  editScene(pid, (s) => settleScene(removeObjects(s, p.ids, contents)))
+  const after = findProject(pid)?.scene
+  if (!before || !after) return
+  const step = recordStep(pid, {
+    before,
+    after,
+    selBefore: p.ids,
+    selAfter: [],
+  })
+  if (!step) return
+  const left = new Set(images(after).map((n) => n.id))
+  const gone = images(before).filter((n) => !left.has(n.id)).length
+  const f = p.kind === 'frame' && p.frame ? p.frame : null
+  // A set went with what it held.
+  const set = !!f && contents(f) && !frame(after, f.id)
+  if (!gone && !set) return
   let message = x.t('Picture deleted')
   if (set) message = x.t('Set deleted')
-  else if (del.nodes.length > 1) message = x.t('Pictures deleted')
-  let undone = false
+  else if (gone > 1) message = x.t('Pictures deleted')
   toast(message, {
-    action: {
-      label: x.t('Undo'),
-      onClick: () => {
-        if (undone) return
-        undone = true
-        edit(pid, (proj) => restoreDeleted(proj, del))
-      },
-    },
+    action: { label: x.t('Undo'), onClick: () => takeBack(pid, step) },
     duration: 5000,
   })
 }
@@ -155,13 +180,11 @@ async function shareToPhotos(x: ActionContext, ids: string[]) {
  * sheet, to save them to Photos); WeChat and QQ: long press.
  */
 function download(x: ActionContext, p: ActionPayload) {
-  const nodes = new Map(x.project.nodes.map((n) => [n.id, n]))
-  const ready = p.nodes.flatMap((pn) => {
-    const n = pn.status === 'ready' ? nodes.get(pn.id) : undefined
-    return n?.img
+  const ready = p.images.flatMap((n) =>
+    n.status === 'ready' && n.img
       ? [{ id: n.img.id, label: n.label, w: n.img.w, h: n.img.h }]
       : []
-  })
+  )
   if (!ready.length) return
   if (blocksDownloads(navigator.userAgent)) {
     openSaveSheet(ready)
@@ -182,11 +205,14 @@ function download(x: ActionContext, p: ActionPayload) {
     .catch(failed)
 }
 
-function rename(projectId: string, groupId: string, title: string) {
-  edit(projectId, (proj) => ({
-    ...proj,
-    groups: proj.groups.map((g) => (g.id === groupId ? { ...g, title } : g)),
-  }))
+function rename(projectId: string, frameId: string, title: string) {
+  const before = findProject(projectId)?.scene
+  editScene(projectId, (s) => adjustItem(s, frameId, { title }))
+  const after = findProject(projectId)?.scene
+  const sel = [frameId]
+  if (before && after) {
+    recordStep(projectId, { before, after, selBefore: sel, selAfter: sel })
+  }
 }
 
 /** Returns false when the page handled it (the canvas then does nothing). */
@@ -198,26 +224,41 @@ export function runCanvasAction(
   const pid = x.project.id
   switch (id) {
     case 'edit':
-      if (p.node) x.cb.onEdit([p.node.id])
+      if (p.image) x.cb.onEdit([p.image.id])
       return false
     case 'cite':
-      x.cb.onEdit(p.nodes.filter((n) => n.status === 'ready').map((n) => n.id))
+      x.cb.onEdit(p.images.filter((n) => n.status === 'ready').map((n) => n.id))
       return false
     case 'mark-done':
-      if (p.node && p.png) {
-        x.cb.onMarked(p.node.id, p.png, p.marks ?? [])
+      if (p.image && p.png) {
+        x.cb.onMarked(p.image.id, p.png, p.marks ?? [])
       }
       return false
     case 'export': {
-      const gid = p.group?.id ?? p.ids[0]
+      const gid = p.frame?.id ?? p.ids[0]
       if (gid) x.cb.onExport(gid)
       return false
     }
+    case 'export-latest': {
+      // ⌘E and the tool bar: the export the pane's 导出 makes, once a set
+      // has a finished picture (the button is off until then).
+      const gid = lastFinishedFrame(x.project)
+      if (gid) x.cb.onExport(gid)
+      return false
+    }
+    case 'save':
+      saveNow(pid)
+      return false
+    case 'chat':
+      x.cb.onChat?.()
+      return false
     case 'retry':
       for (const nid of p.ids) retryPicture(pid, nid)
       return false
     case 'delete':
-      removeWithUndo(x, p)
+    case 'delete-frame':
+    case 'delete-frame-all':
+      removeWithUndo(x, p, id)
       return false
     case 'download':
       download(x, p)
@@ -229,8 +270,8 @@ export function runCanvasAction(
       if (p.files?.length) x.cb.onUpload(p.files)
       return false
     case 'rename':
-      if (p.group && p.title) rename(pid, p.group.id, p.title)
-      return
+      if (p.frame && p.title) rename(pid, p.frame.id, p.title)
+      return false
     default:
       return
   }

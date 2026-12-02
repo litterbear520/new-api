@@ -16,27 +16,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { Camera, MarkState, Point, Rect, UV } from './types'
+import type { Camera, MarkState, Rect, UV } from './types'
 
-/* Pure maths of the canvas: layout, camera fitting, 圈选 strokes. */
+/* Pure maths of the view: camera fitting, zoom steps, 圈选 strokes. */
 
 export const MIN_S = 0.04
 export const MAX_S = 4
 export const ZOOM_STEPS = [
   0.1, 0.15, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4,
 ]
-/** World units = picture pixels at 100%. */
-export const LAY = {
-  pad: 40,
-  gap: 32,
-  rowGap: 40,
-  maxRowW: 5400,
-  maxPerRow: 5,
-  emptyW: 640,
-  emptyH: 360,
-  groupGap: 320,
-  maxDisplayW: 1200,
-}
 /**
  * Screen px kept free when fitting: the top clears the page's bars and a
  * frame title, the bottom the tool bar.
@@ -51,61 +39,6 @@ export const clamp = (v: number, a: number, b: number) =>
 export const mod = (a: number, n: number) => ((a % n) + n) % n
 export const easeInOut = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
-
-export function union(a: Rect | null, b: Rect | null): Rect | null {
-  if (!a) return b
-  if (!b) return a
-  const x = Math.min(a.x, b.x)
-  const y = Math.min(a.y, b.y)
-  return {
-    x,
-    y,
-    w: Math.max(a.x + a.w, b.x + b.w) - x,
-    h: Math.max(a.y + a.h, b.y + b.h) - y,
-  }
-}
-
-export type Size = { w: number; h: number }
-export type FlowResult = { pos: Point[]; w: number; h: number }
-
-/**
- * A frame's pictures in rows: at most five per row, a row wraps before it
- * gets wider than LAY.maxRowW. Positions are relative to the frame.
- */
-export function flow(items: Size[]): FlowResult {
-  const pos: Point[] = []
-  let x = LAY.pad
-  let y = LAY.pad
-  let rowH = 0
-  let count = 0
-  let maxX = 0
-  for (const it of items) {
-    const full = x + it.w > LAY.maxRowW - LAY.pad || count >= LAY.maxPerRow
-    if (count > 0 && full) {
-      x = LAY.pad
-      y += rowH + LAY.rowGap
-      rowH = 0
-      count = 0
-    }
-    pos.push({ x, y })
-    x += it.w + LAY.gap
-    rowH = Math.max(rowH, it.h)
-    count++
-    maxX = Math.max(maxX, x - LAY.gap)
-  }
-  if (!items.length) return { pos, w: LAY.emptyW, h: LAY.emptyH }
-  return { pos, w: maxX + LAY.pad, h: y + rowH + LAY.pad }
-}
-
-/** Shown size: the user's width, else the picture's width up to 1200. */
-export function dispSize(
-  w: number,
-  h: number,
-  dw?: number | null
-): [number, number] {
-  const d = dw || Math.min(w, LAY.maxDisplayW)
-  return [d, (d * h) / w]
-}
 
 /** The camera that shows `r` in a W×H view, at most at `maxS` (default 1). */
 export function fitCamera(

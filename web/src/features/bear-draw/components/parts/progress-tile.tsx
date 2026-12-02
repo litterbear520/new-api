@@ -29,6 +29,7 @@ import { downloadImage } from '@/features/draw/lib/images'
 import { cn } from '@/lib/utils'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { image } from '../../lib/canvas-model'
 import { retryPicture } from '../../lib/engine'
 import { halftonePhase } from '../../lib/halftone'
 import type { ProgressItem } from '../../types'
@@ -39,10 +40,9 @@ import { useHalftone } from './use-halftone'
 /** Shape of the tile: the picture, else the delivery size, else the frame. */
 function useTileAspect(projectId: string, it: ProgressItem): string {
   const frame = useBearDrawStore((s) => {
-    const node = s.projects
-      .find((p) => p.id === projectId)
-      ?.nodes.find((n) => n.id === it.nodeId)
-    return node ? `${node.w} / ${node.h}` : null
+    const p = s.projects.find((x) => x.id === projectId)
+    const node = p && image(p.scene, it.nodeId)
+    return node ? `${node.natural.w} / ${node.natural.h}` : null
   })
   if (it.img) return `${it.img.w} / ${it.img.h}`
   return sizeAspect(it.size) ?? frame ?? '1 / 1'
@@ -218,13 +218,10 @@ export function ProgressTile(props: {
   const it = props.item
   const aspect = useTileAspect(props.projectId, it)
   const { hostRef, shown } = useHalftone(it, props.index)
-  const onCanvas = useBearDrawStore((st) =>
-    Boolean(
-      st.projects
-        .find((p) => p.id === props.projectId)
-        ?.nodes.some((n) => n.id === it.nodeId && n.status === 'ready')
-    )
-  )
+  const onCanvas = useBearDrawStore((st) => {
+    const p = st.projects.find((x) => x.id === props.projectId)
+    return Boolean(p && image(p.scene, it.nodeId)?.status === 'ready')
+  })
   const url = useImageUrl(shown ? it.img?.id : undefined, 'thumb')
   const problem =
     it.status === 'failed' || it.status === 'lost' || it.status === 'stopped'

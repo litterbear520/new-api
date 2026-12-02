@@ -16,25 +16,39 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { forwardRef, useImperativeHandle, type ChangeEvent } from 'react'
+import {
+  forwardRef,
+  lazy,
+  Suspense,
+  useImperativeHandle,
+  type ChangeEvent,
+} from 'react'
 
 import { SaveSheet } from './save-sheet'
 import { type CanvasViewProps, useCanvasView } from './use-canvas-view'
 
 export type { CanvasViewProps } from './use-canvas-view'
 
+// Loaded the first time a panel opens: most visits never open one.
+const CanvasPanel = lazy(() => import('./canvas-panels'))
+// Loaded the first time a text, shape, line, frame or group is selected.
+const ObjectBar = lazy(() => import('./canvas-object-bar'))
+
 export type CanvasViewHandle = {
   /** Moves the camera to these frames or pictures and selects them. */
   focus: (ids: string[]) => void
   fit: () => void
-  /** Opens 对比 on two pictures; false while either is not there or not ready. */
+  /**
+   * Opens 对比 on two pictures (once their files are read); false while
+   * either is not there or not finished.
+   */
   compare: (a: string, b: string) => boolean
 }
 
 /**
- * The project's infinite canvas (lib/canvas) inside React: frames and
- * pictures from the project, 「点阵显影」 while they draw, moves saved back.
- * Fills its parent.
+ * The project's infinite canvas (lib/canvas) inside React: it shows the
+ * project's scene, 「点阵显影」 while pictures draw, and writes the user's
+ * moves into the project on release. Fills its parent.
  */
 export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
   function CanvasView(props, ref) {
@@ -50,16 +64,7 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
           cv.select(ids)
         },
         fit: () => view.cvRef.current?.fit(),
-        compare: (a, b) => {
-          const cv = view.cvRef.current
-          const ready = (id: string) => {
-            const n = cv?.getNode(id)
-            return n?.type === 'image' && n.status === 'ready' && !!n.src
-          }
-          if (!cv || !ready(a) || !ready(b)) return false
-          cv.compare(a, b)
-          return true
-        },
+        compare: (a, b) => view.cvRef.current?.compare(a, b) ?? false,
       }),
       [view.cvRef]
     )
@@ -67,8 +72,17 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
     const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
       const files = [...(e.currentTarget.files ?? [])]
       e.currentTarget.value = ''
-      if (files.length) props.onUpload(files)
+      // The picker may have stayed open while the canvas became only looking.
+      if (files.length && !props.readOnly) props.onUpload(files)
     }
+
+    // One object that is not a picture: its controls on the toolbar.
+    const only = view.selection.length === 1 ? view.selection[0] : null
+    const barFor =
+      only && !props.readOnly
+        ? props.project.scene.items.find((it) => it.id === only)
+        : undefined
+    const slot = view.slot
 
     return (
       <div ref={view.hostRef} className='bd-cv-host'>
@@ -82,6 +96,39 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
           onChange={onFiles}
         />
         <SaveSheet />
+        {barFor && barFor.kind !== 'image' && slot && (
+          <Suspense fallback={null}>
+            <ObjectBar
+              key={barFor.id}
+              scene={props.project.scene}
+              id={barFor.id}
+              slot={slot}
+              onCommit={view.commit}
+            />
+          </Suspense>
+        )}
+        {view.panel && (
+          <Suspense fallback={null}>
+            <CanvasPanel
+              open={view.panel}
+              scene={props.project.scene}
+              selection={view.selection}
+              onCommit={view.commit}
+              onSelect={(id) => {
+                view.cvRef.current?.select([id])
+                view.cvRef.current?.el.focus({ preventScroll: true })
+              }}
+              onClose={(refocus) => {
+                view.closePanel()
+                if (!refocus) return
+                const ui = view.panel?.kind === 'layers' ? 'layers' : 'bg'
+                view.cvRef.current?.el
+                  .querySelector<HTMLElement>(`[data-ui="${ui}"]`)
+                  ?.focus({ preventScroll: true })
+              }}
+            />
+          </Suspense>
+        )}
       </div>
     )
   }

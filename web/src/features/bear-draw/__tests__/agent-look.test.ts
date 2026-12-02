@@ -43,7 +43,7 @@ import {
 import type {
   ApiMessage,
   Attachment,
-  CanvasNode,
+  ImageItem,
   PlanItem,
   Project,
 } from '../types'
@@ -59,25 +59,27 @@ vi.mock('@/features/draw/lib/images', () => ({
   ),
 }))
 
-const node = (id: string, status = 'ready'): CanvasNode =>
+const node = (id: string, status = 'ready'): ImageItem =>
   ({
     id,
-    groupId: null,
+    kind: 'image',
+    x: 0,
+    y: 0,
+    w: 1200,
+    h: 600,
     status,
     img: status === 'ready' ? { id: `img-${id}`, w: 2048, h: 1024 } : undefined,
-    w: 2048,
-    h: 1024,
+    natural: { w: 2048, h: 1024 },
     label: `L${id}`,
     meta: {},
-  }) as CanvasNode
+  }) as ImageItem
 
 const upload = (id: string): Attachment => ({ id, w: 800, h: 800 })
 
-const project = (nodes: CanvasNode[], refs: Attachment[] = []): Project =>
+const project = (nodes: ImageItem[], refs: Attachment[] = []): Project =>
   ({
     id: 'p',
-    nodes,
-    groups: [],
+    scene: { v: 2, background: null, items: nodes },
     messages: [
       { id: 'u1', role: 'user', at: 0, mode: 'agent', text: '', refs },
       { id: 'a1', role: 'agent', at: 0, mode: 'agent', parts: [] },

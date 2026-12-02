@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import { useMoney } from '@/features/draw/hooks/use-money'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { frame, imagesIn } from '../../lib/canvas-model'
 import type { Part } from '../../types'
 import { duration } from './format'
 import { usePartActions } from './part-actions'
@@ -62,11 +63,9 @@ export function ResultPart(props: { part: ResultPartData }) {
   const ready = useBearDrawStore((s) => {
     if (!groupId) return 0
     for (const p of s.projects) {
-      const g = p.groups.find((x) => x.id === groupId)
-      if (g) {
-        return p.nodes.filter(
-          (n) => g.children.includes(n.id) && n.status === 'ready'
-        ).length
+      if (frame(p.scene, groupId)) {
+        return imagesIn(p.scene, groupId).filter((n) => n.status === 'ready')
+          .length
       }
     }
     return 0

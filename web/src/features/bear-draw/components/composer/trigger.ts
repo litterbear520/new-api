@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { CanvasNode, Project, Skill } from '../../types'
+import { frameTitle, images } from '../../lib/canvas-model'
+import type { ImageItem, Project, Skill } from '../../types'
 
 /*
  * The composer's two pickers: "/" picks a skill, "@" a picture on the
@@ -93,7 +94,7 @@ export function matchSkills(skills: Skill[], query: string): Skill[] {
 }
 
 export type CanvasPick = {
-  node: CanvasNode
+  node: ImageItem
   /** The node's label, or "Picture n" when it has none. */
   label: string
   /** The frame it sits in. */
@@ -108,13 +109,12 @@ export function matchCanvas(
 ): CanvasPick[] {
   if (!project) return []
   const q = query.trim().toLowerCase()
-  const groups = new Map(project.groups.map((g) => [g.id, g.title]))
-  return project.nodes
+  return images(project.scene)
     .filter((n) => n.status === 'ready' && n.img)
     .map((node, i) => ({
       node,
       label: node.label.trim() || fallbackLabel(i + 1),
-      group: node.groupId ? groups.get(node.groupId) : undefined,
+      group: frameTitle(project.scene, node),
     }))
     .filter((p) => !q || p.label.toLowerCase().includes(q))
 }

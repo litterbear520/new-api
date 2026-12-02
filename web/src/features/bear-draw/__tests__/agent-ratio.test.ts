@@ -28,8 +28,7 @@ import type { PlanItem, Project, Ratio } from '../types'
 const talk = (user: object): Project =>
   ({
     id: 'p',
-    nodes: [],
-    groups: [],
+    scene: { v: 2, background: null, items: [] },
     transcript: [],
     messages: [
       { id: 'u', role: 'user', mode: 'agent', text: 'x', refs: [], ...user },

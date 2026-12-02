@@ -16,24 +16,65 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { Ctx } from './context'
+import type { FrameItem, ImageItem } from '../../types'
+import { removeObjects } from '../scene/ops'
+import type { Ctx, NodeRec } from './context'
 import { closest, h, report } from './dom'
-import { firstOf, measure, pub, pubG, pubNodes, selKind } from './query'
-import type { ActionPayload, PublicNode } from './types'
+import { firstOf, kidsOf, measure, recsOf, selKind, ticket } from './query'
+import type { ActionPayload } from './types'
 
 /*
  * Actions from the toolbar, menus, keys and the 重试 button. The page's
  * onAction runs first; returning false skips the built-in behaviour.
  */
 
-function download(n: PublicNode) {
-  const src = n.src ?? ''
+/**
+ * Actions that change what is on the canvas: none of them while only
+ * looking. 圈选 and 重试 stay: they work on one picture and leave the
+ * canvas as it is arranged.
+ */
+export const CHANGES_CANVAS = new Set([
+  'delete',
+  'delete-frame',
+  'delete-frame-all',
+  'rename',
+  'upload',
+  'drop-files',
+  'undo',
+  'redo',
+  'background',
+  'group',
+  'ungroup',
+  'arrange',
+  'front',
+  'forward',
+  'backward',
+  'back',
+  'lock',
+  'duplicate',
+  'paste',
+])
+
+/**
+ * What deleting a frame takes along. The key (and 删除): a set goes with
+ * its pictures, a frame the user made leaves what it holds, whatever its
+ * layout is now. 删除画框: the frame alone. 删除画框及内容: everything in it.
+ */
+export function frameContents(
+  how: 'delete' | 'delete-frame' | 'delete-frame-all'
+): (frame: FrameItem) => boolean {
+  if (how === 'delete-frame') return () => false
+  if (how === 'delete-frame-all') return () => true
+  return (frame) => frame.origin === 'set'
+}
+
+function download(it: ImageItem, src: string) {
   const m =
     /^data:image\/(\w+)/.exec(src) ?? /\.(png|jpe?g|webp|gif)(\?|$)/i.exec(src)
   const ext = m ? `.${m[1].toLowerCase().replace('jpeg', 'jpg')}` : '.png'
   const a = document.createElement('a')
   a.href = src
-  a.download = (n.label || n.id).replaceAll(/[\\/:*?"<>|\s]+/g, '_') + ext
+  a.download = (it.label || it.id).replaceAll(/[\\/:*?"<>|\s]+/g, '_') + ext
   document.body.append(a)
   a.click()
   a.remove()
@@ -65,22 +106,23 @@ export function createActions(c: Ctx) {
   function payload(extra?: Partial<ActionPayload>): ActionPayload {
     const ids = [...c.sel]
     const kind = selKind(c)
-    const p: ActionPayload = { ids, kind, nodes: [] }
-    const g = kind === 'group' ? c.groups.get(ids[0]) : undefined
+    const p: ActionPayload = { ids, kind, images: [] }
+    const g = kind === 'frame' ? c.frames.get(ids[0]) : undefined
     if (g) {
-      p.group = pubG(g)
-      p.nodes = pubNodes(c, g.children)
-    } else if (kind !== 'group') {
-      p.nodes = pubNodes(c, ids)
-      if (p.nodes.length === 1) p.node = p.nodes[0]
+      p.frame = g.it
+      p.images = kidsOf(c, g.id).map((n) => n.it)
+    } else if (kind !== 'frame') {
+      p.images = recsOf(c, ids).map((n) => n.it)
+      if (p.images.length === 1) p.image = p.images[0]
     }
     return { ...p, ...extra }
   }
 
   function act(id: string, extra?: Partial<ActionPayload>) {
+    if (c.readOnly && CHANGES_CANVAS.has(id)) return
     if (id === 'rename') {
       const gid = extra?.ids?.[0] ?? firstOf(c.sel)
-      if (gid != null && c.groups.has(gid)) c.fx.startRename(gid)
+      if (gid != null && c.frames.has(gid)) c.fx.startRename(gid)
       return
     }
     const p = payload(extra)
@@ -94,42 +136,62 @@ export function createActions(c: Ctx) {
     builtin(id, p)
   }
 
+  const rec = (it: ImageItem | undefined): NodeRec | undefined =>
+    it && c.nodes.get(it.id)
+
   function builtin(id: string, p: ActionPayload) {
     switch (id) {
       case 'mark':
         c.fx.setTool('mark')
         break
       case 'compare':
-        if (p.nodes.length === 2) c.fx.compare(p.nodes[0].id, p.nodes[1].id)
-        else if (p.node) startPick(p.node.id)
+        if (p.images.length === 2) c.fx.compare(p.images[0].id, p.images[1].id)
+        else if (p.image) startPick(p.image.id)
         break
       case 'compare-source': {
-        const from = String(p.node?.meta.parentId ?? '')
-        if (p.node && c.nodes.get(from)?.status === 'ready') {
-          c.fx.compare(from, p.node.id)
+        const from = String(p.image?.meta.parentId ?? '')
+        if (p.image && c.nodes.get(from)?.status === 'ready') {
+          c.fx.compare(from, p.image.id)
         }
         break
       }
       case 'download':
-        for (const n of p.nodes) if (n.status === 'ready' && n.src) download(n)
+        for (const it of p.images) {
+          const n = rec(it)
+          if (n?.status !== 'ready') continue
+          if (n.full) download(it, n.full)
+          else {
+            const ok = ticket(c)
+            void c.fx.fullUrl(n).then((src) => {
+              if (src && ok()) download(it, src)
+            })
+          }
+        }
         break
       case 'copy-prompt': {
-        const text = p.node?.meta.prompt
+        const text = p.image?.meta.prompt
         if (!text) {
           c.fx.toast(c.L.noPrompt)
           break
         }
-        copyText(text)
-          .then(() => c.fx.toast(c.L.promptCopied))
-          .catch(() => c.fx.toast(c.L.copyFailed))
+        const ok = ticket(c)
+        const say = (msg: string) => () => {
+          if (ok()) c.fx.toast(msg)
+        }
+        copyText(text).then(say(c.L.promptCopied)).catch(say(c.L.copyFailed))
         break
       }
       case 'more':
         c.fx.openMore(p)
         break
       case 'delete':
-        for (const x of p.ids) c.fx.remove(x)
+      case 'delete-frame':
+      case 'delete-frame-all': {
+        const ids = p.ids
+        const contents = frameContents(id)
+        c.fx.commit((s) => removeObjects(s, ids, contents), [])
         break
+      }
       case 'fit':
         c.fx.focus(p.ids.length ? p.ids : 'all', { maxScale: 1 })
         break
@@ -140,6 +202,7 @@ export function createActions(c: Ctx) {
         c.fx.zoomTo(1)
         break
       default:
+        c.fx.command(id)
         break
     }
   }
@@ -174,8 +237,7 @@ export function createActions(c: Ctx) {
     const ne = rb?.closest<HTMLElement>('.bd-cv-node')
     const n = ne ? c.nodes.get(ne.dataset.cvId ?? '') : undefined
     if (!n) return
-    const p = pub(n)
-    act('retry', { ids: [n.id], kind: 'image', node: p, nodes: [p] })
+    act('retry', { ids: [n.id], kind: 'image', image: n.it, images: [n.it] })
   })
 
   return { act, startPick, cancelPick }

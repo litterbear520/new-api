@@ -16,10 +16,45 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 
-import { mergeProjects, ownChanges } from '../lib/project-merge'
-import type { CanvasNode, Message, Project } from '../types'
+import {
+  addFrame,
+  appendImages,
+  deleteImage,
+  frame,
+  images,
+  imagesIn,
+  type NewImage,
+  updateImage,
+} from '../lib/canvas-model'
+import {
+  CONFLICT,
+  mergeOrder,
+  mergeProjects,
+  mergeScenes,
+  ownChanges,
+} from '../lib/project-merge'
+import { emptyHistory, push, undo } from '../lib/scene/history'
+import { layoutFrame } from '../lib/scene/layout'
+import { sceneFromLegacy } from '../lib/scene/migrate'
+import {
+  adjustItem,
+  bringToFront,
+  createContainer,
+  insertItem,
+} from '../lib/scene/ops'
+import { settleScene } from '../lib/scene/settle'
+import type {
+  CanvasGroup,
+  CanvasNode,
+  ImageItem,
+  Item,
+  Message,
+  Project,
+  Scene,
+} from '../types'
+import { cleanUp, drag, shapeItem, showScene, textItem } from './canvas-fixture'
 
 const user = (id: string, text: string): Message => ({
   id,
@@ -40,15 +75,24 @@ const reply = (id: string): Message => ({
   cost: 0,
 })
 
-const node = (id: string, patch: Partial<CanvasNode> = {}): CanvasNode => ({
+const node = (id: string, patch: Partial<ImageItem> = {}): ImageItem => ({
   id,
-  groupId: null,
-  status: 'ready',
+  kind: 'image',
+  x: 0,
+  y: 0,
   w: 100,
   h: 100,
+  status: 'ready',
+  natural: { w: 100, h: 100 },
   label: id,
   meta: {},
   ...patch,
+})
+
+const canvas = (...items: Item[]): Scene => ({
+  v: 2,
+  background: null,
+  items,
 })
 
 const base: Project = {
@@ -59,9 +103,9 @@ const base: Project = {
   cost: 1,
   messages: [user('u1', 'hi'), reply('a1')],
   transcript: [],
-  groups: [],
-  nodes: [node('n1'), node('n2')],
+  scene: canvas(node('n1'), node('n2')),
 }
+const [n1, n2] = base.scene.items
 
 describe('merging two tabs’ changes to one project', () => {
   test('a rename here and a reply stored by another tab both stay', () => {
@@ -78,19 +122,36 @@ describe('merging two tabs’ changes to one project', () => {
   })
 
   test('the same picture moved here and finished there keeps both edits', () => {
-    const mine = {
-      ...base,
-      nodes: [node('n1', { x: 40, y: 50 }), base.nodes[1]],
-    }
+    const mine = { ...base, scene: canvas(node('n1', { x: 40, y: 50 }), n2) }
     const theirs = {
       ...base,
-      nodes: [base.nodes[0], node('n2', { status: 'failed' })],
+      scene: canvas(n1, node('n2', { status: 'failed' })),
     }
     const merged = mergeProjects(base, mine, theirs)
-    expect(merged?.nodes).toEqual([
+    expect(merged?.scene.items).toEqual([
       node('n1', { x: 40, y: 50 }),
       node('n2', { status: 'failed' }),
     ])
+  })
+
+  test('a background chosen here and a picture finished there both stay', () => {
+    const mine = { ...base, scene: { ...base.scene, background: '#fdf2d8' } }
+    const theirs = {
+      ...base,
+      scene: canvas(n1, node('n2', { status: 'failed' })),
+    }
+    const merged = mergeProjects(base, mine, theirs)
+    expect(merged?.scene.background).toBe('#fdf2d8')
+    expect(merged?.scene.items[1]).toMatchObject({ status: 'failed' })
+    // Back to the theme there, a picture moved here: both stay too.
+    const was = { ...base, scene: { ...base.scene, background: '#fdf2d8' } }
+    const back = mergeProjects(
+      was,
+      { ...was, scene: { ...was.scene, items: [node('n1', { x: 9 }), n2] } },
+      { ...was, scene: { ...was.scene, background: null } }
+    )
+    expect(back?.scene.background).toBeNull()
+    expect(back?.scene.items[0]).toMatchObject({ x: 9 })
   })
 
   test('renamed differently in both tabs cannot be merged', () => {
@@ -109,11 +170,8 @@ describe('merging two tabs’ changes to one project', () => {
   })
 
   test('a picture deleted here that the other tab changed cannot be merged', () => {
-    const mine = { ...base, nodes: [base.nodes[1]] }
-    const theirs = {
-      ...base,
-      nodes: [node('n1', { label: 'new' }), base.nodes[1]],
-    }
+    const mine = { ...base, scene: canvas(n2) }
+    const theirs = { ...base, scene: canvas(node('n1', { label: 'new' }), n2) }
     expect(mergeProjects(base, mine, theirs)).toBeNull()
   })
 
@@ -121,10 +179,195 @@ describe('merging two tabs’ changes to one project', () => {
     const mine = {
       ...base,
       cost: 1.5,
-      nodes: [node('n1', { x: 1 }), base.nodes[1]],
+      scene: canvas(node('n1', { x: 1 }), n2),
     }
     const theirs = { ...base, cost: 1.25, title: 'other' }
     expect(mergeProjects(base, mine, theirs)?.cost).toBe(1.75)
+  })
+})
+
+/*
+ * A frame and its pictures. Before the scene a project stored the frame
+ * (groups) and the pictures (nodes) without where a frame puts them; the
+ * scene stores those places too. Two tabs must still merge what the old
+ * format merged: the `head` projects are the same edits in that format.
+ */
+describe('two tabs changing one frame', () => {
+  const legacyNode = (
+    id: string,
+    over: Partial<CanvasNode> = {}
+  ): CanvasNode => ({
+    id,
+    groupId: 'f1',
+    status: 'ready',
+    img: { id: `img-${id}`, w: 800, h: 800 },
+    w: 800,
+    h: 800,
+    label: id,
+    meta: {},
+    ...over,
+  })
+  const set = (nodes: CanvasNode[]) => {
+    const groups: CanvasGroup[] = [
+      {
+        id: 'f1',
+        title: '主图',
+        subtitle: `${nodes.length} · 淘宝`,
+        x: 0,
+        y: 0,
+        children: nodes.map((n) => n.id),
+      },
+    ]
+    const p: Project = {
+      ...base,
+      messages: [],
+      scene: sceneFromLegacy(groups, nodes),
+    }
+    const head = { ...base, messages: [], groups, nodes } as unknown as Project
+    return { p, head, groups, nodes }
+  }
+  /** The same edit in the old format: groups and nodes changed. */
+  const headEdit = (
+    head: Project,
+    change: { groups?: CanvasGroup[]; nodes?: CanvasNode[] }
+  ) => ({ ...head, ...change }) as unknown as Project
+  const three = () => set([legacyNode('a'), legacyNode('b'), legacyNode('c')])
+
+  afterEach(cleanUp)
+
+  /** The user drags frame f1 by its title on the canvas; the move is written back. */
+  function dragged(p: Project, x: number, y: number): Project {
+    const { cv, scene: now } = showScene(p.scene)
+    const f = frame(p.scene, 'f1')
+    const title = cv.el.querySelector('[data-cv-title="f1"]')
+    if (!f || !title) throw new Error('no frame')
+    drag(cv, title, [f.x + 10, f.y - 20], [x + 10, y - 20])
+    return { ...p, scene: now() }
+  }
+
+  /** The frame and its pictures where the frame lays them out. */
+  const laidOut = (s: Scene) => {
+    const f = frame(s, 'f1')
+    if (!f) return false
+    const kids = s.items.filter((it) => it.frameId === 'f1')
+    const laid = layoutFrame(f, kids)
+    return laid.frame === f && laid.children.every((c, i) => c === kids[i])
+  }
+
+  test('a frame moved in one tab and a picture deleted from it in the other', () => {
+    const { p, head, groups, nodes } = three()
+    const moved = dragged(p, 500, 300)
+    const deleted = { ...p, scene: deleteImage(p.scene, 'a') }
+    const merged = mergeProjects(p, moved, deleted)
+    expect(merged && imagesIn(merged.scene, 'f1').map((it) => it.id)).toEqual([
+      'b',
+      'c',
+    ])
+    expect(merged && frame(merged.scene, 'f1')).toMatchObject({
+      x: 500,
+      y: 300,
+      subtitle: '2 · 淘宝',
+    })
+    expect(merged && laidOut(merged.scene)).toBe(true)
+    // The other way round too.
+    expect(mergeProjects(p, deleted, moved)?.scene).toEqual(merged?.scene)
+
+    const headMoved = headEdit(head, {
+      groups: [{ ...groups[0], x: 500, y: 300 }],
+    })
+    const headDeleted = headEdit(head, {
+      groups: [{ ...groups[0], children: ['b', 'c'], subtitle: '2 · 淘宝' }],
+      nodes: nodes.slice(1),
+    })
+    expect(mergeProjects(head, headMoved, headDeleted)).not.toBeNull()
+  })
+
+  test('a frame moved in one tab while a picture in it arrives at another size in the other', () => {
+    const { p, head, groups, nodes } = set([
+      legacyNode('a', { status: 'pending', img: undefined, w: 1024, h: 1024 }),
+      legacyNode('b'),
+      legacyNode('c'),
+    ])
+    const img = { id: 'img-new', w: 1536, h: 1024 }
+    const arrived = {
+      ...p,
+      scene: updateImage(p.scene, 'a', (it) => ({
+        ...it,
+        status: 'ready' as const,
+        img,
+        natural: { w: img.w, h: img.h },
+      })),
+    }
+    const moved = dragged(p, 500, 0)
+    const merged = mergeProjects(p, arrived, moved)
+    expect(merged && images(merged.scene)[0]).toMatchObject({
+      status: 'ready',
+      img,
+      w: 1200,
+      h: 800,
+    })
+    expect(merged && frame(merged.scene, 'f1')).toMatchObject({ x: 500, y: 0 })
+    expect(merged && laidOut(merged.scene)).toBe(true)
+
+    const headArrived = headEdit(head, {
+      nodes: nodes.map((n) =>
+        n.id === 'a' ? { ...n, status: 'ready', img, w: 1536, h: 1024 } : n
+      ),
+    })
+    const headMoved = headEdit(head, { groups: [{ ...groups[0], x: 500 }] })
+    expect(mergeProjects(head, headArrived, headMoved)).not.toBeNull()
+  })
+
+  test('a picture deleted in one tab while another of the frame arrives at another size in the other', () => {
+    const { p, head, groups, nodes } = set([
+      legacyNode('a', { status: 'pending', img: undefined, w: 1024, h: 1024 }),
+      legacyNode('b'),
+      legacyNode('c'),
+    ])
+    const img = { id: 'i1', w: 1536, h: 1024 }
+    const arrived = {
+      ...p,
+      scene: updateImage(p.scene, 'a', (it) => ({
+        ...it,
+        status: 'ready' as const,
+        img,
+        natural: { w: img.w, h: img.h },
+      })),
+    }
+    const deleted = { ...p, scene: deleteImage(p.scene, 'c') }
+    const merged = mergeProjects(p, arrived, deleted)
+    expect(
+      merged && images(merged.scene).map((it) => [it.id, it.status, it.w, it.h])
+    ).toEqual([
+      ['a', 'ready', 1200, 800],
+      ['b', 'ready', 800, 800],
+    ])
+    expect(merged && laidOut(merged.scene)).toBe(true)
+
+    const headArrived = headEdit(head, {
+      nodes: nodes.map((n) =>
+        n.id === 'a' ? { ...n, status: 'ready', img, w: 1536, h: 1024 } : n
+      ),
+    })
+    const headDeleted = headEdit(head, {
+      groups: [{ ...groups[0], children: ['a', 'b'], subtitle: '2 · 淘宝' }],
+      nodes: nodes.slice(0, 2),
+    })
+    expect(mergeProjects(head, headArrived, headDeleted)).not.toBeNull()
+  })
+
+  test('two pictures of one frame deleted in two tabs both go', () => {
+    // The old format could not merge this (both changed the frame's children).
+    const { p } = set([legacyNode('a'), legacyNode('b')])
+    const one = { ...p, scene: deleteImage(p.scene, 'a') }
+    const two = { ...p, scene: deleteImage(p.scene, 'b') }
+    const merged = mergeProjects(p, one, two)
+    expect(merged && imagesIn(merged.scene, 'f1')).toEqual([])
+    expect(merged && frame(merged.scene, 'f1')).toMatchObject({
+      w: 640,
+      h: 360,
+      subtitle: '0 · 淘宝',
+    })
   })
 })
 
@@ -142,5 +385,191 @@ describe('the record a tab writes', () => {
     const record = ownChanges(raw, view, cur)
     expect(record.title).toBe('renamed')
     expect(record.messages).toBe(raw.messages)
+  })
+})
+
+describe('two tabs add and restack canvas objects', () => {
+  const pic = (id: string, over: Partial<NewImage> = {}): NewImage => ({
+    id,
+    status: 'ready',
+    img: { id: `img-${id}`, w: 800, h: 800 },
+    natural: { w: 800, h: 800 },
+    label: id,
+    meta: {},
+    ...over,
+  })
+  const start = () => {
+    let s: Scene = { v: 2, background: null, items: [] }
+    s = addFrame(s, { id: 'f1', title: '主图' }, [pic('a'), pic('b')])
+    s = insertItem(s, shapeItem('s0', { x: 0, y: 5000 }))
+    return settleScene(insertItem(s, textItem('t0', { x: 1000, y: 7000 })))
+  }
+  const on = (s: Scene): Project => ({ ...base, scene: s })
+  const ids = (p: Project | null) => p?.scene.items.map((it) => it.id)
+
+  test('each adds an object: both stay, the first tab’s below', () => {
+    const b = start()
+    const mine = insertItem(b, shapeItem('sA', { x: 3000, y: 5000 }))
+    const theirs = insertItem(b, textItem('tB', { x: 4000, y: 7000 }))
+    expect(ids(mergeProjects(on(b), on(mine), on(theirs)))).toEqual([
+      'f1',
+      'a',
+      'b',
+      's0',
+      't0',
+      'sA',
+      'tB',
+    ])
+  })
+
+  test('one adds an object, the drawing adds a picture to the set in the other', () => {
+    const b = start()
+    const mine = insertItem(b, shapeItem('sA', { x: 3000, y: 5000 }))
+    const theirs = appendImages(b, 'f1', [pic('c')])
+    const merged = mergeProjects(on(b), on(mine), on(theirs))
+    expect(ids(merged)).toEqual(['f1', 'a', 'b', 's0', 't0', 'sA', 'c'])
+    expect(merged && imagesIn(merged.scene, 'f1').map((it) => it.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ])
+  })
+
+  test('one brings an object to the front, the other adds one: the new one on top', () => {
+    const b = start()
+    const mine = bringToFront(b, ['s0'])
+    const theirs = insertItem(b, textItem('tB', { x: 4000, y: 7000 }))
+    expect(ids(mergeProjects(on(b), on(mine), on(theirs)))).toEqual([
+      'f1',
+      'a',
+      'b',
+      't0',
+      's0',
+      'tB',
+    ])
+  })
+
+  test('both restack differently: no merge', () => {
+    const b = start()
+    const mine = bringToFront(b, ['s0'])
+    const theirs = bringToFront(b, ['f1'])
+    expect(mergeProjects(on(b), on(mine), on(theirs))).toBeNull()
+  })
+
+  /* Two pictures of a set grouped (⌘G): the set places the group. */
+  const grouped = () => {
+    let s: Scene = { v: 2, background: null, items: [] }
+    s = addFrame(s, { id: 'f1', title: '主图' }, [
+      pic('a', { status: 'pending', img: undefined }),
+      pic('b'),
+      pic('c'),
+    ])
+    return settleScene(createContainer(s, ['b', 'c'], 'group', 'g'))
+  }
+  const arrived = (s: Scene) =>
+    updateImage(s, 'a', (it) => ({
+      ...it,
+      status: 'ready',
+      img: { id: 'img-a', w: 1536, h: 1024 },
+      natural: { w: 1536, h: 1024 },
+    }))
+
+  test('a group in a set: one tab moves the set, a picture of it arrives at another size in the other', () => {
+    const b = grouped()
+    expect(b.items.find((it) => it.id === 'g')?.frameId).toBe('f1')
+    const mine = settleScene(adjustItem(b, 'f1', { x: 5000, y: 300 }))
+    const merged = mergeScenes(b, mine, arrived(b))
+    if (merged === CONFLICT) throw new Error('no merge')
+    expect(frame(merged, 'f1')).toMatchObject({ x: 5000, y: 300 })
+    expect(images(merged).find((it) => it.id === 'a')).toMatchObject({
+      x: 5040,
+      status: 'ready',
+    })
+    // The group's pictures keep their places in it.
+    const [gb, gc] = ['b', 'c'].map((id) =>
+      images(merged).find((it) => it.id === id)
+    )
+    const [ob, oc] = ['b', 'c'].map((id) =>
+      images(b).find((it) => it.id === id)
+    )
+    expect(gb && gc && gc.x - gb.x).toBe(ob && oc && oc.x - ob.x)
+    expect(settleScene(merged)).toBe(merged)
+  })
+
+  test('the same two changes in one tab: undoing the move reports no clash', () => {
+    const b = grouped()
+    const moved = settleScene(adjustItem(b, 'f1', { x: 5000, y: 300 }))
+    const h = push(emptyHistory, {
+      before: b,
+      after: moved,
+      selBefore: [],
+      selAfter: [],
+    })
+    const done = undo(h, arrived(moved))
+    expect(done?.conflicts).toEqual([])
+    expect(done && frame(done.scene, 'f1')).toMatchObject({ x: b.items[0].x })
+  })
+})
+
+describe('the order of a merged list (mergeOrder)', () => {
+  function rng(seed: number) {
+    let a = seed >>> 0
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0
+      let t = a
+      t = Math.imul(t ^ (t >>> 15), t | 1)
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
+  /** One tab's list: some ids deleted, maybe restacked, some added anywhere. */
+  function edited(
+    list: string[],
+    tag: string,
+    restack: boolean,
+    r: () => number
+  ) {
+    let out = list.filter(() => r() > 0.2)
+    if (restack) {
+      out = out
+        .map((id) => [r(), id] as const)
+        .sort((x, y) => x[0] - y[0])
+        .map(([, id]) => id)
+    }
+    const adds = Math.floor(r() * 4)
+    for (let k = 0; k < adds; k++) {
+      out.splice(Math.floor(r() * (out.length + 1)), 0, `${tag}${k}`)
+    }
+    return out
+  }
+
+  test('random lists: every kept id once; the side that restacked decides the old ids’ order', () => {
+    const rules = { ordered: true, theirsWin: false }
+    for (let seed = 1; seed <= 2000; seed++) {
+      const r = rng(seed)
+      const base = Array.from(
+        { length: Math.floor(r() * 9) },
+        (_, i) => `o${i}`
+      )
+      const which = r()
+      const mine = edited(base, 'm', which < 0.33, r)
+      const theirs = edited(base, 't', which > 0.66, r)
+      const kept = new Set([
+        ...base.filter((id) => mine.includes(id) && theirs.includes(id)),
+        ...mine.filter((id) => !base.includes(id)),
+        ...theirs.filter((id) => !base.includes(id)),
+      ])
+      const out = mergeOrder(base, mine, theirs, kept, rules)
+      const label = `seed ${seed}: ${base} | ${mine} | ${theirs} -> ${out}`
+      expect(out, label).not.toBeNull()
+      expect([...(out ?? [])].sort(), label).toEqual([...kept].sort())
+      const old = (list: string[]) =>
+        list.filter((id) => base.includes(id) && kept.has(id))
+      let lead = base
+      if (which < 0.33) lead = mine
+      if (which > 0.66) lead = theirs
+      expect(old(out ?? []), label).toEqual(old(lead))
+    }
   })
 })

@@ -16,138 +16,163 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { createCanvas } from '../lib/canvas/canvas'
-import { LAY } from '../lib/canvas/geometry'
-import type { CanvasApi, CanvasState } from '../lib/canvas/types'
-
-const made: CanvasApi[] = []
-
-function canvas(): CanvasApi {
-  const root = document.createElement('div')
-  document.body.append(root)
-  const cv = createCanvas(root, { autoFocus: false })
-  made.push(cv)
-  return cv
-}
-
-afterEach(() => {
-  for (const cv of made.splice(0)) cv.destroy()
-  document.body.replaceChildren()
-})
+import {
+  addFrame,
+  frame,
+  image,
+  images,
+  imagesIn,
+  updateImage,
+} from '../lib/canvas-model'
+import { LAY } from '../lib/scene/layout'
+import {
+  cleanUp,
+  drag,
+  drawnBox,
+  elOf,
+  frameItem,
+  picture,
+  scene,
+  showScene,
+  stackOrder,
+} from './canvas-fixture'
 
 /** A set of three pictures and one picture outside any frame. */
-function fill(cv: CanvasApi) {
-  cv.addGroup({ id: 'g1', title: '淘宝主图', subtitle: '3 张', x: 0, y: 0 })
-  cv.addImage({ id: 'a', groupId: 'g1', w: 800, h: 800, src: 'blob:a' })
-  cv.addImage({ id: 'b', groupId: 'g1', w: 800, h: 800, status: 'pending' })
-  cv.addImage({ id: 'c', groupId: 'g1', index: 0, w: 1024, h: 1536 })
-  cv.addImage({ id: 'free', w: 2048, h: 1024, dw: 600, x: 3000, y: 500 })
-  cv.setCamera({ x: -120, y: 40, s: 0.5 })
-}
+const sample = () =>
+  scene([
+    frameItem('g1', { title: '淘宝主图', subtitle: '3 张' }),
+    picture('c', { frameId: 'g1', natural: { w: 1024, h: 1536 } }),
+    picture('a', { frameId: 'g1' }),
+    picture('b', { frameId: 'g1', status: 'pending', img: undefined }),
+    picture('free', {
+      x: 3000,
+      y: 500,
+      natural: { w: 2048, h: 1024 },
+      w: 600,
+      h: 300,
+      sized: true,
+    }),
+  ])
+
+beforeEach(() => {
+  HTMLImageElement.prototype.decode = () => Promise.resolve()
+})
+afterEach(cleanUp)
 
 describe('canvas state', () => {
-  test('getState then setState on a new canvas gives the same state', () => {
-    const a = canvas()
-    fill(a)
-    const saved = a.getState()
-    const b = canvas()
-    b.setState(saved)
-    // Pictures come back frame by frame, so compare them by id.
-    const byId = (s: CanvasState) => ({
-      ...s,
-      images: [...s.images].sort((x, y) => x.id.localeCompare(y.id)),
+  test('a scene shown on a new canvas looks the same', () => {
+    const s = sample()
+    const one = showScene(s)
+    const two = showScene(s)
+    const look = (cv: typeof one.cv) => ({
+      order: stackOrder(cv),
+      boxes: s.items.map((it) => drawnBox(cv, it.id)),
+      titles: cv.el.querySelector('[data-cv-title="g1"]')?.textContent,
     })
-    expect(byId(b.getState())).toEqual(byId(saved))
+    expect(look(two.cv)).toEqual(look(one.cv))
+    expect(look(one.cv).titles).toBe('淘宝主图3 张')
   })
 
-  test('index puts a picture first and the frame keeps that order', () => {
-    const cv = canvas()
-    fill(cv)
-    expect(cv.getState().groups[0].children).toEqual(['c', 'a', 'b'])
+  test('a frame shows its pictures in the scene order', () => {
+    const { cv } = showScene(sample())
+    expect(stackOrder(cv)).toEqual(['c', 'a', 'b', 'free'])
+    const x = (id: string) => drawnBox(cv, id)?.x ?? 0
+    expect(x('c')).toBeLessThan(x('a'))
+    expect(x('a')).toBeLessThan(x('b'))
   })
 
-  test('only a resized picture remembers its width', () => {
-    const cv = canvas()
-    fill(cv)
-    const byId = new Map(cv.getState().images.map((n) => [n.id, n]))
-    expect(byId.get('free')?.dw).toBe(600)
-    expect(byId.get('a')?.dw).toBeUndefined()
+  test('only the picture resized on the canvas keeps its width', () => {
+    const { cv, scene: now } = showScene(sample())
+    cv.select(['a'])
+    const handle = cv.el.querySelector('[data-cv-handle="se"]')
+    if (!handle) throw new Error('no handle')
+    const a = drawnBox(cv, 'a')
+    if (!a) throw new Error('no picture')
+    drag(cv, handle, [a.x + a.w, a.y + a.h], [a.x + 400, a.y + 400])
+    expect(image(now(), 'a')).toMatchObject({ sized: true, w: 400 })
+    expect(image(now(), 'c')?.sized).toBeUndefined()
+    expect(image(now(), 'free')).toMatchObject({ sized: true, w: 600 })
   })
 
-  test('frames without a position are stacked below each other', () => {
-    const cv = canvas()
-    cv.setState({
-      groups: [
-        { id: 'g1', title: 'one', children: ['a'] },
-        { id: 'g2', title: 'two', children: [] },
-      ],
-      images: [{ id: 'a', groupId: 'g1', w: 800, h: 600 }],
-    })
-    const [g1, g2] = cv.getState().groups
-    const first = cv.getNode('g1')
-    expect(first?.type).toBe('group')
-    const bottom = first?.type === 'group' ? first.y + first.h : 0
-    expect(g2.y).toBe(bottom + LAY.groupGap)
-    expect(g2.x).toBe(g1.x)
+  test('a new set from the page shows below everything, lined up with the first frame', () => {
+    const { cv, set, scene: now } = showScene(sample())
+    set(
+      addFrame(now(), { id: 'g2', title: 'two' }, [
+        {
+          id: 'n',
+          status: 'pending',
+          natural: { w: 800, h: 600 },
+          label: 'n',
+          meta: {},
+        },
+      ])
+    )
+    const g1 = drawnBox(cv, 'g1')
+    const g2 = drawnBox(cv, 'g2')
+    const freeBottom = 500 + 300
+    expect(g2?.x).toBe(g1?.x)
+    expect(g2?.y).toBe(
+      Math.max((g1?.y ?? 0) + (g1?.h ?? 0), freeBottom) + LAY.groupGap
+    )
+    expect(drawnBox(cv, 'n')).toEqual(
+      image(now(), 'n') && {
+        x: image(now(), 'n')?.x,
+        y: image(now(), 'n')?.y,
+        w: 800,
+        h: 600,
+      }
+    )
   })
 
-  test('removing a frame removes its pictures', () => {
-    const cv = canvas()
-    fill(cv)
-    cv.remove('g1')
-    expect(cv.getState().images.map((n) => n.id)).toEqual(['free'])
+  test('deleting a selected frame removes its pictures too', () => {
+    const { cv, scene: now } = showScene(sample())
+    cv.select('g1')
+    cv.el.focus()
+    cv.el.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Delete',
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+    expect(frame(now(), 'g1')).toBeUndefined()
+    expect(images(now()).map((it) => it.id)).toEqual(['free'])
+    expect(elOf(cv, 'g1')).toBeNull()
+    expect(stackOrder(cv)).toEqual(['free'])
   })
 
-  test('a waiting picture given its src becomes ready', () => {
-    const cv = canvas()
-    fill(cv)
-    const n = cv.updateImage('b', { src: 'blob:b', w: 1024, h: 1024 })
-    expect(n?.status).toBe('ready')
-    expect(n?.dw).toBe(1024)
+  test('a waiting picture shows once the scene has it finished, at its new size', async () => {
+    const { cv, set, scene: now, files } = showScene(sample())
+    expect(elOf(cv, 'b')?.dataset.status).toBe('pending')
+    files.set('img-b:full', 'blob:b')
+    set(
+      updateImage(now(), 'b', (it) => ({
+        ...it,
+        status: 'ready',
+        img: { id: 'img-b', w: 1024, h: 1024 },
+        natural: { w: 1024, h: 1024 },
+      }))
+    )
+    await vi.waitFor(() => expect(elOf(cv, 'b')?.dataset.status).toBe('ready'))
+    expect(drawnBox(cv, 'b')).toMatchObject({ w: 1024, h: 1024 })
+    expect(imagesIn(now(), 'g1').map((it) => it.id)).toEqual(['c', 'a', 'b'])
   })
 })
 
 describe('fitting the camera', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   test('the camera fits again while the canvas grows, until the user zooms', () => {
-    let resize = () => {}
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(cb: () => void) {
-          resize = cb
-        }
-        observe() {}
-        disconnect() {}
-      }
-    )
-    const cv = canvas()
-    cv.addGroup({ id: 'g', x: 0, y: 0 })
-    for (const id of ['a', 'b', 'c', 'd', 'e']) {
-      cv.addImage({ id, groupId: 'g', w: 800, h: 800 })
-    }
-    const size = (w: number) => {
-      Object.defineProperty(cv.el, 'clientWidth', {
-        value: w,
-        configurable: true,
-      })
-      Object.defineProperty(cv.el, 'clientHeight', {
-        value: 600,
-        configurable: true,
-      })
-      resize()
-    }
-    size(200)
+    const s = scene([
+      frameItem('g'),
+      ...['a', 'b', 'c', 'd', 'e'].map((id) => picture(id, { frameId: 'g' })),
+    ])
+    const { cv, resizeTo } = showScene(s, { camera: null, size: [200, 600] })
     const opening = cv.getCamera().s
-    size(1000)
+    resizeTo(1000, 600)
     expect(cv.getCamera().s).toBeGreaterThan(opening)
     cv.zoomTo(0.5, { animate: false })
-    size(1200)
+    resizeTo(1200, 600)
     expect(cv.getCamera().s).toBe(0.5)
   })
 })
