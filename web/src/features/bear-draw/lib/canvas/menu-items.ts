@@ -24,6 +24,7 @@ import { ICONS } from './icons'
 import {
   containable,
   firstOf,
+  hasSentPrompt,
   local,
   measure,
   selKind,
@@ -187,8 +188,12 @@ export function createMenuItems(c: Ctx) {
       head.push({ id: 'fit', label: L.viewThese, icon: ICONS.scan })
       return tail(head)
     }
+    const sent: MenuItem[] =
+      n && hasSentPrompt(c, n)
+        ? [{ id: 'sent-prompt', label: L.sentPrompt, icon: ICONS.type }]
+        : []
     if (n?.status === 'failed') {
-      return tail([{ id: 'retry', label: L.retry, icon: ICONS.retry }])
+      return tail([{ id: 'retry', label: L.retry, icon: ICONS.retry }, ...sent])
     }
     const fit: Entry = { id: 'fit', label: L.viewLarger, icon: ICONS.scan }
     if (n?.status === 'pending') return tail([fit])
@@ -212,7 +217,7 @@ export function createMenuItems(c: Ctx) {
     if (n?.it.meta.prompt) {
       list.push({ id: 'copy-prompt', label: L.copyPrompt, icon: ICONS.copy })
     }
-    list.push({ sep: true }, fit)
+    list.push(...sent, { sep: true }, fit)
     return tail(list)
   }
 

@@ -147,11 +147,16 @@ async function draw(roomId: string, item: DrawItem) {
     })
   let result
   try {
-    result = await call(await getDrawKey(e.uid, e.imageModels))
+    result = await call(await getDrawKey(e.uid, e.imageModels, item.req.model))
   } catch (error) {
-    // A deleted or changed token: fetch it again once.
-    if (!(error instanceof DrawApiError) || error.kind !== 'auth') throw error
-    result = await call(await getDrawKey(e.uid, e.imageModels, true))
+    // A deleted or changed token: a new one for the next try. The picture
+    // is not sent again, so one picture is never asked for twice.
+    if (error instanceof DrawApiError && error.kind === 'auth') {
+      await getDrawKey(e.uid, e.imageModels, item.req.model, true).catch(
+        () => undefined
+      )
+    }
+    throw error
   }
 
   let notSaved = false

@@ -54,6 +54,11 @@ type State = {
   projects: Project[]
   /** Work in progress per project id (memory only). */
   live: Record<string, LiveState>
+  /**
+   * Image requests this tab has under way per project id (memory only):
+   * the chat's pictures, queued or drawing, and the 图像生成器's alike.
+   */
+  drawing: Record<string, number>
   prefs: Prefs
   brandKit: BrandKit | null
   mySkills: Skill[]
@@ -67,6 +72,8 @@ type Actions = {
   updateProject: (id: string, fn: (p: Project) => Project) => void
   removeProject: (id: string) => void
   setLive: (id: string, live: LiveState | null) => void
+  /** One image request of project `id` starts (+1) or ends (-1). */
+  countDrawing: (id: string, by: 1 | -1) => void
   setPrefs: (patch: Partial<Prefs>) => void
   setBrandKit: (kit: BrandKit | null) => void
   /** False when the browser could not keep it; nothing changes then. */
@@ -123,8 +130,6 @@ export function readPrefs(): Prefs {
         ? p.brain
         : DEFAULT_PREFS.brain,
     effort: EFFORT_IDS.has(p.effort) ? p.effort : DEFAULT_PREFS.effort,
-    // the image model is the page's choice (index.tsx fits it to the account)
-    image: DEFAULT_PREFS.image,
     brand: p.brand !== false,
   }
 }
@@ -136,6 +141,7 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
   loaded: false,
   projects: [],
   live: {},
+  drawing: {},
   prefs: readPrefs(),
   brandKit: null,
   mySkills: [],
@@ -186,6 +192,15 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
       return { live }
     }),
 
+  countDrawing: (id, by) =>
+    set((s) => {
+      const drawing = { ...s.drawing }
+      const n = (drawing[id] ?? 0) + by
+      if (n > 0) drawing[id] = n
+      else delete drawing[id]
+      return { drawing }
+    }),
+
   setPrefs: (patch) => {
     const prefs = { ...get().prefs, ...patch }
     if (patch.auto === true) {
@@ -231,6 +246,23 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
 
   setDraft: (draft) => set({ draft }),
 }))
+
+/**
+ * This tab is working on project `id` (on any project, without one): its
+ * agent, unless it waits for the user, or an image request. While it is,
+ * another tab's save of the project is not read in (use-persistence.ts)
+ * and closing the page asks first (use-alerts.ts).
+ */
+export function busyHere(id?: string): boolean {
+  const s = useBearDrawStore.getState()
+  const ids =
+    id == null ? [...Object.keys(s.live), ...Object.keys(s.drawing)] : [id]
+  return ids.some(
+    (x) =>
+      (s.drawing[x] ?? 0) > 0 ||
+      (s.live[x] != null && s.live[x].phase !== 'wait')
+  )
+}
 
 export function findProject(id: string | null | undefined): Project | null {
   if (!id) return null

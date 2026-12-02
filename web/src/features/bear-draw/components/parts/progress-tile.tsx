@@ -16,7 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Download, Sparkles, Square, TriangleAlert } from 'lucide-react'
+import {
+  Download,
+  FileText,
+  Sparkles,
+  Square,
+  TriangleAlert,
+} from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -27,15 +34,20 @@ import { useMoney } from '@/features/draw/hooks/use-money'
 import { useNow } from '@/features/draw/hooks/use-now'
 import { downloadImage, fullImageBlob } from '@/features/draw/lib/images'
 import { cn } from '@/lib/utils'
-import { useBearDrawStore } from '@/stores/bear-draw-store'
+import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { image } from '../../lib/canvas-model'
 import { retryPicture } from '../../lib/engine'
 import { halftonePhase } from '../../lib/halftone'
+import { sentPromptOf } from '../../lib/pictures'
 import type { ProgressItem } from '../../types'
 import { blocksDownloads, openSaveSheet } from '../canvas/save-sheet-state'
+import { failureLines, noteText } from './failure-text'
 import { sizeAspect } from './format'
+import { NoteLineText } from './note-line'
 import { useHalftone } from './use-halftone'
+
+const SentPrompt = lazy(() => import('../canvas/sent-prompt-dialog'))
 
 /** Shape of the tile: the picture, else the delivery size, else the frame. */
 function useTileAspect(projectId: string, it: ProgressItem): string {
@@ -82,52 +94,44 @@ function CaptionRight(props: { item: ProgressItem }) {
     case 'lost':
       return t('Not finished')
     default:
-      return t('Failed · not charged')
+      // No answer read: it may have been charged (failure-text.ts says so).
+      return it.error?.reach === 'unanswered'
+        ? t('Failed')
+        : t('Failed · not charged')
   }
 }
 
-/** Why a picture was not drawn, in the classic page's words. */
-function useReason(it: ProgressItem): string | null {
-  const { t } = useTranslation()
-  if (it.status === 'stopped') return null
-  if (it.status === 'lost') {
-    return t('The page closed before this picture finished')
-  }
-  switch (it.error?.kind) {
-    case 'moderation':
-      return t('This description did not pass content review')
-    case 'balance':
-      return t('Not enough balance for this picture')
-    case 'auth':
-      return t('The drawing token is unavailable')
-    case 'unreadable':
-      return t('A picture you attached can no longer be read')
-    case 'busy':
-      return t('The server is busy; this picture was not drawn')
-    default:
-      return t('This picture was not drawn')
-  }
-}
-
-/** A failed, lost or stopped picture: why, and a way to draw it again. */
+/**
+ * A failed, lost or stopped picture: why, a way to draw it again, and
+ * what its request sent (实际生图提示词).
+ */
 function TileProblem(props: {
   projectId: string
   item: ProgressItem
   aspect: string
+  onSentPrompt: () => void
 }) {
   const { t } = useTranslation()
   const it = props.item
-  const reason = useReason(it)
   const stopped = it.status === 'stopped'
   const Icon = stopped ? Square : TriangleAlert
+  // why, then which model, so the user can try again or pick another
+  const lines = failureLines(t, it)
+  const model = lines.at(-1) ?? ''
+  const reason = lines.length > 1 ? noteText(lines[0]) : null
+  // the server's own words, for the errors without a kind of their own
+  const said = it.error?.message
   return (
     <div
       className='bd-tile-box bd-tile-prob'
       style={{ aspectRatio: props.aspect }}
-      title={reason ?? undefined}
+      title={[reason, said].filter(Boolean).join('\n') || undefined}
     >
       <Icon className='bd-tile-pi' aria-hidden='true' />
       {reason && <span className='bd-tile-why'>{reason}</span>}
+      <span className='bd-tile-model'>
+        <NoteLineText line={model} />
+      </span>
       {it.job && (
         <Button
           type='button'
@@ -144,15 +148,27 @@ function TileProblem(props: {
           {stopped ? t('Draw it') : t('Retry')}
         </Button>
       )}
+      {it.job && (
+        <Tip label={t('Prompt sent to the image model')}>
+          <button
+            type='button'
+            className='bd-tile-sent'
+            aria-label={t('Prompt sent to the image model')}
+            onClick={props.onSentPrompt}
+          >
+            <FileText aria-hidden='true' />
+          </button>
+        </Tip>
+      )}
     </div>
   )
 }
 
 /**
  * 下载 and 接着改 on a finished picture, so the two things people do most
- * need no canvas. They show on hover or focus; always on touch screens.
- * 接着改 needs the picture on the canvas: it goes when the picture was
- * deleted there.
+ * need no canvas, and its 实际生图提示词. They show on hover or focus;
+ * always on touch screens. 接着改 needs the picture on the canvas: it goes
+ * when the picture was deleted there.
  */
 function TileActions(props: {
   item: ProgressItem
@@ -160,6 +176,7 @@ function TileActions(props: {
   onEdit: () => void
   /** WeChat and QQ ignore downloads: the canvas has the long-press sheet. */
   onSaveSheet: () => void
+  onSentPrompt: () => void
 }) {
   const { t } = useTranslation()
   const img = props.item.img
@@ -204,6 +221,17 @@ function TileActions(props: {
           <Download aria-hidden='true' />
         </button>
       </Tip>
+      {props.item.job && (
+        <Tip label={t('Prompt sent to the image model')}>
+          <button
+            type='button'
+            aria-label={t('Prompt sent to the image model')}
+            onClick={props.onSentPrompt}
+          >
+            <FileText aria-hidden='true' />
+          </button>
+        </Tip>
+      )}
     </div>
   )
 }
@@ -229,12 +257,19 @@ export function ProgressTile(props: {
     return Boolean(p && image(p.scene, it.nodeId)?.status === 'ready')
   })
   const url = useImageUrl(shown ? it.img?.id : undefined, 'thumb')
+  const [sentOpen, setSentOpen] = useState(false)
+  const project = sentOpen ? findProject(props.projectId) : null
   const problem =
     it.status === 'failed' || it.status === 'lost' || it.status === 'stopped'
   return (
     <div className={cn('bd-tile', `is-${it.status}`)}>
       {problem ? (
-        <TileProblem projectId={props.projectId} item={it} aspect={aspect} />
+        <TileProblem
+          projectId={props.projectId}
+          item={it}
+          aspect={aspect}
+          onSentPrompt={() => setSentOpen(true)}
+        />
       ) : (
         <button
           type='button'
@@ -253,7 +288,16 @@ export function ProgressTile(props: {
           onCanvas={onCanvas}
           onEdit={() => props.onEdit(it.nodeId)}
           onSaveSheet={() => props.onOpen(it.nodeId)}
+          onSentPrompt={() => setSentOpen(true)}
         />
+      )}
+      {sentOpen && (
+        <Suspense fallback={null}>
+          <SentPrompt
+            view={project ? sentPromptOf(project, it.nodeId) : null}
+            onClose={() => setSentOpen(false)}
+          />
+        </Suspense>
       )}
       <div className='bd-tile-cap'>
         <b>{it.label}</b>

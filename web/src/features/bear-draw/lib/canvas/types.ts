@@ -54,6 +54,14 @@ export type MarkInfo = {
 }
 
 /** Where 圈选 marks wait until they are sent, by picture id. */
+/**
+ * A line under a picture that was not drawn: words, or words with a link
+ * (`link` opens `href` in a new tab).
+ */
+export type NoteLine =
+  | string
+  | { before: string; link: string; href: string; after: string }
+
 export type MarkStore = {
   get: (id: string) => readonly MarkState[] | undefined
   set: (id: string, marks: MarkState[]) => void
@@ -84,8 +92,9 @@ export type SelectionKind = 'frame' | 'image' | 'object' | 'multi'
  * mark-done, undo, redo, and the commands on the selection (group, ungroup,
  * front, forward, backward, back, lock, duplicate, copy, paste). For the
  * page to do: background and layers (open its panel at `anchor`), save
- * (⌘S), export-latest (⌘E and the tool bar: the set drawn last), chat (C). Pages may add their
- * own.
+ * (⌘S), export-latest (⌘E and the tool bar: the set drawn last), chat (C),
+ * sent-prompt (what the image model was sent), generator (the tool bar's
+ * 图像生成器). Pages may add their own.
  */
 export type ActionId = string
 
@@ -203,6 +212,10 @@ export type CanvasOptions = {
   onRendered?: (el: HTMLElement, it: ImageItem, status: NodeStatus) => void
   /** Fills a waiting picture's slot (default: dots and "Drawing now"). */
   renderPending?: (slot: HTMLElement, it: ImageItem) => void
+  /** Lines saying why a picture was not drawn (default: labels.failedNote). */
+  failedNote?: (it: ImageItem) => readonly NoteLine[] | null
+  /** Whether 实际生图提示词 has something to show (default: meta.sent). */
+  sentPrompt?: (it: ImageItem) => boolean
   /**
    * Shows a finished picture over its waiting slot. `img` is already in
    * `media`; `old` goes away once the returned promise settles.
@@ -261,6 +274,14 @@ export type CanvasApi = {
    */
   compare: (a: string, b: string) => boolean
   closeCompare: () => void
+  /**
+   * The next finished picture the user clicks (a note asks for it; Esc, a
+   * click on empty canvas or cancelPick resolve with null).
+   */
+  pickPicture: () => Promise<string | null>
+  cancelPick: () => void
+  /** The world point at the middle of the view. */
+  viewCenter: () => Point
   clearMarks: (id?: string) => void
   setMinimap: (on: boolean) => void
   /** ms = 0 keeps it until the next toast. */

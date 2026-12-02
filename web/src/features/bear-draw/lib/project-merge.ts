@@ -262,21 +262,24 @@ const mergeField = (
   key: string,
   base: unknown,
   mine: unknown,
-  theirs: unknown
+  theirs: unknown,
+  theirsWin = false
 ) =>
   key === 'scene'
-    ? mergeScenes(base as Scene, mine as Scene, theirs as Scene)
-    : merge3(base, mine, theirs)
+    ? mergeScenes(base as Scene, mine as Scene, theirs as Scene, theirsWin)
+    : merge3(base, mine, theirs, { ordered: false, theirsWin })
 
 /**
  * `mine` and `theirs` both started from `base`: one project holding both
- * sides' changes, or null when they changed the same thing differently.
- * Money spent adds up; the newer edit time wins.
+ * sides' changes, or null when they changed the same thing differently
+ * (with `theirsWin`, theirs stays there instead). Money spent adds up; the
+ * newer edit time wins.
  */
 export function mergeProjects(
   base: Project,
   mine: Project,
-  theirs: Project
+  theirs: Project,
+  theirsWin = false
 ): Project | null {
   const b = base as unknown as Fields
   const m = mine as unknown as Fields
@@ -288,7 +291,7 @@ export function mergeProjects(
     ...Object.keys(t),
   ])) {
     if (k === 'cost' || k === 'updatedAt') continue
-    const v = mergeField(k, b[k], m[k], t[k])
+    const v = mergeField(k, b[k], m[k], t[k], theirsWin)
     if (v === CONFLICT) return null
     if (v !== undefined) out[k] = v
   }
@@ -296,6 +299,27 @@ export function mergeProjects(
     ...(out as unknown as Project),
     cost: mine.cost + theirs.cost - base.cost,
     updatedAt: Math.max(mine.updatedAt, theirs.updatedAt),
+  }
+}
+
+/**
+ * This tab's `mine` saved over the `stored` record, both from `base`: the
+ * changes of both. Where both changed one thing differently (two new
+ * titles), the stored one stays, and only there (`lost`: a change of
+ * this tab's did not); everything else merges as mergeProjects does,
+ * canvas objects one by one and money spent adding up, so a picture this
+ * tab drew stays.
+ */
+export function mergeOverStored(
+  base: Project,
+  mine: Project,
+  stored: Project
+): { project: Project; lost: boolean } {
+  const merged = mergeProjects(base, mine, stored)
+  if (merged) return { project: merged, lost: false }
+  return {
+    project: mergeProjects(base, mine, stored, true) ?? stored,
+    lost: true,
   }
 }
 
@@ -346,7 +370,8 @@ export function shownAfterMerge(
 /**
  * `latest` moved on from `prev` while `merged` (also from `prev`) was being
  * stored: `latest`'s newer edits on top of `merged`. A field both changed
- * keeps `latest`'s value; it is saved again with the next save.
+ * keeps `latest`'s value; it is saved again with the next save. Money
+ * spent adds up, as in mergeProjects; the newer edit time wins.
  */
 export function rebase(prev: Project, latest: Project, merged: Project) {
   const p = prev as unknown as Fields
@@ -354,6 +379,7 @@ export function rebase(prev: Project, latest: Project, merged: Project) {
   const m = merged as unknown as Fields
   const out: Fields = {}
   for (const k of new Set([...Object.keys(l), ...Object.keys(m)])) {
+    if (k === 'cost' || k === 'updatedAt') continue
     let v: unknown
     if (l[k] === p[k]) v = m[k]
     else {
@@ -362,5 +388,9 @@ export function rebase(prev: Project, latest: Project, merged: Project) {
     }
     if (v !== undefined) out[k] = v
   }
-  return out as unknown as Project
+  return {
+    ...(out as unknown as Project),
+    cost: latest.cost + merged.cost - prev.cost,
+    updatedAt: Math.max(latest.updatedAt, merged.updatedAt),
+  }
 }

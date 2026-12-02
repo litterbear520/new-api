@@ -245,9 +245,9 @@ function pictureExt(blob: Blob): string {
  * The picture as it looks on the canvas: its own bytes (also when kept only
  * in memory, storage being full), or a PNG drawn from them when it was
  * cropped, adjusted, mirrored or turned there. The one way 下载, 导出这一组
- * and the long-press sheet get a picture.
+ * and the long-press sheet get a picture, and the one the 图像生成器 sends.
  */
-async function pictureBlob(it: ImageItem): Promise<Blob | null> {
+export async function pictureBlob(it: ImageItem): Promise<Blob | null> {
   if (!it.img) return null
   const file = await fullImageBlob(it.img.id)
   const look = pictureLook(it)

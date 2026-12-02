@@ -36,7 +36,6 @@ describe('「最新」 and the thinking effort', () => {
     save({ image: 'gpt-image-2.5-sunburst', brain: 'gpt-6-luna' })
     expect(readPrefs()).toMatchObject({
       auto: true,
-      image: DEFAULT_PREFS.image,
       brain: DEFAULT_PREFS.brain,
       effort: 'medium',
     })
@@ -44,12 +43,10 @@ describe('「最新」 and the thinking effort', () => {
 
   it('a planner picked by hand before it existed stays', () => {
     save({ image: 'gpt-image-2.6-flare', brain: 'claude-sonnet-4-6' })
-    expect(readPrefs()).toMatchObject({
-      auto: false,
-      brain: 'claude-sonnet-4-6',
-      // the image model is no longer the user's to pick
-      image: DEFAULT_PREFS.image,
-    })
+    const prefs = readPrefs()
+    expect(prefs).toMatchObject({ auto: false, brain: 'claude-sonnet-4-6' })
+    // the image model is picked per project in the composer, not kept here
+    expect(prefs).not.toHaveProperty('image')
   })
 
   it('keeps a saved effort and drops one it does not know', () => {

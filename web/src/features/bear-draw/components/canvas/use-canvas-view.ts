@@ -42,13 +42,16 @@ import type {
   CommitBurst,
   MarkState,
   MarkStore,
+  NoteLine,
   Point,
   ReadOnly,
   SceneEdit,
 } from '../../lib/canvas/types'
+import { progressOf, sentPromptOf } from '../../lib/pictures'
 import { editCanvas } from '../../lib/project-edit'
 import { settleScene } from '../../lib/scene/settle'
 import type { CanvasCamera, Project } from '../../types'
+import { failureLines } from '../parts/failure-text'
 import { type CanvasCallbacks, runCanvasAction } from './canvas-actions'
 import {
   historySteps,
@@ -92,6 +95,16 @@ const pictureFiles: Pick<CanvasOptions, 'fileUrl' | 'loadFile'> = {
   fileUrl: (it, size) => (it.img ? cachedImageUrl(it.img.id, size) : null),
   loadFile: (it, size) =>
     it.img ? loadImageUrl(it.img.id, size) : Promise.resolve(null),
+}
+
+/** Why a picture on the canvas was not drawn, from the chat's record of it. */
+export function failedNote(
+  p: Project,
+  t: TFunction,
+  nodeId: string
+): NoteLine[] | null {
+  const it = progressOf(p, nodeId)
+  return it ? failureLines(t, it) : null
 }
 
 const sameCamera = (a: CanvasCamera | null, b: CanvasCamera | null) =>
@@ -176,6 +189,10 @@ export type CanvasPage = {
   openPanel?: (kind: PanelKind, anchor: Point) => void
   /** The user changed the selection. */
   onSelect?: (ids: string[]) => void
+  /** 实际生图提示词 of this picture. */
+  openSentPrompt?: (id: string) => void
+  /** The tool bar's 图像生成器. */
+  openGenerator?: () => void
 }
 
 /** The panels the page shows over the canvas (canvas-panels.tsx). */
@@ -232,6 +249,8 @@ export function connectCanvas(host: HTMLElement, page: CanvasPage) {
     formatCost: page.formatCost,
     ...pictureFiles,
     renderPending: (slot, it) => halftones.mount(slot, it.id),
+    failedNote: (it) => failedNote(project(), page.t(), it.id),
+    sentPrompt: (it) => sentPromptOf(project(), it.id) != null,
     revealer: (media, img, _old, it) => halftones.reveal(it.id, img, media),
     onRendered: (_el, it, status) => halftones.settle(it.id, status),
     // On release: into the newest project, then shown at once.
@@ -245,6 +264,14 @@ export function connectCanvas(host: HTMLElement, page: CanvasPage) {
       }
       if (id === 'background' || id === 'layers') {
         page.openPanel?.(id, payload.anchor ?? { x: 0, y: 0 })
+        return false
+      }
+      if (id === 'sent-prompt') {
+        if (payload.image) page.openSentPrompt?.(payload.image.id)
+        return false
+      }
+      if (id === 'generator') {
+        page.openGenerator?.()
         return false
       }
       const result = runCanvasAction(
@@ -296,9 +323,15 @@ export function useCanvasView(props: CanvasViewProps) {
   const cvRef = useRef<CanvasApi | null>(null)
   const viewRef = useRef<ReturnType<typeof connectCanvas> | null>(null)
   const [panel, setPanel] = useState<OpenPanel | null>(null)
+  /** The picture whose 实际生图提示词 is open. */
+  const [sentOf, setSentOf] = useState<string | null>(null)
+  /** The 图像生成器, open; `call` counts presses of its button since. */
+  const [generator, setGenerator] = useState<{ call: number } | null>(null)
   const [selection, setSelection] = useState<readonly string[]>([])
   /** The toolbar's slot for the selection's controls (CanvasApi.propsSlot). */
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  /** The canvas, for the panels rendered with it. */
+  const [api, setApi] = useState<CanvasApi | null>(null)
   // The latest render's values, for the canvas's callbacks.
   const latest = useRef({ props, labels, money, t })
   useLayoutEffect(() => {
@@ -319,13 +352,18 @@ export function useCanvasView(props: CanvasViewProps) {
       openPanel: (kind, anchor) =>
         setPanel((was) => (was?.kind === kind ? null : { kind, anchor })),
       onSelect: setSelection,
+      openSentPrompt: setSentOf,
+      openGenerator: () =>
+        setGenerator((was) => ({ call: was ? was.call + 1 : 0 })),
     })
     cvRef.current = view.cv
     viewRef.current = view
     setSelection(view.cv.getSelection())
     setSlot(view.cv.propsSlot)
+    setApi(view.cv)
     return () => {
       setSlot(null)
+      setApi(null)
       view.destroy()
       cvRef.current = null
       viewRef.current = null
@@ -340,12 +378,17 @@ export function useCanvasView(props: CanvasViewProps) {
   const shownId = props.project.id
   useEffect(() => {
     setPanel(null)
+    setSentOf(null)
+    setGenerator(null)
   }, [shownId])
 
-  // Only looking: no panel that changes the canvas.
+  // Only looking: no panel that changes the canvas, no 图像生成器.
   useEffect(() => {
     cvRef.current?.setReadOnly(props.readOnly ?? false)
-    if (props.readOnly) setPanel(null)
+    if (props.readOnly) {
+      setPanel(null)
+      setGenerator(null)
+    }
   }, [props.readOnly])
 
   // the canvas reads the night sea when its theme is applied
@@ -374,8 +417,18 @@ export function useCanvasView(props: CanvasViewProps) {
     cvRef,
     panel,
     closePanel: () => setPanel(null),
+    sentOf,
+    closeSent: () => setSentOf(null),
+    generator,
+    closeGenerator: () => setGenerator(null),
+    /** The 图像生成器's picture is there: shown at once, and selected. */
+    generated: (id: string) => {
+      viewRef.current?.link.catchUp()
+      cvRef.current?.select([id])
+    },
     selection,
     slot,
+    api,
     commit,
   }
 }

@@ -96,15 +96,28 @@ export function createPointer(c: Ctx) {
     else c.fx.startMove(id, pt, collapse)
   }
 
-  /** 对比 picked one picture: a press on another compares them. */
-  function pickPress(n: NodeRec | null) {
-    if (n && n.id !== c.pick && n.status === 'ready') {
-      const a = c.pick ?? ''
+  /**
+   * Picking: a press on a finished picture picks it (对比 compares it with
+   * the first), one on empty canvas stops picking. True when it was taken.
+   */
+  function pickPress(n: NodeRec | null): boolean {
+    const pick = c.pick
+    if (!pick) return false
+    if (!n) {
       c.fx.cancelPick()
-      c.fx.compare(a, n.id)
-    } else if (!n) {
-      c.fx.cancelPick()
+      return true
     }
+    if (n.status !== 'ready') return false
+    if (pick.kind === 'reference') {
+      c.pick = null
+      c.fx.cancelPick()
+      pick.done(n.id)
+      return true
+    }
+    if (n.id === pick.id) return false
+    c.fx.cancelPick()
+    c.fx.compare(pick.id, n.id)
+    return true
   }
 
   /** Selects what was tapped; Shift adds or takes away an object. */
@@ -127,14 +140,18 @@ export function createPointer(c: Ctx) {
     if (e.button === 2) return
     c.fx.closeMenu()
     if (c.renaming) c.fx.commitRename()
+    // Picking a picture (a reference, 对比's second) takes a press before
+    // the tool would: no tool acts until it is picked or cancelled.
+    const picking = c.pick != null && e.button === 0 && !c.spaceDown
     // 裁剪 takes a press off the picture too (not one that pans the view).
     const panning = e.button !== 0 || c.tool === 'hand' || c.spaceDown
-    if (!panning && c.picture?.tool?.press?.(e)) return
+    if (!panning && !picking && c.picture?.tool?.press?.(e)) return
     measure(c)
     const pt = local(c, e)
     if (e.pointerType === 'touch' && touch.down(e.pointerId, pt)) return
-    // The 重试 button on a failed picture gets a normal click.
-    if (t.closest('.bd-cv-node button')) return
+    // The 重试 button and the usage log's link on a failed picture get a
+    // normal click.
+    if (t.closest('.bd-cv-node button, .bd-cv-node a[href]')) return
     if (document.activeElement !== d.el) d.el.focus({ preventScroll: true })
     c.fx.stopCam()
     try {
@@ -142,21 +159,25 @@ export function createPointer(c: Ctx) {
     } catch {
       // The pointer may already be gone.
     }
-    const panKey = c.tool === 'hand' || c.spaceDown
+    const panKey = (c.tool === 'hand' && !picking) || c.spaceDown
     if (e.button === 1 || (e.button === 0 && panKey)) {
       e.preventDefault()
       begin({ type: 'pan', last: pt })
       return
     }
     if (e.button !== 0) return
-    const title = t.closest<HTMLElement>('[data-cv-title]')
     const n = nodeAt(t)
+    if (picking) {
+      pickPress(n)
+      return
+    }
+    const title = t.closest<HTMLElement>('[data-cv-title]')
     const hit = n?.id ?? objAt(t)
     // A picture in a group taps the group; plain pictures stay `node`.
     const tapObj = hit && target(hit).id !== n?.id ? target(hit).id : null
     // Only looking: a tap selects, a move pans (圈选 still draws).
     const marking = c.tool === 'mark' && n?.status === 'ready'
-    if (c.readOnly && !c.pick && !marking) {
+    if (c.readOnly && !marking) {
       const frame = title?.dataset.cvTitle ?? null
       begin({
         type: 'tap',
@@ -194,10 +215,6 @@ export function createPointer(c: Ctx) {
     }
     if (c.tool === 'mark' && n?.status === 'ready') {
       c.fx.startMark(n, pt)
-      return
-    }
-    if (c.pick) {
-      pickPress(n)
       return
     }
     const grabSelected =
@@ -339,12 +356,7 @@ export function createPointer(c: Ctx) {
 
   function tapped(G: TapGesture) {
     const n = G.node?.dead ? null : G.node
-    if (c.pick && n?.status === 'ready' && n.id !== c.pick) {
-      const a = c.pick
-      c.fx.cancelPick()
-      c.fx.compare(a, n.id)
-      return
-    }
+    if (n?.status === 'ready' && pickPress(n)) return
     if (G.title && c.frames.has(G.title)) c.fx.setSel([G.title])
     else select(G.obj ?? n?.id ?? null, G.shift)
   }

@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { FrameItem, ImageItem } from '../../types'
 import { removeObjects } from '../scene/ops'
 import type { Ctx, NodeRec } from './context'
-import { closest, h, report } from './dom'
+import { closest, focusEl, h, report } from './dom'
 import {
   editsPictures,
   firstOf,
@@ -48,6 +48,7 @@ export const CHANGES_CANVAS = new Set([
   'rename',
   'upload',
   'drop-files',
+  'generator',
   'undo',
   'redo',
   'background',
@@ -243,15 +244,32 @@ export function createActions(c: Ctx) {
 
   /** 对比 with one picture: the next picture clicked is the other. */
   function startPick(id: string) {
-    c.pick = id
+    if (c.pick?.kind === 'reference') cancelPick()
+    c.pick = { kind: 'compare', id }
     c.fx.toast(c.L.pickToCompare, 0)
     c.fx.invalidate()
   }
 
+  /** The next finished picture clicked, for the page; null when cancelled. */
+  function pickReference(): Promise<string | null> {
+    cancelPick()
+    c.fx.closeMenu()
+    c.fx.setSel([])
+    return new Promise((resolve) => {
+      c.pick = { kind: 'reference', done: resolve }
+      c.fx.toast(c.L.pickReference, 0)
+      // Esc reaches the canvas from here.
+      focusEl(d.el)
+      c.fx.invalidate()
+    })
+  }
+
   function cancelPick() {
+    const was = c.pick
     c.pick = null
     c.fx.hideToast()
     c.fx.invalidate()
+    if (was?.kind === 'reference') was.done(null)
   }
 
   d.tb.addEventListener('click', (e) => {
@@ -274,5 +292,5 @@ export function createActions(c: Ctx) {
     act('retry', { ids: [n.id], kind: 'image', image: n.it, images: [n.it] })
   })
 
-  return { act, startPick, cancelPick }
+  return { act, startPick, pickReference, cancelPick }
 }

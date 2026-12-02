@@ -20,12 +20,16 @@ import { t } from 'i18next'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
-import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
+import {
+  busyHere,
+  findProject,
+  useBearDrawStore,
+} from '@/stores/bear-draw-store'
 
 import { classicRooms, markMigrated } from '../lib/migrate'
 import { scheduleImageSweep } from '../lib/orphan-images'
 import {
-  mergeProjects,
+  mergeOverStored,
   ownChanges,
   rebase,
   sameValue,
@@ -36,6 +40,8 @@ import {
   loadProjectRecords,
   saveProject,
   settleProject,
+  storedForm,
+  waitsInMemory,
 } from '../lib/storage'
 import { announce, listenToOtherTabs, type ProjectNews } from '../lib/tab-sync'
 import type { Project } from '../types'
@@ -132,12 +138,6 @@ function savedOk(uid: number, id: string) {
   told()
 }
 
-/** The agent or pictures of this tab are working on it (not waiting for you). */
-function busyHere(id: string): boolean {
-  const live = useBearDrawStore.getState().live[id]
-  return Boolean(live && live.phase !== 'wait')
-}
-
 /** A question card left waiting shows the bear waiting, in any tab. */
 function syncWaiting(p: Project) {
   const s = useBearDrawStore.getState()
@@ -149,9 +149,24 @@ function syncWaiting(p: Project) {
   if (!waiting && live?.phase === 'wait') s.setLive(p.id, null)
 }
 
+/**
+ * `view` with the waiting 图像生成器 picture `from` (this tab's project)
+ * shows: a request in this tab's memory, which no record holds.
+ */
+function withOwnWaits(view: Project, from: Project | null): Project {
+  const have = new Set(view.scene.items.map((it) => it.id))
+  const waits = (from?.scene.items ?? []).filter(
+    (it) => waitsInMemory(it) && !have.has(it.id)
+  )
+  if (!waits.length) return view
+  const items = [...view.scene.items, ...waits]
+  return { ...view, scene: { ...view.scene, items } }
+}
+
 /** Shows the stored copy of a project in this tab, without saving it again. */
-function show(id: string, rev: number, raw: Project): Project {
-  const view = settleProject(raw)
+function show(id: string, rev: number, record: Project): Project {
+  const raw = storedForm(record)
+  const view = withOwnWaits(settleProject(raw), findProject(id))
   bases.set(id, { rev, raw, view })
   const s = useBearDrawStore.getState()
   if (findProject(id)) s.updateProject(id, () => view)
@@ -176,7 +191,8 @@ function adoptMerged(
   record: Project,
   rev: number
 ) {
-  const view = base ? shownAfterMerge(base.raw, base.view, record) : record
+  const merged = base ? shownAfterMerge(base.raw, base.view, record) : record
+  const view = withOwnWaits(merged, cur)
   bases.set(id, { rev, raw: record, view })
   const latest = findProject(id)
   if (!latest) return
@@ -185,15 +201,35 @@ function adoptMerged(
   useBearDrawStore.getState().updateProject(id, () => next)
 }
 
-/** `mine` and the stored copy as one project, or null when they can't be merged. */
+/**
+ * `mine` and the stored copy as one project (mergeOverStored), or null
+ * when they can't be merged.
+ */
 function mergeWithStored(
   base: Base | undefined,
   mine: Project,
   stored: Project
-): Project | null {
-  if (base) return mergeProjects(base.raw, mine, stored)
+): { project: Project; lost: boolean } | null {
+  if (base) return mergeOverStored(base.raw, mine, stored)
   // Never read here (e.g. two tabs copying the same classic conversation).
-  return sameValue(mine, stored) ? mine : null
+  return sameValue(mine, stored) ? { project: mine, lost: false } : null
+}
+
+/**
+ * Some change of this tab's lost to the other tab's change of the same
+ * thing; the rest of them merged. `all`: nothing could be merged, the
+ * stored copy is shown instead.
+ */
+function toldLost(all = false) {
+  toast.warning(
+    all
+      ? t(
+          'This project was changed in another tab and has been reloaded. Your last change was not saved.'
+        )
+      : t(
+          'This project was also changed in another tab. Where both changed the same thing, that tab’s change was kept; your other changes are kept.'
+        )
+  )
 }
 
 async function write(uid: number, id: string): Promise<void> {
@@ -201,10 +237,11 @@ async function write(uid: number, id: string): Promise<void> {
   const base = bases.get(id)
   if (!cur || (!base && !madeSomething(cur))) return
   if (base?.view === cur) return
-  const mine = base ? ownChanges(base.raw, base.view, cur) : cur
+  const mine = storedForm(base ? ownChanges(base.raw, base.view, cur) : cur)
   let record = mine
   let expected = base ? base.rev : null
-  // Another tab may save in between again; after a few rounds it wins.
+  let lost = false
+  // Another tab may save in between again: a few rounds, then later again.
   for (let round = 0; round < 3; round++) {
     const res = await saveProject(uid, record, expected)
     if (res.ok) {
@@ -212,21 +249,30 @@ async function write(uid: number, id: string): Promise<void> {
         bases.set(id, { rev: res.rev, raw: record, view: cur })
       } else adoptMerged(id, cur, base, record, res.rev)
       announce({ id, rev: res.rev, uid, busy: busyHere(id) })
+      if (lost) toldLost()
       return
     }
     if (!res.stored || res.rev == null) {
       deletedElsewhere(id, true)
       return
     }
-    const merged = mergeWithStored(base, mine, res.stored)
+    const stored = storedForm(res.stored)
+    const merged = mergeWithStored(base, mine, stored)
     if (!merged) break
-    if (sameValue(merged, res.stored)) {
+    lost ||= merged.lost
+    if (sameValue(merged.project, stored)) {
       // Already stored like this: nothing to write.
-      adoptMerged(id, cur, base, merged, res.rev)
+      adoptMerged(id, cur, base, merged.project, res.rev)
+      if (lost) toldLost()
       return
     }
-    record = merged
+    record = merged.project
     expected = res.rev
+  }
+  if (base) {
+    // The other tab keeps saving: this tab's change waits for the next try.
+    scheduleSave(uid, cur)
+    return
   }
   const stored = await loadProjectRecord(id)
   if (!stored) {
@@ -234,11 +280,7 @@ async function write(uid: number, id: string): Promise<void> {
     return
   }
   show(id, stored.rev, stored.project)
-  toast.warning(
-    t(
-      'This project was changed in another tab and has been reloaded. Your last change was not saved.'
-    )
-  )
+  toldLost(true)
 }
 
 /** Writes the latest copy of `id` once the save of it still running is done. */
@@ -419,8 +461,9 @@ export function useBearDrawPersistence(uid: number | undefined): LoadState {
       told()
       bases.clear()
       const projects = records.map((r) => {
-        const view = settleProject(r.project)
-        bases.set(view.id, { rev: r.rev, raw: r.project, view })
+        const raw = storedForm(r.project)
+        const view = settleProject(raw)
+        bases.set(view.id, { rev: r.rev, raw, view })
         return view
       })
       const store = useBearDrawStore.getState()

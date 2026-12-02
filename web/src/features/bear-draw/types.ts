@@ -71,11 +71,6 @@ export type Prefs = {
   brain: string
   /** How long the planner thinks (sent as reasoning_effort). */
   effort: Effort
-  /**
-   * Image model for every picture. Not the user's choice: the recommended
-   * one, or the first the account has.
-   */
-  image: string
   /** Apply the brand kit. */
   brand: boolean
 }
@@ -165,6 +160,25 @@ export type NodeMeta = {
   upload?: boolean
   /** The canvas picture this one was edited from. */
   parentId?: string
+  /** What the image model was sent for it (「实际生图提示词」). */
+  sent?: SentPrompt
+  /**
+   * Drawn with the canvas's 图像生成器 (lib/image-generator.ts): no chat
+   * message holds it. While it waits it lives in the memory of the tab
+   * drawing it and in no record (storage.ts storedForm): a failure or a
+   * cancel removes it, and no reload or other tab ever sees it waiting.
+   */
+  generator?: true
+}
+
+/** One request to the image model as the user may read it back. */
+export type SentPrompt = {
+  model: string
+  /** The full text, ratio sentence included. */
+  prompt: string
+  ratio: Ratio
+  /** Pictures sent with it. */
+  pictures: number
 }
 
 /**
@@ -435,7 +449,22 @@ export type ProgressItem = {
   cost?: number
   img?: ImageRef
   edit?: boolean
-  error?: { kind: DrawErrorKind; message?: string }
+  /**
+   * Why it failed; `status` is the HTTP status of the answer (0: none
+   * came), `code` the API's own error code.
+   */
+  error?: {
+    kind: DrawErrorKind
+    message?: string
+    status?: number
+    code?: string
+    /**
+     * How far the request got, when not to an answer: never sent, or sent
+     * with no answer read (it may have been charged). Absent: the API
+     * answered with an error, or an error stored before 2026-12-02.
+     */
+    reach?: 'unsent' | 'unanswered'
+  }
   /** What was sent, kept so a failed picture can be drawn again. */
   job?: PictureJob
 }
@@ -548,6 +577,11 @@ export type UserMessage = {
   presetTitle?: string
   /** The ratio picked for this message; left out when the planner chooses. */
   ratio?: Ratio
+  /**
+   * The image model picked for this message: every picture of its turn is
+   * drawn with it, and only with it. Left out for 自动.
+   */
+  imageModel?: string
   /** Messages from before 2026-11-26, sent in the old Image mode. */
   image?: { model: string; ratio: Ratio; count: number; transparent: boolean }
 }

@@ -41,6 +41,7 @@ import { loadProjectRecord, saveProject } from '../lib/storage'
 import type {
   CanvasGroup,
   CanvasNode,
+  ImageItem,
   Project,
   Scene,
   TextItem,
@@ -673,5 +674,52 @@ describe('a picture with 调色 (T-28)', () => {
     }))
     expect(image(back, 'c')).toMatchObject({ x: 7000, y: 50 })
     expect(settings(back, 'c')).toEqual({ exposure: 30, vignette: -20 })
+  })
+})
+
+describe('a waiting picture of the 图像生成器 (B)', () => {
+  const waiting: ImageItem = {
+    kind: 'image',
+    id: 'g1',
+    x: 20000,
+    y: 0,
+    w: 1200,
+    h: 1200,
+    status: 'pending',
+    natural: { w: 1024, h: 1024 },
+    label: 'a red bicycle',
+    meta: {
+      generator: true,
+      prompt: 'a red bicycle',
+      model: 'gpt-image-2.6-sunburst',
+      startedAt: 1,
+    },
+  }
+
+  test('the live build never reads it, nor does this build after; drawn, both read it', async () => {
+    const s = drawn()
+    const p = project({ ...s, items: [...s.items, waiting] })
+    expect((await saveProject(1, p, null)).ok).toBe(true)
+    const { project: old } = await liveOpens()
+    expect(old.nodes.map((n) => n.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(images(await opens().then((x) => x.scene)).map((n) => n.id)).toEqual(
+      ['a', 'b', 'c', 'd']
+    )
+
+    const ready: ImageItem = {
+      ...waiting,
+      status: 'ready',
+      img: { id: 'img-g1', w: 1254, h: 1254 },
+      natural: { w: 1254, h: 1254 },
+      meta: { ...waiting.meta, startedAt: undefined, cost: 0.03 },
+    }
+    const drawnNow = project({ ...s, items: [...s.items, ready] })
+    expect((await saveProject(1, drawnNow, 1)).ok).toBe(true)
+    const { project: later } = await liveOpens()
+    expect(later.nodes.find((n) => n.id === 'g1')).toMatchObject({
+      status: 'ready',
+      img: { id: 'img-g1' },
+    })
+    expect(image((await opens()).scene, 'g1')?.status).toBe('ready')
   })
 })

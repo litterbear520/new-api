@@ -256,12 +256,16 @@ describe('Composer with a skill picked over a 玩法', () => {
 })
 
 describe('Composer ratio', () => {
-  it('has no mode switch: the bar holds +, the ratio and the thinking effort', () => {
+  it('has no mode switch: the bar holds +, the ratio, the image model and the thinking effort', () => {
     setup()
+    // 「出图模型」 is a model menu, not a mode
     expect(
-      screen.queryByRole('button', { name: /Agent|Image mode/ })
+      screen.queryByRole('button', { name: /^(Agent|Image mode)$/ })
     ).toBeNull()
     expect(screen.getByRole('button', { name: 'Aspect ratio' })).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Image model: Auto' })
+    ).toBeVisible()
   })
 
   it('a picked ratio goes with one message, then is 自动 again', async () => {

@@ -18,8 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
-import { DrawApiError } from '@/features/draw/api'
-
 import { TYPICAL_SECS } from '../constants'
 import {
   baseOf,
@@ -31,7 +29,6 @@ import {
 import { buildSystemPrompt } from '../lib/agent/prompt'
 import { parseCall } from '../lib/agent/tools'
 import { describeRef } from '../lib/agent/transcript'
-import { retryable, RETRY_WITHIN_MS } from '../lib/pictures'
 import { sceneFromLegacy } from '../lib/scene/migrate'
 import type { Attachment, CanvasNode, PlanItem, Project } from '../types'
 
@@ -223,25 +220,6 @@ describe('what the planner is told about a picture', () => {
   it('gives only the size of a small picture', () => {
     const text = describeRef({ id: 'i', w: 800, h: 800, nodeId: 'n_a' }, 2)
     expect(text).toContain('(id n_a), 800×800.')
-  })
-})
-
-describe('trying a picture once more', () => {
-  const busy = (status: number) => new DrawApiError('busy', 'x', status)
-
-  it('retries a busy answer that came back at once', () => {
-    for (const status of [429, 502, 503, 504]) {
-      expect(retryable(busy(status), 800)).toBe(true)
-    }
-  })
-
-  it('leaves slow failures, dropped connections and other errors alone', () => {
-    expect(retryable(busy(502), RETRY_WITHIN_MS)).toBe(false)
-    expect(retryable(busy(0), 800)).toBe(false)
-    expect(retryable(busy(500), 800)).toBe(false)
-    expect(retryable(new DrawApiError('moderation', 'x', 400), 800)).toBe(false)
-    expect(retryable(new DrawApiError('balance', 'x', 429), 800)).toBe(false)
-    expect(retryable(new Error('x'), 800)).toBe(false)
   })
 })
 

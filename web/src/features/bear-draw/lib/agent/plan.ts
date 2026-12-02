@@ -43,7 +43,14 @@ import type {
 import { findPromptAdLaw } from '../adlaw'
 import { addFrame, image, images, type NewImage } from '../canvas-model'
 import { parseSize } from '../export'
-import { drawPicture, estimatePicture, type PictureOutcome } from '../pictures'
+import { autoImageModel } from '../image-model'
+import { failureKind, type PictureError } from '../picture-failure'
+import {
+  drawPicture,
+  estimatePicture,
+  picturesEnv,
+  type PictureOutcome,
+} from '../pictures'
 import { addPart, edit, editPart, editScene } from '../project-edit'
 import { MAX_INPUTS, type PlanArgsT } from './tools'
 import { shownPictures } from './transcript'
@@ -79,6 +86,17 @@ export function turnUser(
     if (m.role === 'user') return m
   }
   return null
+}
+
+const autoModel = () => autoImageModel(picturesEnv()?.imageModels ?? [])
+
+/**
+ * What every picture of this turn is drawn with: the model picked with the
+ * message, else 自动. Picking another one while the turn runs changes the
+ * next message, not this one.
+ */
+export function turnImageModel(p: Project, agentMessageId: string): string {
+  return turnUser(p, agentMessageId)?.imageModel ?? autoModel()
 }
 
 /**
@@ -346,16 +364,21 @@ export function itemInputs(
   return { ids, roles }
 }
 
-/** The prompt actually sent: the planner's words + which image is which + ratio. */
+/**
+ * The prompt actually sent: the planner's words + which image is which
+ * (and what they are for, `use`) + ratio.
+ */
 export function composePrompt(
   prompt: string,
   ratio: Ratio,
   transparent: boolean,
-  roles: string[]
+  roles: string[],
+  use?: string
 ): string {
   const lines: string[] = []
   if (roles.length) {
-    lines.push(roles.map((r, i) => `Image ${i + 1} is ${r}.`).join(' '))
+    const which = roles.map((r, i) => `Image ${i + 1} is ${r}.`).join(' ')
+    lines.push(use ? `${which} ${use}` : which)
   }
   lines.push(prompt.trim())
   const hint = ratioHint(ratio)
@@ -372,7 +395,7 @@ export function makePlan(
   args: PlanArgsT
 ): Omit<PlanPart, 'id'> {
   const p = findProject(projectId)
-  const model = useBearDrawStore.getState().prefs.image
+  const model = p ? turnImageModel(p, agentMessageId) : autoModel()
   const refs = p ? turnRefs(p, agentMessageId) : []
   const marks = p ? turnMarks(p, agentMessageId) : []
   const ready = new Set(
@@ -456,6 +479,8 @@ export function needsConfirm(
   return balanceUsd != null && balanceUsd < total
 }
 
+type DrawnErrorKind = 'moderation' | 'balance' | 'busy' | 'unreadable' | 'other'
+
 export type DrawnPlan = {
   groupId: string
   results: Array<{
@@ -464,9 +489,25 @@ export type DrawnPlan = {
     status: 'done' | 'failed' | 'stopped'
     error?: string
     /** Why it failed, so the planner can say what to do about it. */
-    error_kind?: 'moderation' | 'balance' | 'busy' | 'unreadable' | 'other'
+    error_kind?: DrawnErrorKind
   }>
   cost: number
+}
+
+/** The words the planner's prompt explains, for a failed picture. */
+function plannerKind(e: PictureError): DrawnErrorKind {
+  switch (failureKind(e)) {
+    case 'refused':
+      return 'moderation'
+    case 'balance':
+      return 'balance'
+    case 'limited':
+    case 'network':
+    case 'server':
+      return 'busy'
+    default:
+      return e.kind === 'busy' || e.kind === 'unreadable' ? e.kind : 'other'
+  }
 }
 
 /** A drawn set this small goes back to the planner as pictures to check. */
@@ -622,17 +663,13 @@ export async function drawPlan(
       let status: 'done' | 'failed' | 'stopped' = 'stopped'
       if (it.status === 'done') status = 'done'
       else if (it.status === 'failed') status = 'failed'
-      const kind = it.error?.kind
       return {
         label: it.label,
         node_id: it.nodeId,
         status,
         ...(it.error?.message ? { error: it.error.message.slice(0, 160) } : {}),
-        ...(status === 'failed' && kind
-          ? {
-              error_kind:
-                kind === 'auth' || kind === 'lost' ? ('other' as const) : kind,
-            }
+        ...(status === 'failed' && it.error
+          ? { error_kind: plannerKind(it.error) }
           : {}),
       }
     }),

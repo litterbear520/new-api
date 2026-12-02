@@ -117,6 +117,8 @@ export function createSelection(c: Ctx) {
       const type = c.G?.type
       if (type && STOPPED_WHEN_LOOKING.has(type)) c.fx.endGesture('cancel')
       c.fx.closeMenu()
+      // The 图像生成器 that asked for a reference is gone with the editing.
+      if (c.pick?.kind === 'reference') c.fx.cancelPick()
     }
   }
 

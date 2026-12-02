@@ -57,6 +57,10 @@ export function canvasLabels(t: TFunction): CanvasLabels {
     editText: t('Edit text'),
     upload: t('Upload pictures'),
     uploadTip: t('Upload pictures · or drop them on the canvas'),
+    generator: t('Draw one directly'),
+    generatorTip: t(
+      'Draw one directly · as written, on the canvas, not in the chat'
+    ),
     minimap: t('Minimap'),
     export: t('Export'),
     background: t('Canvas background'),
@@ -71,6 +75,7 @@ export function canvasLabels(t: TFunction): CanvasLabels {
     compareSource: t('Compare with original'),
     download: t('Download'),
     copyPrompt: t('Copy description'),
+    sentPrompt: t('Prompt sent to the image model'),
     more: t('More'),
     retry: t('Retry'),
     delete: t('Delete'),
@@ -113,6 +118,9 @@ export function canvasLabels(t: TFunction): CanvasLabels {
     promptCopied: t('Description copied'),
     copyFailed: t('Copy failed; please copy it by hand'),
     pickToCompare: t('Click another picture to compare · Esc to cancel'),
+    pickReference: t(
+      'Click a picture on the canvas to use as a reference · Esc to cancel'
+    ),
     deleteSet: t('Delete this set'),
     downloadCount: (count) => t('Download {{count}}', { count }),
     viewThese: t('View these'),

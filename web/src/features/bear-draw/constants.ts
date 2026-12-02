@@ -207,7 +207,6 @@ export const DEFAULT_PREFS: Prefs = {
   auto: true,
   brain: DEFAULT_BRAIN,
   effort: 'medium',
-  image: DEFAULT_IMAGE_MODEL,
   brand: true,
 }
 
@@ -221,4 +220,6 @@ export const STORAGE_KEYS = {
   mood: 'bear-draw.mood',
   /** The picture toolbar's pinned tools (lib/canvas/image-tools.ts). */
   imageTools: 'bear-draw.imageTools',
+  /** The image model picked in a project (sessionStorage, + `:<project id>`). */
+  imageModel: 'bear-draw.imageModel',
 } as const

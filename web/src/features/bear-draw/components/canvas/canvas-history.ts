@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { findProject } from '@/stores/bear-draw-store'
 
+import { progressOf, sentPromptOf } from '../../lib/pictures'
 import { arrangeScene, edit } from '../../lib/project-edit'
 import {
   type Applied,
@@ -30,7 +31,7 @@ import {
   type Step,
   undo,
 } from '../../lib/scene/history'
-import type { ImageItem, ProgressItem, Project } from '../../types'
+import type { ImageItem, Project } from '../../types'
 
 /*
  * 撤销 and 重做 of what the user did on the canvas: one record per project,
@@ -84,28 +85,25 @@ export function recordStep(
   return step
 }
 
-function progressFor(p: Project, nodeId: string): ProgressItem | null {
-  for (const m of p.messages) {
-    if (m.role === 'user') continue
-    for (const part of m.parts) {
-      if (part.type !== 'progress') continue
-      const item = part.items.find((it) => it.nodeId === nodeId)
-      if (item) return item
-    }
-  }
-  return null
-}
-
 /**
  * A picture still drawing when it was deleted may have finished, failed or
  * stopped since; the drawing could not update a picture that was gone, so
- * it comes back as its progress item in the chat ended. One still drawing
- * stays pending and is updated when it finishes.
+ * it comes back as its progress item in the chat ended, with what its job
+ * sent (one deleted while queued was sent after). One still drawing stays
+ * pending and is updated when it finishes. One of the 图像生成器 was
+ * cancelled when it was deleted: it does not come back.
  */
-function caughtUpImage(p: Project, node: ImageItem): ImageItem {
+function caughtUpImage(p: Project, node: ImageItem): ImageItem | null {
   if (node.status !== 'pending') return node
-  const item = progressFor(p, node.id)
-  const meta = { ...node.meta, startedAt: undefined }
+  if (node.meta.generator) return null
+  const item = progressOf(p, node.id)
+  const view = sentPromptOf(p, node.id)
+  const sent = view?.left ? view.sent : null
+  const meta = {
+    ...node.meta,
+    startedAt: undefined,
+    ...(sent ? { sent } : {}),
+  }
   switch (item?.status) {
     case 'done':
       if (!item.img) return node
@@ -121,6 +119,8 @@ function caughtUpImage(p: Project, node: ImageItem): ImageItem {
     case 'stopped':
     case 'lost':
       return { ...node, status: 'stopped', meta }
+    case 'drawing':
+      return sent ? { ...node, meta: { ...node.meta, sent } } : node
     default:
       return node
   }

@@ -22,6 +22,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ForwardedRef,
   type KeyboardEvent,
 } from 'react'
@@ -31,7 +32,16 @@ import { toast } from 'sonner'
 
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { useBearDrawEnv } from '../../hooks/use-env'
 import { isBusy, type SendInput } from '../../lib/engine'
+import {
+  autoImageModel,
+  type ImageModelPick,
+  pickedImageModel,
+  readImageModelPick,
+  watchImageModelPicks,
+  writeImageModelPick,
+} from '../../lib/image-model'
 import type { Ratio } from '../../types'
 import type { Preset } from './composer-chips'
 import { findSkill, getExamples, useRotation } from './examples'
@@ -82,6 +92,17 @@ export function useComposer(
   // The ratio belongs to the message being written: it goes back to 自动
   // once that message is sent.
   const [ratio, setRatio] = useState<Ratio>('auto')
+  // The image model stays picked for the next messages too: per project in
+  // this tab (the canvas's 图像生成器 shares it); on the home page until the
+  // project it starts.
+  const [homePick, setHomePick] = useState<ImageModelPick>(null)
+  const projectPick = useSyncExternalStore(watchImageModelPicks, () =>
+    props.projectId ? readImageModelPick(props.projectId) : null
+  )
+  const imagePick = props.projectId ? projectPick : homePick
+  const env = useBearDrawEnv()
+  const imageIds = env.imageModels.map((m) => m.id)
+  const picked = pickedImageModel(imagePick, imageIds)
   const presetOn = useRef(false)
   presetOn.current = preset != null
   const taRef = useRef<HTMLTextAreaElement>(null)
@@ -172,6 +193,7 @@ export function useComposer(
       input.presetTitle = preset.title
     }
     if (ratio !== 'auto') input.ratio = ratio
+    if (picked) input.imageModel = picked
     if (props.onSend(input) === false) return
     setText('')
     setSkillId(null)
@@ -250,6 +272,15 @@ export function useComposer(
     ready: !busy && !needPhoto && hasBody,
     ratio,
     setRatio,
+    imageModels: env.imageModels,
+    /** The picked image model, null for 自动 (or a model the account lost). */
+    imagePick: picked,
+    pickImage: (next: ImageModelPick) => {
+      if (props.projectId) writeImageModelPick(props.projectId, next)
+      else setHomePick(next)
+    },
+    /** What a picture sent now is drawn with. */
+    imageModel: picked ?? autoImageModel(imageIds),
     picker,
     taRef,
     fileRef,

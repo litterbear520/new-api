@@ -38,7 +38,17 @@ import { DRAW_TOKEN_NAME, STORAGE_KEYS } from '../constants'
  * deleted token is created again on the next picture.
  */
 
-type CachedKey = { uid: number; id: number; key: string }
+/**
+ * `allows`: the models the token may draw with when it was last looked at,
+ * null for any; copies kept before it was have none, so they are looked at
+ * once before the next picture.
+ */
+type CachedKey = {
+  uid: number
+  id: number
+  key: string
+  allows?: string[] | null
+}
 
 const REASONS = {
   disabled: 'The drawing token is disabled',
@@ -99,12 +109,18 @@ async function createToken(models: string[]) {
   if (!res.success) throw createServerError(res, 'Failed to create API key')
 }
 
-/** Adds image models the token doesn't allow yet (new models on the site). */
-async function allowModels(token: ApiKey, models: string[]) {
-  if (!token.model_limits_enabled) return
+/**
+ * Adds image models the token doesn't allow yet (new models on the site);
+ * returns the models it allows now, null for any.
+ */
+async function allowModels(
+  token: ApiKey,
+  models: string[]
+): Promise<string[] | null> {
+  if (!token.model_limits_enabled) return null
   const allowed = new Set((token.model_limits ?? '').split(',').filter(Boolean))
   const missing = models.filter((m) => !allowed.has(m))
-  if (!missing.length) return
+  if (!missing.length) return [...allowed]
   const res = await updateApiKey({
     id: token.id,
     name: token.name,
@@ -120,6 +136,7 @@ async function allowModels(token: ApiKey, models: string[]) {
     cross_group_retry: token.cross_group_retry,
   })
   if (!res.success) throw createServerError(res, 'Failed to update API key')
+  return [...allowed, ...missing]
 }
 
 async function resolveKey(uid: number, models: string[]): Promise<string> {
@@ -132,7 +149,7 @@ async function resolveKey(uid: number, models: string[]): Promise<string> {
   if (token.status !== API_KEY_STATUS.ENABLED) {
     throw new DrawKeyError('disabled')
   }
-  await allowModels(token, models)
+  const allows = await allowModels(token, models)
   const res = await fetchTokenKey(token.id)
   if (!res.success || !res.data?.key) {
     throw createServerError(res, 'Failed to load API keys')
@@ -143,28 +160,71 @@ async function resolveKey(uid: number, models: string[]): Promise<string> {
     throw new DrawKeyError('switched')
   }
   const key = `sk-${res.data.key}`
-  writeCache({ uid, id: token.id, key })
+  writeCache({ uid, id: token.id, key, allows })
   return key
 }
+
+/**
+ * The kept key's token before a picture with a model it was not seen to
+ * allow (e.g. made before the account had the model): the model is added
+ * to it first, so the picture is not turned down. The key stays the same,
+ * so it is not revealed again; a token gone or replaced is made again.
+ */
+async function widenKey(
+  uid: number,
+  cached: CachedKey,
+  models: string[]
+): Promise<string> {
+  const token = await findToken()
+  if (!token || token.id !== cached.id) {
+    writeCache(null)
+    return resolveKey(uid, models)
+  }
+  if (token.status !== API_KEY_STATUS.ENABLED) {
+    throw new DrawKeyError('disabled')
+  }
+  const allows = await allowModels(token, models)
+  if (useAuthStore.getState().auth.user?.id !== uid) {
+    throw new DrawKeyError('switched')
+  }
+  writeCache({ ...cached, allows })
+  return cached.key
+}
+
+const allowsModel = (cached: CachedKey, model: string) =>
+  cached.allows === null || (cached.allows?.includes(model) ?? false)
 
 /** One lookup at a time per account, never shared across accounts. */
 const inflight = new Map<number, Promise<string>>()
 
-/** The key for drawing; `fresh` skips this browser's copy (e.g. after a 401). */
-export function getDrawKey(
-  uid: number,
-  models: string[],
-  fresh = false
-): Promise<string> {
-  const cached = readCache()
-  if (!fresh && cached && cached.uid === uid) return Promise.resolve(cached.key)
-  if (fresh) writeCache(null)
+function once(uid: number, run: () => Promise<string>): Promise<string> {
   let pending = inflight.get(uid)
   if (!pending) {
-    pending = resolveKey(uid, models).finally(() => inflight.delete(uid))
+    pending = run().finally(() => inflight.delete(uid))
     inflight.set(uid, pending)
   }
   return pending
+}
+
+/**
+ * The key for drawing with `model`, one of the account's `models`: a
+ * token not seen to allow it is given it first (widenKey). `fresh` skips
+ * this browser's copy (e.g. after a 401).
+ */
+export function getDrawKey(
+  uid: number,
+  models: string[],
+  model: string,
+  fresh = false
+): Promise<string> {
+  const all = models.includes(model) ? models : [...models, model]
+  const cached = readCache()
+  if (!fresh && cached && cached.uid === uid) {
+    if (allowsModel(cached, model)) return Promise.resolve(cached.key)
+    return once(uid, () => widenKey(uid, cached, all))
+  }
+  if (fresh) writeCache(null)
+  return once(uid, () => resolveKey(uid, all))
 }
 
 /**
@@ -191,5 +251,7 @@ export async function syncDrawToken(uid: number, models: string[]) {
     writeCache(null)
     return
   }
-  await allowModels(token, models)
+  const allows = await allowModels(token, models)
+  const now = readCache()
+  if (now?.uid === uid && now.id === token.id) writeCache({ ...now, allows })
 }

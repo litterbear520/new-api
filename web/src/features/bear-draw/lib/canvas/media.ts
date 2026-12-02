@@ -23,7 +23,7 @@ import type { Ctx, NodeRec } from './context'
 import { esc, h, reduced, report } from './dom'
 import { ICONS } from './icons'
 import { nRect, ticket } from './query'
-import type { FileSize, NodeStatus } from './types'
+import type { FileSize, NodeStatus, NoteLine } from './types'
 
 /*
  * What a picture shows: the image, the waiting slot (filled by the page's
@@ -46,6 +46,13 @@ import type { FileSize, NodeStatus } from './types'
  * worked out once from the full file (adjusted.ts, loaded with the first
  * such picture), instead of the files; until then it shows them as usual.
  */
+
+/** A failed card's line; its link opens in a new tab, not over the canvas. */
+function noteHtml(line: NoteLine): string {
+  if (typeof line === 'string') return esc(line)
+  const a = `<a href="${esc(line.href)}" target="_blank" rel="noopener" draggable="false">${esc(line.link)}</a>`
+  return `${esc(line.before)}${a}${esc(line.after)}`
+}
 
 /** The full picture takes over above this many screen px per thumbnail px. */
 const SHARPEN_AT = 1.15
@@ -253,7 +260,9 @@ export function createMedia(c: Ctx) {
   function failedCard(n: NodeRec): string {
     const L = c.L
     const label = n.it.label ? `<b>${esc(n.it.label)}</b>` : ''
-    return `<div class="bd-cv-failed"><span class="bd-cv-failed-ic">${ICONS.imageOff}</span>${label}<span>${esc(L.failedNote)}</span><button type="button" class="bd-cv-retry" data-cv-retry>${ICONS.retry}<span>${esc(L.retry)}</span></button></div>`
+    const lines = c.o.failedNote?.(n.it) ?? [L.failedNote]
+    const why = lines.map((x) => `<span>${noteHtml(x)}</span>`).join('')
+    return `<div class="bd-cv-failed"><span class="bd-cv-failed-ic">${ICONS.imageOff}</span>${label}${why}<button type="button" class="bd-cv-retry" data-cv-retry>${ICONS.retry}<span>${esc(L.retry)}</span></button></div>`
   }
 
   function pendingSlot(n: NodeRec) {

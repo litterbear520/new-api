@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { FrameItem, ImageItem, Item, Scene } from '../types'
-import { imageBox, LAY, placeBelow } from './scene/layout'
+import { imageBox, LAY, MAX_ITEMS, placeBelow } from './scene/layout'
 import { lockedIn } from './scene/ops'
 import { rotatedBox } from './scene/rotation'
 import { picturesByFrame, settleScene } from './scene/settle'
@@ -189,6 +189,59 @@ export function appendImages(
   if (!f || !pictures.length) return scene
   const added = pictures.map((it) => placed(it, f))
   return settleScene({ ...scene, items: [...scene.items, ...added] })
+}
+
+/**
+ * Adds a picture on its own, on top, its box centred on `at`: also over a
+ * frame it stays there, out of the frame's rows (the 图像生成器's picture
+ * shows where the user watched it wait; a drag puts it in). `width` sizes
+ * its box as the user would (`sized`: the pixels that arrive keep it).
+ * Past MAX_ITEMS, or with an id already there, nothing changes.
+ */
+export function addImageAt(
+  scene: Scene,
+  it: NewImage,
+  at: { x: number; y: number },
+  width?: number
+): Scene {
+  if (
+    scene.items.length >= MAX_ITEMS ||
+    scene.items.some((x) => x.id === it.id)
+  ) {
+    return scene
+  }
+  const box = imageBox(it.natural, width)
+  const item: ImageItem = {
+    ...it,
+    kind: 'image',
+    // Not rounded: the middle stays the middle of the view.
+    x: at.x - box.w / 2,
+    y: at.y - box.h / 2,
+    ...box,
+    ...(width === undefined ? {} : { sized: true }),
+  }
+  return settleScene({ ...scene, items: [...scene.items, item] })
+}
+
+/**
+ * updateImage for a picture on its own that keeps its centre when its box
+ * takes the size of pixels that arrived (the 图像生成器's picture stays
+ * where it waited).
+ */
+export function updateImageCentred(
+  scene: Scene,
+  id: string,
+  fn: (it: ImageItem) => ImageItem
+): Scene {
+  const was = image(scene, id)
+  const next = updateImage(scene, id, fn)
+  const now = next === scene ? undefined : image(next, id)
+  if (!was || !now || now.frameId !== undefined) return next
+  const dx = (was.w - now.w) / 2
+  const dy = (was.h - now.h) / 2
+  if (!dx && !dy) return next
+  const moved = { ...now, x: now.x + dx, y: now.y + dy }
+  return { ...next, items: next.items.map((x) => (x === now ? moved : x)) }
 }
 
 /**

@@ -435,6 +435,12 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--bd-ink2);
   font-weight: 500;
 }
+.bd-cv-failed a {
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .bd-cv-retry {
   margin-top: 1.6cqmin;
   display: inline-flex;

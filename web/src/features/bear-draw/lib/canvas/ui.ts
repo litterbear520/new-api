@@ -109,7 +109,7 @@ export function buildDom(root: HTMLElement): Dom {
   ov.append(titlesL, ghostL, hov, hovLabel, badgeL, selL, mq, tb)
   selL.append(unionBox, turnBox, ...handles, rot, sizeL)
 
-  // The tools, in the replica's order (C-52), 圈选 after the hand: icons,
+  // The tools, in the replica's order (C-52, G-01), 圈选 after the hand: icons,
   // their names as tips. What changes the canvas hides while only looking.
   const tools = h('div', 'bd-cv-bar bd-cv-tools')
   tools.setAttribute('role', 'toolbar')
@@ -121,12 +121,16 @@ export function buildDom(root: HTMLElement): Dom {
     return b
   })
   const tool = (t: Tool) => toolBtns[TOOLS.indexOf(t)]
+  // The page's 图像生成器: one picture from the words as written.
+  const generatorBtn = uiButton('generator', ICONS.wandSparkles, true)
+  generatorBtn.setAttribute('aria-haspopup', 'dialog')
   const uploadBtn = uiButton('upload', ICONS.upload, true)
   const exportBtn = uiButton('export', ICONS.download)
   tools.append(
     tool('select'),
     tool('hand'),
     tool('mark'),
+    generatorBtn,
     uploadBtn,
     tool('frame'),
     tool('rect'),
@@ -221,6 +225,7 @@ export function buildDom(root: HTMLElement): Dom {
     tools,
     toolBtns,
     uploadBtn,
+    generatorBtn,
     exportBtn,
     foot,
     bgBtn,
@@ -270,6 +275,7 @@ export function applyStaticLabels(d: Dom, L: CanvasLabels) {
     if (tool) name(b, names[tool][0], names[tool][1])
   }
   name(d.uploadBtn, L.upload, L.uploadTip)
+  name(d.generatorBtn, L.generator, L.generatorTip)
   name(d.exportBtn, L.export)
   name(d.bgBtn, L.background)
   name(d.layersBtn, L.layers)

@@ -61,11 +61,7 @@ import {
 } from './canvas-model'
 import type { MarkInfo } from './canvas/types'
 import { markSpots } from './mark-spots'
-import {
-  cancelRetries,
-  drawPicture,
-  estimatePicture as estimate,
-} from './pictures'
+import { drawPicture, estimatePicture as estimate } from './pictures'
 import { dropSpelling, planTexts, replacePlanText } from './plan-text'
 import {
   addMessage,
@@ -98,6 +94,8 @@ export type SendInput = {
   presetTitle?: string
   /** The ratio picked for this message; left out when the planner chooses. */
   ratio?: Ratio
+  /** The image model picked in the composer; left out for 自动. */
+  imageModel?: string
 }
 
 function titleFrom(text: string): string {
@@ -194,6 +192,7 @@ function userMessageOf(input: SendInput): UserMessage {
     // a 玩法 is drawn as written, without the brand kit
     brand: !input.presetId && prefs.brand && Boolean(store.brandKit),
     ...(input.ratio && input.ratio !== 'auto' ? { ratio: input.ratio } : {}),
+    ...(input.imageModel ? { imageModel: input.imageModel } : {}),
   }
 }
 
@@ -378,7 +377,6 @@ export function send(projectId: string, input: SendInput): boolean {
 /** Stops the agent: queued pictures are not sent (and not charged). */
 export function stop(projectId: string, opts?: { quiet?: boolean }): void {
   stopEpoch.set(projectId, epochOf(projectId) + 1)
-  cancelRetries(projectId)
   stopRun(projectId)
   const p = findProject(projectId)
   if (!p) return

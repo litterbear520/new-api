@@ -34,7 +34,9 @@ export class DrawApiError extends Error {
   constructor(
     public kind: DrawErrorKind,
     message: string,
-    public status = 0
+    public status = 0,
+    /** The API's own error code, e.g. moderation_blocked. */
+    public code?: string
   ) {
     super(message)
   }
@@ -61,11 +63,14 @@ export function classifyError(
     return 'moderation'
   }
   // A token with a quota limit says "token quota is not enough" (403) before
-  // it runs out and 401 after; both are the token, not the balance.
+  // it runs out and 401 after; both are the token, not the balance. A model
+  // the account may not use ("Model not allowed", 403) is not the token: a
+  // new token is turned down the same. A token without the model in its
+  // list ("该令牌无权访问模型") is the token.
   if (
     status === 401 ||
     code === 'pre_consume_token_quota_failed' ||
-    /无权|not allowed|invalid token|令牌/i.test(message)
+    /invalid token|令牌|\btoken\b/i.test(message)
   ) {
     return 'auth'
   }
@@ -172,7 +177,8 @@ export async function requestImage(opts: {
     throw new DrawApiError(
       classifyError(res.status, message, reply.error?.code),
       message,
-      res.status
+      res.status,
+      reply.error?.code
     )
   }
   const type = reply.output_format === 'jpeg' ? 'image/jpeg' : 'image/png'

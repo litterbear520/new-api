@@ -18,12 +18,21 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { createApiKey, fetchTokenKey, searchApiKeys } from '@/features/keys/api'
+import {
+  createApiKey,
+  fetchTokenKey,
+  searchApiKeys,
+  updateApiKey,
+} from '@/features/keys/api'
 import type { ApiKey } from '@/features/keys/types'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { DRAW_TOKEN_NAME, STORAGE_KEYS } from '../../constants'
-import { forgetDrawKeyWhenSignedOut, getDrawKey } from '../draw-key'
+import {
+  forgetDrawKeyWhenSignedOut,
+  getDrawKey,
+  syncDrawToken,
+} from '../draw-key'
 
 vi.mock('@/features/keys/api', () => ({
   searchApiKeys: vi.fn(),
@@ -82,7 +91,9 @@ describe('getDrawKey', () => {
       .mockResolvedValueOnce(page([token({})]))
     vi.mocked(createApiKey).mockResolvedValue({ success: true })
 
-    await expect(getDrawKey(1, ['gpt-image-2'])).resolves.toBe('sk-secret')
+    await expect(getDrawKey(1, ['gpt-image-2'], 'gpt-image-2')).resolves.toBe(
+      'sk-secret'
+    )
     expect(createApiKey).toHaveBeenCalledWith(
       expect.objectContaining({
         name: DRAW_TOKEN_NAME,
@@ -99,26 +110,30 @@ describe('getDrawKey', () => {
       page([token({ name: `${DRAW_TOKEN_NAME}（旧）` }), token({})])
     )
 
-    await expect(getDrawKey(1, ['gpt-image-2'])).resolves.toBe('sk-secret')
+    await expect(getDrawKey(1, ['gpt-image-2'], 'gpt-image-2')).resolves.toBe(
+      'sk-secret'
+    )
     expect(createApiKey).not.toHaveBeenCalled()
   })
 
   test('the key is revealed once per browser and user', async () => {
     vi.mocked(searchApiKeys).mockResolvedValue(page([token({})]))
 
-    await getDrawKey(1, ['gpt-image-2'])
-    await getDrawKey(1, ['gpt-image-2'])
+    await getDrawKey(1, ['gpt-image-2'], 'gpt-image-2')
+    await getDrawKey(1, ['gpt-image-2'], 'gpt-image-2')
     expect(fetchTokenKey).toHaveBeenCalledTimes(1)
 
     signIn(2)
-    await getDrawKey(2, ['gpt-image-2'])
+    await getDrawKey(2, ['gpt-image-2'], 'gpt-image-2')
     expect(fetchTokenKey).toHaveBeenCalledTimes(2)
   })
 
   test('a disabled drawing token is reported instead of replaced', async () => {
     vi.mocked(searchApiKeys).mockResolvedValue(page([token({ status: 2 })]))
 
-    await expect(getDrawKey(1, ['gpt-image-2'])).rejects.toThrow('disabled')
+    await expect(getDrawKey(1, ['gpt-image-2'], 'gpt-image-2')).rejects.toThrow(
+      'disabled'
+    )
     expect(createApiKey).not.toHaveBeenCalled()
   })
 
@@ -132,17 +147,116 @@ describe('getDrawKey', () => {
       )
       .mockResolvedValueOnce({ success: true, data: { key: 'of-b' } })
 
-    const forA = getDrawKey(1, ['gpt-image-2'])
+    const forA = getDrawKey(1, ['gpt-image-2'], 'gpt-image-2')
     await vi.waitFor(() => expect(fetchTokenKey).toHaveBeenCalledTimes(1))
     useAuthStore.getState().auth.reset()
     signIn(2)
 
-    await expect(getDrawKey(2, ['gpt-image-2'])).resolves.toBe('sk-of-b')
+    await expect(getDrawKey(2, ['gpt-image-2'], 'gpt-image-2')).resolves.toBe(
+      'sk-of-b'
+    )
     releaseA({ success: true, data: { key: 'of-a' } })
     await expect(forA).rejects.toThrow('account changed')
     expect(
       JSON.parse(localStorage.getItem(STORAGE_KEYS.key) ?? '')
     ).toMatchObject({ uid: 2, key: 'sk-of-b' })
+  })
+})
+
+/*
+ * The kept key's token is checked for the model before a picture goes out:
+ * one made before the account had the model would be turned down (403) on
+ * its first use. The picture is still sent once; the key is not revealed
+ * again.
+ */
+describe('the model is on the token before the picture goes out', () => {
+  const keep = (allows?: string[] | null) =>
+    localStorage.setItem(
+      STORAGE_KEYS.key,
+      JSON.stringify({ uid: 1, id: 7, key: 'sk-kept', allows })
+    )
+  const kept = () =>
+    JSON.parse(localStorage.getItem(STORAGE_KEYS.key) ?? 'null') as {
+      key: string
+      allows?: string[] | null
+    } | null
+
+  beforeEach(() => {
+    vi.mocked(updateApiKey).mockResolvedValue({ success: true })
+  })
+
+  test('a token seen to allow the model: the kept key, nothing asked', async () => {
+    keep(['gpt-image-2', 'gpt-image-2.6'])
+    await expect(
+      getDrawKey(1, ['gpt-image-2', 'gpt-image-2.6'], 'gpt-image-2.6')
+    ).resolves.toBe('sk-kept')
+    expect(searchApiKeys).not.toHaveBeenCalled()
+    expect(updateApiKey).not.toHaveBeenCalled()
+  })
+
+  test('a token from before the account had the model: the model is added first, the same key is used', async () => {
+    keep(['gpt-image-2'])
+    vi.mocked(searchApiKeys).mockResolvedValue(page([token({})]))
+    await expect(
+      getDrawKey(1, ['gpt-image-2', 'gpt-image-2.6'], 'gpt-image-2.6')
+    ).resolves.toBe('sk-kept')
+    expect(updateApiKey).toHaveBeenCalledTimes(1)
+    expect(updateApiKey).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 7,
+        model_limits: 'gpt-image-2,gpt-image-2.6',
+      })
+    )
+    expect(fetchTokenKey).not.toHaveBeenCalled()
+    expect(kept()?.allows).toEqual(['gpt-image-2', 'gpt-image-2.6'])
+
+    // the next picture asks nothing
+    vi.mocked(searchApiKeys).mockClear()
+    await getDrawKey(1, ['gpt-image-2', 'gpt-image-2.6'], 'gpt-image-2.6')
+    expect(searchApiKeys).not.toHaveBeenCalled()
+  })
+
+  test('a key kept before the list was: looked at once, then known', async () => {
+    keep(undefined)
+    vi.mocked(searchApiKeys).mockResolvedValue(
+      page([token({ model_limits: 'gpt-image-2,gpt-image-2.6' })])
+    )
+    await getDrawKey(1, ['gpt-image-2', 'gpt-image-2.6'], 'gpt-image-2')
+    expect(searchApiKeys).toHaveBeenCalledTimes(1)
+    expect(updateApiKey).not.toHaveBeenCalled()
+    expect(kept()?.allows).toEqual(['gpt-image-2', 'gpt-image-2.6'])
+  })
+
+  test('a token without a model list allows any model', async () => {
+    keep(undefined)
+    vi.mocked(searchApiKeys).mockResolvedValue(
+      page([token({ model_limits_enabled: false, model_limits: '' })])
+    )
+    await getDrawKey(1, ['gpt-image-2'], 'gpt-image-2')
+    expect(kept()?.allows).toBeNull()
+    vi.mocked(searchApiKeys).mockClear()
+    await getDrawKey(1, ['gpt-image-2', 'gpt-image-3'], 'gpt-image-3')
+    expect(searchApiKeys).not.toHaveBeenCalled()
+  })
+
+  test('the kept token was deleted: a new one is made and revealed', async () => {
+    keep(['gpt-image-2'])
+    vi.mocked(searchApiKeys)
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page([token({ id: 8 })]))
+    vi.mocked(createApiKey).mockResolvedValue({ success: true })
+    await expect(
+      getDrawKey(1, ['gpt-image-2', 'gpt-image-2.6'], 'gpt-image-2.6')
+    ).resolves.toBe('sk-secret')
+    expect(createApiKey).toHaveBeenCalledTimes(1)
+  })
+
+  test('the visit’s check keeps what the token allows', async () => {
+    keep(undefined)
+    vi.mocked(searchApiKeys).mockResolvedValue(page([token({})]))
+    await syncDrawToken(1, ['gpt-image-2', 'gpt-image-2.6'])
+    expect(kept()?.allows).toEqual(['gpt-image-2', 'gpt-image-2.6'])
   })
 })
 

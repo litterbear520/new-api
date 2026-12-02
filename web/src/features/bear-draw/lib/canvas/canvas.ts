@@ -41,7 +41,7 @@ import { createMinimap } from './minimap'
 import { createNodes } from './nodes'
 import { createObjects } from './objects'
 import { createPointer } from './pointer'
-import { contentBounds, measure } from './query'
+import { contentBounds, measure, toWorld } from './query'
 import { createReconcile } from './reconcile'
 import { createRename } from './rename'
 import { createSelection } from './selection'
@@ -273,6 +273,8 @@ export function createCanvas(
     fx.commitText()
     fx.flushCamera()
     fx.endPicture()
+    // A reference being picked is not picked.
+    if (c.pick) fx.cancelPick()
     c.dialog?.close()
     for (const n of c.nodes.values()) fx.syncAdjusted(n, true)
     c.alive = false
@@ -329,6 +331,9 @@ export function createCanvas(
     },
     compare: (a, b) => fx.compare(a, b, true),
     closeCompare: () => fx.closeCompare(),
+    pickPicture: () => fx.pickReference(),
+    cancelPick: () => fx.cancelPick(),
+    viewCenter: () => toWorld(c, { x: c.W / 2, y: c.H / 2 }),
     clearMarks: (id) => fx.clearMarks(id),
     setMinimap: (on) => fx.setMini(!!on),
     toast: (message, ms) => fx.toast(message, ms),

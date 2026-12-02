@@ -28,11 +28,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useMoney } from '@/features/draw/hooks/use-money'
-import { useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { IMAGE_MODEL_META } from '../../constants'
 import type { GalleryItem } from '../../data/gallery'
 import { estimatePicture } from '../../lib/engine'
+import { autoImageModel } from '../../lib/image-model'
+import { picturesEnv } from '../../lib/pictures'
 import { ModelIcon } from '../model-icon'
 import { foreignModel } from './gallery-item'
 import { GalleryPrompt } from './gallery-prompt'
@@ -102,7 +103,8 @@ function Body(props: {
 }) {
   const { t } = useTranslation()
   const money = useMoney()
-  const model = useBearDrawStore((s) => s.prefs.image)
+  // 自动: what the home composer draws with until a model is picked
+  const model = autoImageModel(picturesEnv()?.imageModels ?? [])
   const it = props.item
   const usd = estimatePicture(model, {
     edit: it.needsPhoto,

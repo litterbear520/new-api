@@ -42,3 +42,13 @@ describe('classifyError', () => {
     ).toBe('balance')
   })
 })
+
+describe('a model the account may not use is not the token', () => {
+  test('403 Model not allowed is not a token problem; a token without the model is', () => {
+    expect(classifyError(403, 'Model not allowed')).not.toBe('auth')
+    expect(classifyError(403, '该令牌无权访问模型 gpt-image-2')).toBe('auth')
+    expect(classifyError(403, 'This token has no access to model x')).toBe(
+      'auth'
+    )
+  })
+})

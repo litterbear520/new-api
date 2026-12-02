@@ -1,0 +1,205 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/*
+ * 图像生成器 over the canvas (components/canvas/image-generator.tsx),
+ * loaded with it. Solid, as the canvas's other panels.
+ */
+.bd-gen {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  gap: 10px;
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100% - 140px);
+  overflow: auto;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  transform: translate(-50%, -50%);
+  background: var(--bd-s2);
+  color: var(--bd-ink);
+  font-size: 13px;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--bd-ink) 8%, transparent),
+    0 16px 40px -12px rgb(15 23 42 / 0.28);
+}
+.bd-gen[hidden] {
+  display: none;
+}
+.bd-gen-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.bd-gen-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bd-ink2);
+}
+.bd-gen-x:hover {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-gen-x svg {
+  width: 16px;
+  height: 16px;
+}
+.bd-gen-refs {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bd-gen-add:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Beside the 参考图 button once it is off: why it is. */
+.bd-gen-full {
+  align-self: center;
+  flex: 1 1 64px;
+  min-width: 0;
+  color: var(--bd-ink3);
+  font-size: 12px;
+}
+.bd-gen-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1;
+  display: grid;
+  min-width: 168px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bd-s2);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--bd-ink) 10%, transparent),
+    0 10px 30px -8px rgb(15 23 42 / 0.25);
+}
+.bd-gen-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bd-ink);
+  font-size: 13px;
+  text-align: left;
+}
+.bd-gen-menu button:hover,
+.bd-gen-menu button:focus-visible {
+  background: var(--bd-hov);
+}
+.bd-gen-menu svg {
+  width: 16px;
+  height: 16px;
+  color: var(--bd-ink2);
+}
+.bd-gen-ta {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  max-height: 40vh;
+  padding: 4px 2px;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+/* Over the page's ring (base.css): the panel is the field. */
+.bd-gen .bd-gen-ta:focus-visible {
+  outline: none;
+}
+.bd-gen-ta::placeholder {
+  color: var(--bd-ink3);
+}
+.bd-gen-f {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+}
+/* Level with 开始画 (32 px) while the end wraps under it. */
+.bd-gen-f > .bd-chip {
+  margin-top: 1px;
+}
+.bd-gen-f > .bd-lowbal {
+  margin-top: 2px;
+}
+.bd-gen .bd-gen-f > .bd-chip {
+  gap: 4px;
+  padding: 0 8px;
+}
+/*
+ * What is sent, then 开始画, at the end of the row. Short of room, what is
+ * sent goes under 开始画 (wrap-reverse) whole, never cut: the row keeps 比例,
+ * the model and 开始画.
+ */
+.bd-gen-end {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px 4px;
+}
+.bd-gen-sent {
+  margin-left: auto;
+  padding: 0 2px;
+  color: var(--bd-ink3);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: right;
+}
+.bd-gen-go {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bd-ink);
+  color: var(--bd-s2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bd-gen-go:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.bd-gen-note {
+  margin: 0;
+  color: var(--bd-danger, var(--bd-ink2));
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}

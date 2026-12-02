@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type {
   CanvasGroup,
   CanvasNode,
+  ImageItem,
   Item,
   Message,
   NodeStatus,
@@ -204,6 +205,24 @@ export function settleProject(p: Project): Project {
   }
   if (scene !== p.scene) changed = true
   return changed ? { ...p, messages, scene } : p
+}
+
+/**
+ * A waiting 图像生成器 picture: one request in the memory of the tab that
+ * sent it, which no record holds. It is stored first once it is drawn.
+ */
+export const waitsInMemory = (it: Item): it is ImageItem =>
+  it.kind === 'image' && it.status === 'pending' && it.meta.generator === true
+
+/**
+ * The project as it is stored, without what lasts only in a tab's memory.
+ * A record from before this rule loses its waiting 图像生成器 picture when
+ * read: that request died with its page.
+ */
+export function storedForm(p: Project): Project {
+  const keep = p.scene.items.filter((it) => !waitsInMemory(it))
+  if (keep.length === p.scene.items.length) return p
+  return { ...p, scene: { ...p.scene, items: keep } }
 }
 
 type Fields = Record<string, unknown>
@@ -466,9 +485,10 @@ export function nextRev(
 }
 
 /**
- * Stores `p` if the stored record is still version `expected`; otherwise
- * changes nothing and hands back the stored copy. Reading and writing
- * happen in one transaction, so two tabs can't both pass the check.
+ * Stores `p` (its storedForm) if the stored record is still version
+ * `expected`; otherwise changes nothing and hands back the stored copy.
+ * Reading and writing happen in one transaction, so two tabs can't both
+ * pass the check.
  */
 export async function saveProject(
   uid: number,
@@ -481,14 +501,15 @@ export async function saveProject(
   let result = null as SaveResult | null
   // Read in the transaction, made a project after it (that may load code).
   let newer: StoredProject | undefined
+  const kept = storedForm(p)
   const read = store.get(p.id)
   read.addEventListener('success', () => {
     const row = read.result as StoredProject | undefined
     const rev = nextRev(row, expected)
     if (rev != null) {
-      const { groups, nodes } = legacyFromScene(p.scene)
+      const { groups, nodes } = legacyFromScene(kept.scene)
       store.put({
-        ...p,
+        ...kept,
         groups,
         nodes,
         legacySum: legacySum(groups, nodes),

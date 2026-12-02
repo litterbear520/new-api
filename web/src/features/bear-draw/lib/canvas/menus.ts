@@ -237,7 +237,7 @@ export function createMenus(c: Ctx) {
       const r = b.getBoundingClientRect()
       const anchor = { x: r.left - c.rect.left, y: r.top - c.rect.top }
       c.fx.act(k === 'bg' ? 'background' : 'layers', { anchor })
-    }
+    } else if (k === 'generator') c.fx.act('generator', {})
   })
 
   return { closeMenu, openMenu }

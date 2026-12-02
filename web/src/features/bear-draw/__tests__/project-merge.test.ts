@@ -23,6 +23,7 @@ import {
   appendImages,
   deleteImage,
   frame,
+  image,
   images,
   imagesIn,
   type NewImage,
@@ -31,9 +32,11 @@ import {
 import {
   CONFLICT,
   mergeOrder,
+  mergeOverStored,
   mergeProjects,
   mergeScenes,
   ownChanges,
+  rebase,
 } from '../lib/project-merge'
 import { emptyHistory, push, undo } from '../lib/scene/history'
 import { layoutFrame } from '../lib/scene/layout'
@@ -595,6 +598,191 @@ describe('the order of a merged list (mergeOrder)', () => {
       if (which < 0.33) lead = mine
       if (which > 0.66) lead = theirs
       expect(old(out ?? []), label).toEqual(old(lead))
+    }
+  })
+})
+
+describe('money spent in two tabs on every path of a merge (I)', () => {
+  /** A seeded stream of numbers in [0, 1): no property library here. */
+  function numbers(seed: number) {
+    let a = seed >>> 0
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0
+      let t = Math.imul(a ^ (a >>> 15), 1 | a)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
+  // neon--break-two-tab-rebase-cost (the rebase part)
+  test('rebase adds what the other tab spent', () => {
+    const at = (cost: number) => ({ ...base, cost })
+    expect(rebase(at(0), at(0.02), at(0.03)).cost).toBe(0.05)
+  })
+
+  test('any spending on both sides: the start plus both, whichever side comes first', () => {
+    const next = numbers(20261202)
+    const dollars = () => Math.round(next() * 100000) / 1000
+    for (let i = 0; i < 500; i++) {
+      const start = { ...base, cost: dollars() }
+      const spentHere = dollars()
+      const spentThere = dollars()
+      // the other fields change too, on one side or the other
+      const mine: Project = {
+        ...start,
+        cost: start.cost + spentHere,
+        title: next() < 0.5 ? start.title : `mine ${i}`,
+        updatedAt: 2,
+      }
+      const theirs: Project = {
+        ...start,
+        cost: start.cost + spentThere,
+        scene:
+          next() < 0.5 ? start.scene : { ...start.scene, background: '#fff' },
+        updatedAt: 3,
+      }
+      const want = start.cost + spentHere + spentThere
+      const merged = mergeProjects(start, mine, theirs)
+      const swapped = mergeProjects(start, theirs, mine)
+      expect(merged?.cost).toBeCloseTo(want, 9)
+      expect(swapped?.cost).toBeCloseTo(want, 9)
+      expect(rebase(start, mine, theirs).cost).toBeCloseTo(want, 9)
+      expect(rebase(start, theirs, mine).cost).toBeCloseTo(want, 9)
+      // a merged save stored while this tab spent more (adoptMerged)
+      const later = dollars()
+      const latest = { ...mine, cost: mine.cost + later }
+      expect(rebase(mine, latest, merged as Project).cost).toBeCloseTo(
+        want + later,
+        9
+      )
+    }
+  })
+})
+
+describe('a save over another tab’s: only what both changed is theirs (second review 1)', () => {
+  function numbers(seed: number) {
+    let a = seed >>> 0
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0
+      let t = Math.imul(a ^ (a >>> 15), 1 | a)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
+  test('two new titles: theirs stays, the picture drawn here and both sides’ money stay', () => {
+    const start = { ...base, title: 'start', cost: 0, scene: canvas() }
+    const mine = {
+      ...start,
+      title: 'A',
+      cost: 0.0315,
+      scene: canvas(node('g1', { meta: { generator: true } })),
+    }
+    const theirs = { ...start, title: 'B' }
+    expect(mergeProjects(start, mine, theirs)).toBeNull()
+    const { project, lost } = mergeOverStored(start, mine, theirs)
+    expect(lost).toBe(true)
+    expect(project.title).toBe('B')
+    expect(images(project.scene).map((n) => [n.id, n.status])).toEqual([
+      ['g1', 'ready'],
+    ])
+    expect(project.cost).toBe(0.0315)
+  })
+
+  test('any titles, canvas objects and money on both sides: what this tab drew stays, money adds up', () => {
+    const next = numbers(20261202)
+    const pick = <T>(list: readonly T[]) =>
+      list[Math.floor(next() * list.length)]
+    const dollars = () => Math.round(next() * 100000) / 1000
+    for (let i = 0; i < 400; i++) {
+      const shapes = [1, 2, 3].map((k) => shapeItem(`s${k}`, { x: k * 300 }))
+      // a chat picture waiting in the stored copy, or none (the 图像生成器's
+      // waiting picture is in no record)
+      const chat = next() < 0.5
+      const waiting = node('c1', { status: 'pending', img: undefined })
+      const start: Project = {
+        ...base,
+        title: 'start',
+        cost: dollars(),
+        scene: settleScene(canvas(...shapes, ...(chat ? [waiting] : []))),
+      }
+      const drawn = chat
+        ? node('c1', { img: { id: 'img-c1', w: 100, h: 100 } })
+        : node('g1', {
+            img: { id: 'img-g1', w: 100, h: 100 },
+            meta: { generator: true },
+          })
+      /** One side's changes: a title, moved, added or deleted shapes, money. */
+      const side = (name: string, own: Item[]) => {
+        const kept = start.scene.items.flatMap((it): Item[] => {
+          if (it.kind !== 'shape') return [it]
+          const r = next()
+          if (r < 0.2) return []
+          if (r < 0.5) return [{ ...it, x: it.x + 1 + Math.floor(next() * 50) }]
+          return [it]
+        })
+        const added = next() < 0.5 ? [shapeItem(`${name}-new`)] : []
+        const items: Item[] = [...kept, ...added, ...own]
+        return {
+          ...start,
+          title: pick([start.title, `${name} title`, 'same title']),
+          cost: start.cost + dollars(),
+          scene: settleScene(canvas(...items)),
+        }
+      }
+      const mineSide = side('mine', [])
+      const mine: Project = {
+        ...mineSide,
+        // this tab's picture is done: finished in place, or added
+        scene: settleScene({
+          ...mineSide.scene,
+          items: chat
+            ? mineSide.scene.items.map((it) => (it.id === 'c1' ? drawn : it))
+            : [...mineSide.scene.items, drawn],
+        }),
+      }
+      // the other tab may move the waiting picture, never sees it drawn
+      const theirsSide = side('theirs', [])
+      const theirs: Project = {
+        ...theirsSide,
+        scene: settleScene({
+          ...theirsSide.scene,
+          items: theirsSide.scene.items.map((it) =>
+            it.id === 'c1' && next() < 0.5 ? { ...it, x: it.x + 7 } : it
+          ),
+        }),
+      }
+      const label = `case ${i}: ${mine.title} | ${theirs.title}`
+      const { project, lost } = mergeOverStored(start, mine, theirs)
+      const kept = image(project.scene, drawn.id)
+      expect(kept?.status, label).toBe('ready')
+      expect(kept?.img?.id, label).toBe(drawn.img?.id)
+      expect(project.cost, label).toBeCloseTo(
+        mine.cost + theirs.cost - start.cost,
+        9
+      )
+      // a title both changed differently is theirs; one side's change stays
+      const both =
+        mine.title !== start.title &&
+        theirs.title !== start.title &&
+        mine.title !== theirs.title
+      if (both) expect(project.title, label).toBe(theirs.title)
+      else {
+        const want = theirs.title !== start.title ? theirs.title : mine.title
+        expect(project.title, label).toBe(want)
+      }
+      // nothing either side added is lost
+      for (const it of [...mine.scene.items, ...theirs.scene.items]) {
+        if (!start.scene.items.some((x) => x.id === it.id)) {
+          expect(
+            project.scene.items.some((x) => x.id === it.id),
+            `${label}: ${it.id}`
+          ).toBe(true)
+        }
+      }
+      if (!both) {
+        expect(lost, label).toBe(mergeProjects(start, mine, theirs) === null)
+      }
     }
   })
 })

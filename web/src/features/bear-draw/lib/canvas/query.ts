@@ -106,6 +106,10 @@ export function selNode(c: Ctx): NodeRec | null {
   return c.nodes.get(firstOf(c.sel) ?? '') ?? null
 }
 
+/** Whether 实际生图提示词 has something to show for this picture. */
+export const hasSentPrompt = (c: Ctx, n: NodeRec): boolean =>
+  c.o.sentPrompt?.(n.it) ?? n.it.meta.sent != null
+
 /** The picture the 圈选 tool works on: one selected, finished picture. */
 export function markNode(c: Ctx): NodeRec | null {
   const n = selNode(c)

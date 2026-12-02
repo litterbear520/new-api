@@ -31,6 +31,7 @@ import {
   drawnRect,
   firstOf,
   gRect,
+  hasSentPrompt,
   pictureBarGap,
   selNode,
   sRect,
@@ -56,8 +57,9 @@ export function imageActions(L: CanvasLabels): ActionSpec[] {
   ]
 }
 
-function failedActions(L: CanvasLabels): ActionSpec[] {
-  return [
+/** A failed picture: 重试, what its request sent, 删除. */
+function failedActions(L: CanvasLabels, sent: boolean): ActionSpec[] {
+  const list: ActionSpec[] = [
     {
       id: 'retry',
       label: L.retry,
@@ -65,14 +67,24 @@ function failedActions(L: CanvasLabels): ActionSpec[] {
       primary: true,
       statuses: ['failed'],
     },
-    {
-      id: 'delete',
-      label: L.delete,
-      icon: ICONS.trash,
+  ]
+  if (sent) {
+    list.push({
+      id: 'sent-prompt',
+      label: L.sentPrompt,
+      icon: ICONS.type,
       iconOnly: true,
       statuses: ['failed'],
-    },
-  ]
+    })
+  }
+  list.push({
+    id: 'delete',
+    label: L.delete,
+    icon: ICONS.trash,
+    iconOnly: true,
+    statuses: ['failed'],
+  })
+  return list
 }
 
 /**
@@ -182,7 +194,9 @@ function allActions(c: Ctx, kind: SelectionKind): ActionSpec[] {
       // uploads have no description to copy
       (a.id !== 'copy-prompt' || Boolean(meta.prompt))
   )
-  if (!list.length && n.status === 'failed') return failedActions(c.L)
+  if (!list.length && n.status === 'failed') {
+    return failedActions(c.L, hasSentPrompt(c, n))
+  }
   return list
 }
 

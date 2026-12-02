@@ -23,13 +23,14 @@ import { useTranslation } from 'react-i18next'
 
 import { Tip } from '@/features/draw/components/tip'
 import { useMoney } from '@/features/draw/hooks/use-money'
-import { useBearDrawStore } from '@/stores/bear-draw-store'
 
-import { useBearDrawEnv } from '../../hooks/use-env'
+import { type ImageModelOption, useBearDrawEnv } from '../../hooks/use-env'
 import { estimatePicture } from '../../lib/engine'
+import type { ImageModelPick } from '../../lib/image-model'
 import type { Ratio } from '../../types'
 import { PlusMenu } from './bar-menus'
 import { EffortMenu } from './effort-menu'
+import { ImageModelMenu } from './image-model-menu'
 import { RatioMenu } from './ratio-menu'
 
 type BarProps = {
@@ -42,6 +43,12 @@ type BarProps = {
   /** The ratio picked for this message. */
   ratio: Ratio
   onRatio: (ratio: Ratio) => void
+  imageModels: ImageModelOption[]
+  /** The picked image model; null: 自动. */
+  imagePick: ImageModelPick
+  onImagePick: (pick: ImageModelPick) => void
+  /** What a picture sent now is drawn with. */
+  imageModel: string
   taRef: RefObject<HTMLTextAreaElement | null>
   onUpload: () => void
   onSkill: () => void
@@ -51,14 +58,13 @@ type BarProps = {
 }
 
 /** Below $1 a small amber pill next to send says so and links to the wallet. */
-function LowBalance() {
+export function LowBalance(props: { model: string }) {
   const { t } = useTranslation()
   const money = useMoney()
   const env = useBearDrawEnv()
-  const model = useBearDrawStore((s) => s.prefs.image)
   const balance = env.balanceUsd
   if (balance == null || balance >= 1) return null
-  const each = estimatePicture(model, {
+  const each = estimatePicture(props.model, {
     edit: false,
     refs: 0,
     transparent: false,
@@ -79,7 +85,10 @@ function LowBalance() {
   )
 }
 
-/** Under the text: + and the ratio on the left; thinking effort and send on the right. */
+/**
+ * Under the text: +, the ratio and the image model on the left; thinking
+ * effort and send on the right.
+ */
 export function ComposerBar(props: BarProps) {
   const { t } = useTranslation()
   return (
@@ -97,10 +106,16 @@ export function ComposerBar(props: BarProps) {
           onChange={props.onRatio}
           finalFocus={props.taRef}
         />
+        <ImageModelMenu
+          models={props.imageModels}
+          pick={props.imagePick}
+          onPick={props.onImagePick}
+          finalFocus={props.taRef}
+        />
       </div>
       <div className='bd-comp-r'>
         <EffortMenu />
-        <LowBalance />
+        <LowBalance model={props.imageModel} />
         <Tip
           label={
             props.busy

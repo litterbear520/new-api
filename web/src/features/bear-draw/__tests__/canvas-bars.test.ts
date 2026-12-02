@@ -64,6 +64,7 @@ describe('the tool bar', () => {
       'select',
       'hand',
       'mark',
+      'generator',
       'upload',
       'frame',
       'rect',

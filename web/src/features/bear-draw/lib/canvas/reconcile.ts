@@ -195,7 +195,7 @@ export function createReconcile(c: Ctx) {
       if (c.sel.delete(id)) unselected = true
       if (c.hoverId === id) c.hoverId = null
       if (c.hoverG === id) c.hoverG = null
-      if (c.pick === id) c.fx.cancelPick()
+      if (c.pick?.kind === 'compare' && c.pick.id === id) c.fx.cancelPick()
       if (c.renaming?.g.id === id) c.renaming = null
       if (c.editing?.id === id) {
         // Its element went with it: what was typed has nothing to go to.

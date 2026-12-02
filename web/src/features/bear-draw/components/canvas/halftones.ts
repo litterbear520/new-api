@@ -31,6 +31,9 @@ type Entry = { ht: HalftoneHandle; startedAt?: number }
 
 /** An edit of a picture (edits take longer, so the words differ). */
 function isEdit(p: Project, nodeId: string): boolean {
+  // The 图像生成器's has no message: what it sent says.
+  const n = image(p.scene, nodeId)
+  if (n?.meta.generator) return (n.meta.sent?.pictures ?? 0) > 0
   for (const m of p.messages) {
     if (m.role !== 'agent') continue
     for (const part of m.parts) {

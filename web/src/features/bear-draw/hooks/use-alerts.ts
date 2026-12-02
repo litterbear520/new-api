@@ -30,7 +30,7 @@ import {
   type TabBadge,
 } from '@/features/draw/lib/alerts'
 import { formatClock } from '@/features/draw/lib/reveal'
-import { useBearDrawStore } from '@/stores/bear-draw-store'
+import { busyHere, useBearDrawStore } from '@/stores/bear-draw-store'
 import { useDrawDotStore } from '@/stores/draw-dot-store'
 
 import { onPictureFinished } from '../lib/engine'
@@ -68,10 +68,7 @@ function drawingStarts(projects: Project[]): number[] {
 
 function busy(): boolean {
   const s = useBearDrawStore.getState()
-  return (
-    drawingStarts(s.projects).length > 0 ||
-    Object.values(s.live).some((l) => l.phase !== 'wait')
-  )
+  return drawingStarts(s.projects).length > 0 || busyHere()
 }
 
 /** Used by the page: starts the alerts, keeps the sidebar dot off, tracks the open project. */
@@ -169,11 +166,18 @@ function startAlerts() {
       const prefs = readAlertPrefs()
       if (prefs.sound) chime(e.ok)
       if (prefs.notify) {
+        let body = `${title} · ${e.label}`
+        if (!e.ok) {
+          // A notification holds no link: the usage log by its name.
+          body = e.maybeCharged
+            ? t('May have been charged; see the usage log', {
+                log: t('Usage logs'),
+              })
+            : t('You were not charged. Come back and try again.')
+        }
         showNotification(
           e.ok ? t('Done drawing') : t('This picture was not drawn'),
-          e.ok
-            ? `${title} · ${e.label}`
-            : t('You were not charged. Come back and try again.'),
+          body,
           e.nodeId,
           () => p && openProject(p.id)
         )

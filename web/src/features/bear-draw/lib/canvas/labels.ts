@@ -65,6 +65,9 @@ export type CanvasLabels = {
   editText: string
   upload: string
   uploadTip: string
+  /** 图像生成器 on the tools bar: its name, and its tip saying what it does. */
+  generator: string
+  generatorTip: string
   minimap: string
   export: string
   background: string
@@ -79,6 +82,8 @@ export type CanvasLabels = {
   compareSource: string
   download: string
   copyPrompt: string
+  /** 实际生图提示词: what the image model was sent. */
+  sentPrompt: string
   more: string
   retry: string
   delete: string
@@ -119,6 +124,8 @@ export type CanvasLabels = {
   promptCopied: string
   copyFailed: string
   pickToCompare: string
+  /** Picking a reference for the 图像生成器 (从画布选择). */
+  pickReference: string
   deleteSet: string
   downloadCount: (count: number) => string
   viewThese: string
@@ -224,6 +231,9 @@ export const DEFAULT_LABELS: CanvasLabels = {
   editText: 'Edit text',
   upload: 'Upload pictures',
   uploadTip: 'Upload pictures · or drop them on the canvas',
+  generator: 'Draw one directly',
+  generatorTip:
+    'Draw one directly · as written, on the canvas, not in the chat',
   minimap: 'Minimap',
   export: 'Export',
   background: 'Background',
@@ -238,6 +248,7 @@ export const DEFAULT_LABELS: CanvasLabels = {
   compareSource: 'Compare with original',
   download: 'Download',
   copyPrompt: 'Copy description',
+  sentPrompt: 'Prompt sent to the image model',
   more: 'More',
   retry: 'Retry',
   delete: 'Delete',
@@ -277,6 +288,8 @@ export const DEFAULT_LABELS: CanvasLabels = {
   promptCopied: 'Description copied',
   copyFailed: 'Copy failed; please copy it by hand',
   pickToCompare: 'Click another picture to compare · Esc to cancel',
+  pickReference:
+    'Click a picture on the canvas to use as a reference · Esc to cancel',
   deleteSet: 'Delete this set',
   downloadCount: (count) => `Download ${count}`,
   viewThese: 'View these',

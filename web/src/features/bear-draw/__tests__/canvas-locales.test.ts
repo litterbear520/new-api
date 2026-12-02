@@ -48,7 +48,7 @@ function labelKeys(): string[] {
   return keys
 }
 
-/** What the panels and the toolbar's controls say (canvas-panels, canvas-object-bar). */
+/** What the panels and the toolbar's controls say (canvas-panels, canvas-object-bar, image-generator). */
 const PAGE_KEYS = [
   'Layers',
   'No objects yet',
@@ -82,6 +82,24 @@ const PAGE_KEYS = [
   'X position',
   'Y position',
   'Rotation',
+  // 图像生成器 (image-generator.tsx)
+  'Draw one directly',
+  'Write the picture you want; it is drawn exactly as written',
+  'Reference pictures',
+  'Reference picture {{n}}',
+  'Remove reference picture {{n}}',
+  'Upload pictures',
+  'Pick from the canvas',
+  'At most {{count}} reference pictures',
+  'Low quality',
+  'Medium quality',
+  'High quality',
+  'PNG · {{quality}} · 1 picture',
+  'Generate 1 picture',
+  'Generate · ≈{{cost}}',
+  'Drawing…',
+  'Start drawing ({{keys}})',
+  'This account has no image model, so nothing can be drawn here.',
 ]
 
 /** The same as English there, and right: by language, key → why. */
@@ -150,5 +168,105 @@ describe('the canvas in 7 languages', () => {
         expect(words[k]).toMatch(new RegExp(`\\s\\(${letter}\\)$`))
       }
     }
+  })
+})
+
+/*
+ * The image model, 直接画一张 and failure words as the user picked them
+ * (12-02): this page says 画, not 出图, 生图 or 生成; 扣钱, not 扣款; and
+ * 你的账号. Traditional Chinese follows; the usage log has a place for its
+ * link in every language.
+ */
+describe('the drawing words as picked (12-02)', () => {
+  const PICKED: Record<string, string> = {
+    'Image model': '画图模型',
+    'Image model: {{name}}': '画图模型：{{name}}',
+    'Only the model you pick is used. If it cannot draw a picture, that picture fails and is not charged.':
+      '选了哪个就只用哪个，画不出来不会自动换，也不扣钱。',
+    'Draw one directly': '直接画一张',
+    'Draw one directly · as written, on the canvas, not in the chat':
+      '直接画一张 · 按原话画在画布上，不进对话',
+    'Write the picture you want; it is drawn exactly as written':
+      '写下想画的画面，按原话直接画',
+    'Generate · ≈{{cost}}': '开始画 · ≈{{cost}}',
+    'Generate 1 picture': '开始画 1 张',
+    'Drawing…': '正在画…',
+    'This account has no image model, so nothing can be drawn here.':
+      '你的账号还没有可用的画图模型，暂时不能画图。',
+    'Prompt sent to the image model': '发给模型的提示词',
+    'The full text the image model received for this picture.':
+      '画这张图时发给画图模型的全文。',
+    Sent: '已发送',
+    'Not sent': '未发送',
+    'This request was never sent, so nothing was charged. Below is what it would have sent.':
+      '这次请求没发出去，没扣钱。下面是本来要发的全文。',
+    'Timed out or the connection dropped; this picture was not drawn':
+      '超时或网络中断，没收到这张图',
+    'This account cannot use this image model; pick another one':
+      '你的账号不能用这个画图模型，换一个试试',
+    'The drawing token had expired; try again':
+      '画图凭证过期了，已自动更新，再试一次就行',
+    'Not charged': '没扣钱',
+    'May have been charged; see the usage log': '是否扣钱请到「{{log}}」确认',
+    'This project was also changed in another tab. Where both changed the same thing, that tab’s change was kept; your other changes are kept.':
+      '这个项目在另一个标签页也改过，改到同一处的以那边为准，其他改动都保留了。',
+    'Default · {{name}}': '默认 · {{name}}',
+    '{{count}} attached': '{{count}} 张',
+  }
+  const chinese = zh.translation as Record<string, string>
+
+  test('Chinese says them as picked', () => {
+    const shown = Object.fromEntries(
+      Object.keys(PICKED).map((k) => [k, chinese[k]])
+    )
+    expect(shown).toEqual(PICKED)
+  })
+
+  test('Traditional Chinese has each of them, none in English or Simplified', () => {
+    const tw = zhTW.translation as Record<string, string>
+    for (const k of Object.keys(PICKED)) {
+      expect(tw[k], k).toBeTruthy()
+      expect(tw[k], k).not.toBe(english[k])
+    }
+    expect(tw['Draw one directly']).toBe('直接畫一張')
+    expect(tw['Not charged']).toBe('沒扣錢')
+  })
+
+  test('none of them says 出图, 生图, 生成 or 扣款', () => {
+    const said = Object.values(PICKED).filter((w) =>
+      /出图|生图|生成|扣款/.test(w)
+    )
+    expect(said).toEqual([])
+  })
+
+  test('the usage log has one place for its link in all 7 languages', () => {
+    const KEY = 'May have been charged; see the usage log'
+    for (const file of [en, zh, ...Object.values(LOCALES)]) {
+      const words = (file.translation as Record<string, string>)[KEY]
+      expect(words.split('{{log}}'), words).toHaveLength(2)
+    }
+  })
+
+  test('the keys renamed with their meaning are gone', () => {
+    for (const file of [en, zh, ...Object.values(LOCALES)]) {
+      expect(file.translation).not.toHaveProperty(['Image generator'])
+      expect(file.translation).not.toHaveProperty([
+        'What shall we create today?',
+      ])
+    }
+  })
+
+  test('the meanings that changed changed in English too', () => {
+    expect(
+      english[
+        'Only the model you pick is used. If it cannot draw a picture, that picture fails and is not charged.'
+      ]
+    ).toMatch(/no other model/)
+    expect(
+      english['Timed out or the connection dropped; this picture was not drawn']
+    ).toMatch(/did not arrive/)
+    expect(english['The drawing token had expired; try again']).toMatch(
+      /renewed/
+    )
   })
 })

@@ -520,10 +520,14 @@ For commercial licensing, please contact support@quantumnous.com
   height: 16px;
   color: var(--bd-ink);
 }
-.bd-model-chip > span:not(.bc-micon) {
+.bd-model-chip > :is(span, b):not(.bc-micon) {
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.bd-model-chip > b {
+  color: var(--bd-ink);
+  font-weight: 600;
 }
 /* ModelIcon (features/bear-chat) outside the chat page */
 :is(.bd, .bd-pop) .bc-micon {

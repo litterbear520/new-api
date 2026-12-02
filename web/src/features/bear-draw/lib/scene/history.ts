@@ -72,9 +72,10 @@ export type Conflict =
 /**
  * What an object that undo or redo puts back should be now. A picture still
  * drawing when it was deleted may have finished since; the engine could not
- * write to an object that was gone, so only the caller knows.
+ * write to an object that was gone, so only the caller knows. Null: it
+ * cannot come back (its request was cancelled when it was deleted).
  */
-export type CaughtUp = (item: Item) => Item
+export type CaughtUp = (item: Item) => Item | null
 
 export type Applied = {
   history: History
@@ -274,9 +275,11 @@ function putBack(
   for (let i = to.items.length - 1; i >= 0; i--) {
     const t = to.items[i]
     if (from.has(t.id) || here.has(t.id)) continue
+    const back = caughtUp ? caughtUp(t) : t
+    if (!back) continue
     const next = to.items.slice(i + 1).find((x) => here.has(x.id))
     const at = next ? out.findIndex((x) => x.id === next.id) : out.length
-    out.splice(at, 0, caughtUp ? caughtUp(t) : t)
+    out.splice(at, 0, back)
     here.add(t.id)
   }
   return out

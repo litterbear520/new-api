@@ -211,6 +211,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             ready={c.ready}
             ratio={c.ratio}
             onRatio={c.setRatio}
+            imageModels={c.imageModels}
+            imagePick={c.imagePick}
+            onImagePick={c.pickImage}
+            imageModel={c.imageModel}
             taRef={ta}
             onUpload={() => c.fileRef.current?.click()}
             onSkill={() => c.startPicker('/')}

@@ -203,15 +203,15 @@ describe('toolbars take one Tab stop', () => {
   test('the tool bar: one button in the Tab order, arrows, Home and End move', () => {
     const cv = canvas()
     const bar = q(cv, '.bd-cv-tools')
-    // Select, hand, circle, upload, the five creation tools and export;
-    // export is off (no finished set yet) and takes no stop.
-    expect(bar?.querySelectorAll('button')).toHaveLength(10)
+    // Select, hand, circle, 图像生成器, upload, the five creation tools and
+    // export; export is off (no finished set yet) and takes no stop.
+    expect(bar?.querySelectorAll('button')).toHaveLength(11)
     const buttons = [
       ...(bar?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ??
         []),
     ]
     const last = buttons.length - 1
-    expect(buttons).toHaveLength(9)
+    expect(buttons).toHaveLength(10)
     const stops = (i: number) => buttons.map((_, k) => (k === i ? 0 : -1))
     expect(buttons.map((b) => b.tabIndex)).toEqual(stops(0))
     buttons[0].focus()

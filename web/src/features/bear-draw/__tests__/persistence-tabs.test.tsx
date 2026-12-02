@@ -174,6 +174,17 @@ beforeEach(() => {
   db.set('p1', { project: project('start', twoMessages()), rev: 1, uid: 1 })
 })
 
+/** The words of the text object `t`. */
+const words = (p?: Project | null) =>
+  (p?.scene.items.find((it) => it.id === 't') as TextItem | undefined)?.text
+
+/** Some of this tab's change lost to the other tab's; the rest merged. */
+const MERGED =
+  'This project was also changed in another tab. Where both changed the same thing, that tab’s change was kept; your other changes are kept.'
+/** Nothing of it could be merged: the stored copy is shown instead. */
+const RELOADED =
+  'This project was changed in another tab and has been reloaded. Your last change was not saved.'
+
 describe('two tabs on one project', () => {
   test('a rename in a tab with old data keeps the reply another tab stored', async () => {
     await openPage()
@@ -187,15 +198,42 @@ describe('two tabs on one project', () => {
     expect(toast.warning).not.toHaveBeenCalled()
   })
 
-  test('a rename both tabs made differently keeps the stored one and says so', async () => {
+  test('a rename both tabs made differently keeps the stored one and says so: the rest of this tab’s changes stay', async () => {
     await openPage()
     otherTabStores(project('A name', twoMessages()))
 
-    rename('B name')
+    act(() =>
+      useBearDrawStore.getState().updateProject('p1', (p) => ({
+        ...p,
+        title: 'B name',
+        scene: scene([textItem('t', { text: 'mine' })]),
+        updatedAt: 5,
+      }))
+    )
 
     await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+    expect(toast.warning).toHaveBeenCalledWith(MERGED)
     expect(db.get('p1')?.project.title).toBe('A name')
     expect(findProject('p1')?.title).toBe('A name')
+    // what only this tab changed is kept, as the words say
+    expect(words(db.get('p1')?.project)).toBe('mine')
+    expect(words(findProject('p1'))).toBe('mine')
+  })
+
+  test('a project this tab never read, stored meanwhile by another tab: the stored one is shown and this tab’s change is not saved', async () => {
+    await openPage()
+    const theirs = { ...project('theirs', twoMessages()), id: 'p2' }
+    db.set('p2', { project: theirs, rev: 1, uid: 1 })
+    act(() =>
+      useBearDrawStore
+        .getState()
+        .putProject({ ...project('mine', fourMessages()), id: 'p2' })
+    )
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+    expect(toast.warning).toHaveBeenCalledWith(RELOADED)
+    expect(findProject('p2')?.title).toBe('theirs')
+    expect(db.get('p2')?.project.messages).toHaveLength(2)
   })
 
   test('a save is announced to the other tabs with its version', async () => {
@@ -345,9 +383,6 @@ describe('what is stored', () => {
 })
 
 describe('a save that failed, and another tab stores the project', () => {
-  const words = (p?: Project | null) =>
-    (p?.scene.items.find((it) => it.id === 't') as TextItem | undefined)?.text
-
   test('this tab’s change is not dropped: it is saved, merged with theirs', async () => {
     db.set('p1', {
       project: {

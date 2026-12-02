@@ -24,6 +24,7 @@ import {
   type ChangeEvent,
 } from 'react'
 
+import { sentPromptOf } from '../../lib/pictures'
 import { SaveSheet } from './save-sheet'
 import { type CanvasViewProps, useCanvasView } from './use-canvas-view'
 
@@ -33,6 +34,10 @@ export type { CanvasViewProps } from './use-canvas-view'
 const CanvasPanel = lazy(() => import('./canvas-panels'))
 // Loaded the first time a text, shape, line, frame or group is selected.
 const ObjectBar = lazy(() => import('./canvas-object-bar'))
+// Loaded the first time 实际生图提示词 opens.
+const SentPrompt = lazy(() => import('./sent-prompt-dialog'))
+// Loaded the first time the 图像生成器 opens.
+const ImageGenerator = lazy(() => import('./image-generator'))
 
 export type CanvasViewHandle = {
   /** Moves the camera to these frames or pictures and selects them. */
@@ -83,6 +88,7 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
         ? props.project.scene.items.find((it) => it.id === only)
         : undefined
     const slot = view.slot
+    const sent = view.sentOf ? sentPromptOf(props.project, view.sentOf) : null
 
     return (
       <div ref={view.hostRef} className='bd-cv-host'>
@@ -96,6 +102,29 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
           onChange={onFiles}
         />
         <SaveSheet />
+        {view.generator && view.api && !props.readOnly && (
+          <Suspense fallback={null}>
+            <ImageGenerator
+              key={props.project.id}
+              projectId={props.project.id}
+              cv={view.api}
+              call={view.generator.call}
+              onDone={view.generated}
+              onClose={(refocus) => {
+                view.closeGenerator()
+                if (!refocus) return
+                view.cvRef.current?.el
+                  .querySelector<HTMLElement>('[data-ui="generator"]')
+                  ?.focus({ preventScroll: true })
+              }}
+            />
+          </Suspense>
+        )}
+        {view.sentOf && (
+          <Suspense fallback={null}>
+            <SentPrompt view={sent} onClose={view.closeSent} />
+          </Suspense>
+        )}
         {barFor && barFor.kind !== 'image' && slot && (
           <Suspense fallback={null}>
             <ObjectBar

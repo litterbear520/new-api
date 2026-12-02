@@ -459,6 +459,7 @@ export type Dom = {
   tools: HTMLDivElement
   toolBtns: HTMLButtonElement[]
   uploadBtn: HTMLButtonElement
+  generatorBtn: HTMLButtonElement
   exportBtn: HTMLButtonElement
   /** The bar at the bottom left: background, layers, undo, redo, zoom. */
   foot: HTMLDivElement
@@ -584,6 +585,9 @@ export type Fx = {
   renderPanel: () => void
   act: (id: string, extra?: Partial<ActionPayload>) => void
   startPick: (id: string) => void
+  /** Picking a reference (CanvasApi.pickPicture): resolves with its id. */
+  pickReference: () => Promise<string | null>
+  /** Ends picking; a reference being picked resolves with null. */
   cancelPick: () => void
   closeMenu: (restore?: boolean, ring?: boolean) => void
   openMenu: (
@@ -630,6 +634,14 @@ export type Fx = {
   checkPicture: () => void
 }
 
+/**
+ * The next finished picture clicked: compared with the picture picked for
+ * 对比, or handed to the page as a reference (图像生成器's 从画布选择).
+ */
+export type PickTarget =
+  | { kind: 'compare'; id: string }
+  | { kind: 'reference'; done: (id: string | null) => void }
+
 export type Ctx = {
   o: CanvasOptions
   L: CanvasLabels
@@ -664,8 +676,8 @@ export type Ctx = {
   stale: boolean
   hoverId: string | null
   hoverG: string | null
-  /** Picked for 对比; the next picture clicked is compared with it. */
-  pick: string | null
+  /** The next finished picture clicked is picked (see PickTarget). */
+  pick: PickTarget | null
   /** 圈选 draws free-hand circles or boxes. */
   markShape: 'free' | 'box'
   /** The marks 「清空」 just removed and their picture: 撤销 brings them back. */

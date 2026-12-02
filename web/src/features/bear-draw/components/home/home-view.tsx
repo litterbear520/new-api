@@ -41,6 +41,7 @@ import { useNightSeaStore } from '@/stores/night-sea-store'
 
 import type { GalleryItem } from '../../data/gallery'
 import { createProject, send, type SendInput } from '../../lib/engine'
+import { writeImageModelPick } from '../../lib/image-model'
 import type { Skill } from '../../types'
 import { Composer, type ComposerHandle } from '../composer/composer'
 import { warmProject } from '../lazy-views'
@@ -109,6 +110,8 @@ export function HomeView() {
   const onSend = useCallback(
     (input: SendInput) => {
       const project = createProject()
+      // the model picked here stays picked in the project it starts
+      writeImageModelPick(project.id, input.imageModel ?? null)
       send(project.id, input)
       void navigate({ to: '/draw', search: { p: project.id } })
     },
