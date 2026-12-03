@@ -182,6 +182,34 @@ describe('合并图层 (M-34)', () => {
     ])
   })
 
+  test('a text whose lines take more than its box (its size grew): the picture covers them all', async () => {
+    vi.mocked(laidOutLines).mockImplementation((el) =>
+      el.textContent === 'Hello world today'
+        ? ['Hello', 'world', 'today', 'again']
+        : null
+    )
+    // jsdom lays out nothing: the page shows the four lines 400 tall.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
+      function (this: HTMLElement) {
+        return this.classList.contains('bd-cv-text') ? 400 : 0
+      }
+    )
+    const v = merging(
+      scene([
+        textItem('t', { w: 260, h: 82, size: 80, text: 'Hello world today' }),
+        shapeItem('s', { x: 300, y: 0 }),
+      ])
+    )
+    await showing(v.cv, ['t', 's'])
+    control(v.cv, '合并图层').click()
+    await waitFor(() => v.edits.length === 1)
+    // The PNG over the text's four lines and the shape beside it.
+    expect(await stored[0].text()).toBe('520x400')
+    const merged = v.scene().items.find((it) => it.label === '合并图层')
+    expect(merged).toMatchObject({ x: 0, y: 0, w: 520 })
+    expect(drawn.filter((d) => d.startsWith('fillText'))).toHaveLength(4)
+  })
+
   test('also from the right-click menu; not offered for one object or a frame', async () => {
     const v = merging(
       scene([

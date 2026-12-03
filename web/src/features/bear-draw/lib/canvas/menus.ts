@@ -231,7 +231,7 @@ export function createMenus(c: Ctx) {
     else if (k === 'zoom-in') c.fx.zoomIn()
     else if (k === 'zoom-out') c.fx.zoomOut()
     else if (k === 'upload' || k === 'undo' || k === 'redo') c.fx.act(k, {})
-    else if (k === 'export') c.fx.act('export-latest', {})
+    else if (k === 'export-png' || k === 'export-more') c.fx.act(k, {})
     else if (k === 'bg' || k === 'layers') {
       // The page opens its panel above the button.
       measure(c)

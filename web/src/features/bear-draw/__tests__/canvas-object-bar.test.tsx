@@ -25,12 +25,14 @@ import { adjustItem } from '../lib/scene/ops'
 import { settleScene } from '../lib/scene/settle'
 import type { FrameItem, Item, Scene, TextItem } from '../types'
 import {
+  cleanUp,
   frameItem,
   groupItem,
   lineItem,
   picture,
   scene,
   shapeItem,
+  showScene,
   textItem,
 } from './canvas-fixture'
 
@@ -43,6 +45,8 @@ import {
  */
 
 afterEach(() => {
+  cleanUp()
+  vi.restoreAllMocks()
   document.body.replaceChildren()
 })
 
@@ -103,6 +107,46 @@ describe('a text', () => {
     pick('Color', '#ff0000')
     expect(b.it<Extract<Item, { kind: 'text' }>>().color).toBe('#ff0000')
     expect(b.edits).toHaveLength(3)
+  })
+
+  test('another size or font: its box as tall as its lines then, in the same step, as typing sets it', () => {
+    // jsdom lays out nothing: the words take two lines a size × 1.25
+    // tall, three in Courier New.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
+      function (this: HTMLElement) {
+        const obj = this.closest<HTMLElement>('.bd-cv-obj')
+        if (!obj || !this.classList.contains('bd-cv-text')) return 0
+        const lines = obj.style.fontFamily.includes('Courier') ? 3 : 2
+        return Number.parseFloat(obj.style.fontSize) * 1.25 * lines
+      }
+    )
+    // The bar on the canvas's toolbar, its edits applied as the page does.
+    const v = showScene(scene([textItem('t', { size: 32, h: 82 })]))
+    const edits: SceneEdit[] = []
+    const shown = () => (
+      <ObjectBar
+        scene={v.scene()}
+        id='t'
+        slot={v.cv.propsSlot}
+        onCommit={commit}
+      />
+    )
+    const view = render(shown())
+    function commit(edit: SceneEdit) {
+      edits.push(edit)
+      v.set(settleScene(edit(v.scene())))
+      view.rerender(shown())
+    }
+    const text = () => v.scene().items[0] as TextItem
+    enter('Font size', '64')
+    expect(text()).toMatchObject({ size: 64, h: 160 })
+    fireEvent.change(screen.getByLabelText('Font'), {
+      target: { value: 'Courier New' },
+    })
+    expect(text()).toMatchObject({ font: 'Courier New', h: 240 })
+    enter('Font size', '16')
+    expect(text()).toMatchObject({ size: 16, h: 60 })
+    expect(edits).toHaveLength(3)
   })
 
   test('a size is sent on leaving the field; out of 6 to 500 or Esc, nothing', () => {

@@ -78,12 +78,17 @@ const find = (items: readonly Item[], id: string) =>
   items.find((it) => it.id === id)
 
 describe('one object', () => {
-  test('a text: the page’s slot first, then 复制, 删除 and the menu', async () => {
+  test('a text: the page’s slot first, then 复制, 导出所选, 删除 and the menu', async () => {
     const v = showScene(scene([textItem('t', { x: 100, y: 100 })]))
     await showing(v.cv, ['t'])
     expect(on(v.cv)).toBe(true)
     expect(tb(v.cv).firstElementChild).toBe(v.cv.propsSlot)
-    expect(acts(v.cv)).toEqual(['duplicate', 'delete', 'more'])
+    expect(acts(v.cv)).toEqual([
+      'duplicate',
+      'export-selection',
+      'delete',
+      'more',
+    ])
     expect(tb(v.cv).getAttribute('aria-label')).toBe('Selected object tools')
     // A picture's toolbar keeps its name.
     v.set(
@@ -104,12 +109,18 @@ describe('one object', () => {
     ]
     const v = showScene(scene(items))
     await showing(v.cv, ['g'])
-    expect(acts(v.cv)).toEqual(['ungroup', 'duplicate', 'delete', 'more'])
+    expect(acts(v.cv)).toEqual([
+      'ungroup',
+      'duplicate',
+      'export-selection',
+      'delete',
+      'more',
+    ])
     tb(v.cv).querySelector<HTMLElement>('[data-act="ungroup"]')?.click()
     expect(find(v.scene().items, 'g')).toBeUndefined()
     v.set(scene([{ ...items[0], locked: true }, items[1], items[2]]))
     await showing(v.cv, ['g'])
-    expect(acts(v.cv)).toEqual(['duplicate', 'more'])
+    expect(acts(v.cv)).toEqual(['duplicate', 'export-selection', 'more'])
   })
 
   test('under the selection; above it when the bottom bars are near (C-63)', async () => {
@@ -212,7 +223,13 @@ describe('several objects (C-60, C-24)', () => {
   test('自动整理 and 编组 when they can go into one, with copies and 删除', async () => {
     const v = showScene(scene(two()))
     await showing(v.cv, ['a', 'b'])
-    expect(acts(v.cv)).toEqual(['arrange', 'group', 'duplicate', 'delete'])
+    expect(acts(v.cv)).toEqual([
+      'arrange',
+      'group',
+      'duplicate',
+      'export-selection',
+      'delete',
+    ])
     v.set(scene([{ ...two()[0], locked: true }, two()[1]]))
     await showing(v.cv, ['a', 'b'])
     expect(acts(v.cv)).not.toContain('arrange')

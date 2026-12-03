@@ -22,7 +22,7 @@ import { toast } from 'sonner'
 import { findProject } from '@/stores/bear-draw-store'
 
 import { saveNow } from '../../hooks/use-persistence'
-import { frame, frames, images } from '../../lib/canvas-model'
+import { frame, frames, images, packableSets } from '../../lib/canvas-model'
 import { frameContents } from '../../lib/canvas/actions'
 import type { ActionPayload, CanvasApi, MarkInfo } from '../../lib/canvas/types'
 import { retryPicture } from '../../lib/engine'
@@ -36,7 +36,7 @@ import {
 } from '../../lib/export'
 import { editScene } from '../../lib/project-edit'
 import { adjustItem, removeObjects } from '../../lib/scene/ops'
-import { picturesByFrame, settleScene } from '../../lib/scene/settle'
+import { settleScene } from '../../lib/scene/settle'
 import type { ImageItem, Project } from '../../types'
 import { recordStep, takeBack } from './canvas-history'
 import { blocksDownloads, openSaveSheet } from './save-sheet-state'
@@ -44,16 +44,15 @@ import { blocksDownloads, openSaveSheet } from './save-sheet-state'
 /* What the canvas's actions do on the drawing page. */
 
 /**
- * The set with a finished picture the chat drew last: what 「导出」 packs.
+ * The set that packs (packableSets) the chat drew last: what 「导出」 and
+ * the canvas's 套图打包 pack.
  * Frames the chat did not draw (uploads, the user's own) come after, the
- * top one first. Null: none has a finished picture yet.
+ * top one first. Null: none packs.
  */
 export function lastFinishedFrame(
   project: Pick<Project, 'scene' | 'messages'>
 ): string | null {
-  const pictures = picturesByFrame(project.scene.items)
-  const done = (id: string) =>
-    pictures.get(id)?.some((n) => n.status === 'ready') ?? false
+  const sets = packableSets(project.scene)
   const drawn = project.messages.flatMap((m) =>
     m.role === 'agent'
       ? m.parts.flatMap((x) => (x.type === 'progress' ? [x.groupId] : []))
@@ -63,7 +62,7 @@ export function lastFinishedFrame(
     .map((f) => f.id)
     .filter((id) => !drawn.includes(id))
   const newestFirst = [...[...drawn].reverse(), ...[...others].reverse()]
-  return newestFirst.find(done) ?? null
+  return newestFirst.find((id) => sets.has(id)) ?? null
 }
 
 export type CanvasCallbacks = {
@@ -235,13 +234,6 @@ export function runCanvasAction(
       return false
     case 'export': {
       const gid = p.frame?.id ?? p.ids[0]
-      if (gid) x.cb.onExport(gid)
-      return false
-    }
-    case 'export-latest': {
-      // ⌘E and the tool bar: the export the pane's 导出 makes, once a set
-      // has a finished picture (the button is off until then).
-      const gid = lastFinishedFrame(x.project)
       if (gid) x.cb.onExport(gid)
       return false
     }

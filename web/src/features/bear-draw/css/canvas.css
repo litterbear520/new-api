@@ -955,6 +955,15 @@ For commercial licensing, please contact support@quantumnous.com
   opacity: 0.55;
   flex: none;
 }
+/* 更多导出格式: a small arrow close beside 导出 PNG. */
+.bd-cv-bar button.is-icon.is-split {
+  width: 20px;
+  margin-left: -2px;
+}
+.bd-cv-bar button.is-split .bd-cv-i {
+  width: 14px;
+  height: 14px;
+}
 .bd-cv-zoom-pct {
   min-width: 56px;
   justify-content: center;
@@ -2413,7 +2422,8 @@ For commercial licensing, please contact support@quantumnous.com
   font-size: 13px;
   color: var(--bd-ink3);
 }
-.bd-cv-vector select {
+.bd-cv-vector select,
+.bd-cv-export select {
   height: 30px;
   padding: 0 6px;
   border-radius: 8px;
@@ -2425,6 +2435,25 @@ For commercial licensing, please contact support@quantumnous.com
 .bd-cv-dlg-btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* 导出 (lib/export/dialog.ts): the file format and 导出, a note on the
+   format, then how it went. */
+.bd-cv-export {
+  width: min(400px, 100%);
+}
+.bd-cv-export-note,
+.bd-cv-export-status {
+  font-size: 13px;
+  color: var(--bd-ink3);
+  text-wrap: pretty;
+}
+.bd-cv-export-status.is-error {
+  color: var(--bd-danger);
+}
+.bd-cv-export-note:empty,
+.bd-cv-export-status:empty {
+  display: none;
 }
 
 /* The pictures' tools by finger (narrow cards): 44 px to touch, crop

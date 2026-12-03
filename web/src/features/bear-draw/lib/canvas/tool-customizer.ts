@@ -118,9 +118,10 @@ export function customizeTools(
     return IMAGE_TOOLS.find((t) => t === id) ?? null
   }
 
-  function close() {
+  function close(refocus = true) {
     scrim.remove()
     if (c.dialog === handle) c.dialog = null
+    if (!refocus) return
     const back = opener?.isConnected ? opener : c.d.el
     back.focus({ preventScroll: true })
   }

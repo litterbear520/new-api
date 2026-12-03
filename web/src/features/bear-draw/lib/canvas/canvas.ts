@@ -276,6 +276,7 @@ export function createCanvas(
     // A reference being picked is not picked.
     if (c.pick) fx.cancelPick()
     c.dialog?.close()
+    fx.dropCompare()
     for (const n of c.nodes.values()) fx.syncAdjusted(n, true)
     c.alive = false
     if (c.raf) cancelAnimationFrame(c.raf)
@@ -329,7 +330,7 @@ export function createCanvas(
       fx.cameraChanged()
       fx.invalidate()
     },
-    compare: (a, b) => fx.compare(a, b, true),
+    compare: (a, b) => fx.compare(a, b, true, true),
     closeCompare: () => fx.closeCompare(),
     pickPicture: () => fx.pickReference(),
     cancelPick: () => fx.cancelPick(),

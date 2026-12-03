@@ -18,7 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { drawPicture, type RasterPlan, rasterPlan } from '../lib/picture-raster'
+import { drawPicture } from '../lib/picture-raster'
+import { type RasterPlan, rasterPlan } from '../lib/raster-plan'
 import { type PictureLook, WHOLE } from '../lib/scene/look'
 
 /*

@@ -62,7 +62,47 @@ export function canvasLabels(t: TFunction): CanvasLabels {
       'Draw one directly · as written, on the canvas, not in the chat'
     ),
     minimap: t('Minimap'),
+    exportPng: t('Export PNG'),
+    exportPngTip: (keys) => t('Export PNG ({{keys}})', { keys }),
+    exportMore: t('More export formats'),
+    exportSelection: t('Export selection'),
     export: t('Export'),
+    fileFormat: t('File format'),
+    exporting: t('Exporting…'),
+    exportedCanvas: t('Exported the whole canvas'),
+    exportedSelection: t('Exported the selection'),
+    exportGoesOn: t('Still exporting; the file downloads when it is done'),
+    exportEmpty: t(
+      'Nothing to export. Hidden objects, and pictures not finished or failed, are left out.'
+    ),
+    exportFailed: t('Export failed. A picture may not have loaded. Try again.'),
+    exportLoadFailed: t(
+      'This format did not load. Check the network and try again.'
+    ),
+    exportNoteJpeg: t('Transparent areas are filled with white'),
+    exportNotePages: t(
+      'One page for each frame; what is outside the frames goes on the last page'
+    ),
+    exportNoteSetLatest: t('Packs the latest set at its delivery sizes'),
+    exportNoteSetPicked: t('Packs the selected sets at their delivery sizes'),
+    formatPng: t('PNG'),
+    formatJpeg: t('JPEG'),
+    formatSvg: t('SVG'),
+    formatHtml: t('HTML (web page)'),
+    formatPdf: t('PDF'),
+    formatPptx: t('PPTX (page images)'),
+    formatPptxEditable: t('PPTX (editable text)'),
+    formatPsd: t('PSD (layers)'),
+    formatSetZip: t('Set pack (ZIP)'),
+    kindNames: {
+      text: t('Text (T)'),
+      image: t('Picture'),
+      frame: t('Frame (F)'),
+      group: t('Group (layer)'),
+      rect: t('Rectangle (R)'),
+      ellipse: t('Ellipse (O)'),
+      line: t('Line (L)'),
+    },
     background: t('Canvas background'),
     layers: t('Layers'),
     undo: t('Undo'),

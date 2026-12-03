@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { turnOf } from '../scene/look'
 import { lockedIn } from '../scene/ops'
-import { CHANGES_CANVAS } from './actions'
+import { CHANGES_CANVAS, exportSelection } from './actions'
 import type { Ctx, NodeRec } from './context'
 import { esc, focusEl, translate } from './dom'
 import { BARS_BOTTOM, clamp } from './geometry'
@@ -54,6 +54,7 @@ export function imageActions(L: CanvasLabels): ActionSpec[] {
     { id: 'compare-source', label: L.compareSource, icon: ICONS.compareSource },
     { id: 'download', label: L.download, icon: ICONS.download },
     { id: 'copy-prompt', label: L.copyPrompt, icon: ICONS.copy },
+    exportSelection(L),
     { id: 'more', label: L.more, icon: ICONS.more, iconOnly: true },
   ]
 }
@@ -91,7 +92,7 @@ function failedActions(L: CanvasLabels, sent: boolean): ActionSpec[] {
 /**
  * Several selected (C-60): 自动整理 and 编组 when they can hold them,
  * 合并图层 when it can draw them, the pictures' 对比 and 引用到对话, then
- * copies, 下载 and 删除.
+ * copies, 下载, 导出所选 and 删除.
  */
 function multiActions(L: CanvasLabels): ActionSpec[] {
   return [
@@ -114,18 +115,21 @@ function multiActions(L: CanvasLabels): ActionSpec[] {
     { id: 'cite', label: L.cite, icon: ICONS.sparkles, upTo: 4 },
     { id: 'duplicate', label: L.duplicate, icon: ICONS.copyPlus },
     { id: 'download', label: L.download, icon: ICONS.download },
+    exportSelection(L, true),
     { id: 'delete', label: L.delete, icon: ICONS.trash },
   ]
 }
 
 /**
  * One text, shape, line or group (C-59, C-61): the page's controls come
- * first (tbProps); then copies, 解除编组 for a group, 删除 and the menu.
+ * first (tbProps); then copies, 解除编组 for a group, 导出所选, 删除 and
+ * the menu.
  */
 function objectActions(L: CanvasLabels): ActionSpec[] {
   return [
     { id: 'ungroup', label: L.ungroup, icon: ICONS.ungroup },
     { id: 'duplicate', label: L.duplicate, icon: ICONS.copyPlus },
+    exportSelection(L),
     { id: 'delete', label: L.delete, icon: ICONS.trash, iconOnly: true },
     { id: 'more', label: L.more, icon: ICONS.more, iconOnly: true },
   ]
@@ -141,16 +145,21 @@ function frameActions(L: CanvasLabels): ActionSpec[] {
     },
     { id: 'fit', label: L.viewSet, icon: ICONS.scan },
     { id: 'rename', label: L.rename, icon: ICONS.pen },
+    // An icon: with the frame's own controls first, this bar is the widest.
+    exportSelection(L),
   ]
 }
 
 /**
  * The toolbar for the selection; while only looking, without changes, and
- * none for objects other than pictures (their controls change them).
+ * none for objects other than pictures (their controls change them). Narrow
+ * cards have no 导出所选 (their 下载 stays).
  */
 export function toolbarList(c: Ctx, kind: SelectionKind): ActionSpec[] {
   if (c.readOnly && kind === 'object') return []
-  const list = allActions(c, kind)
+  const list = allActions(c, kind).filter(
+    (a) => !c.pictureTools || a.id !== 'export-selection'
+  )
   if (!c.readOnly) return list
   return list.filter((a) => !CHANGES_CANVAS.has(a.id))
 }

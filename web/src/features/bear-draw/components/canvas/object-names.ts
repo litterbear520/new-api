@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
+import { KIND_NAMES, kindOf, withoutKey } from '../../lib/scene/names'
 import type { Item } from '../../types'
 
 /*
@@ -25,23 +26,9 @@ import type { Item } from '../../types'
  * the selection's toolbar).
  */
 
-/** By kind: the tools' names, whose keys ("(T)") are cut off. */
-const KIND_NAMES: Record<Item['kind'], string> = {
-  text: 'Text (T)',
-  image: 'Picture',
-  frame: 'Frame (F)',
-  group: 'Group (layer)',
-  shape: 'Rectangle (R)',
-  line: 'Line (L)',
-}
-
 /** The object's kind: 文字, 矩形, 椭圆, 线条, 画框, 编组, 图片. */
 export function kindName(it: Item, t: TFunction): string {
-  const name =
-    it.kind === 'shape' && it.shape === 'ellipse'
-      ? 'Ellipse (O)'
-      : KIND_NAMES[it.kind]
-  return t(name).replace(/\s*\([A-Z]\)$/, '')
+  return withoutKey(t(KIND_NAMES[kindOf(it)]))
 }
 
 /**

@@ -24,9 +24,9 @@ import {
 } from '@/features/draw/lib/images'
 
 import type { SavePicture } from '../components/canvas/save-sheet-state'
-import type { ImageItem, Project } from '../types'
-import { frame, imagesIn } from './canvas-model'
-import type { Limits } from './picture-raster'
+import type { ImageItem, Project, Scene } from '../types'
+import { frame, packableSets } from './canvas-model'
+import type { Limits } from './raster-plan'
 import { isEdited, pictureLook } from './scene/look'
 import { rotatedBox } from './scene/rotation'
 import { makeZip, type ZipFile } from './zip'
@@ -38,8 +38,8 @@ import { makeZip, type ZipFile } from './zip'
  * and use, ready to upload.
  */
 
-/** Used when a frame has neither platform nor title. */
-const FALLBACK_NAME = '小熊画图'
+/** A file's name when nothing names it (a frame, a project). */
+export const FALLBACK_NAME = '小熊画图'
 const JPEG_QUALITY = 0.92
 
 /** A delivery size such as 800×800 (also 800x800); null for 750 宽 etc. */
@@ -170,7 +170,8 @@ async function render(node: ImageItem): Promise<Rendered | null> {
   }
 }
 
-function download(blob: Blob, name: string) {
+/** Saves the file to the user's downloads as `name`. */
+export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -194,21 +195,24 @@ function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
+/** A set packed: its file, and how many pictures went in. */
+export type PackedSet = { file: Blob; name: string; count: number }
+
 /**
- * Downloads a frame's finished pictures, in frame order: one picture as
- * itself, several as `${group.title}.zip`. Pictures that can't be read are
- * left out. Returns how many went in (0: nothing downloaded).
+ * A set's pictures as delivered (packableSets: its finished pictures
+ * shown, none when it is hidden), in frame order, and the name its ZIP
+ * takes (its title, without .zip). Pictures that can't be read are left
+ * out; null when none are left.
  */
-export async function exportGroup(
-  project: Project,
+async function setFiles(
+  scene: Scene,
   groupId: string
-): Promise<number> {
-  const group = frame(project.scene, groupId)
-  if (!group) return 0
+): Promise<{ name: string; files: ZipFile[] } | null> {
+  const group = frame(scene, groupId)
+  if (!group) return null
   const prefix = group.platform || group.title || ''
   const files: ZipFile[] = []
-  for (const node of imagesIn(project.scene, groupId)) {
-    if (node.status !== 'ready' || !node.img) continue
+  for (const node of packableSets(scene).get(groupId) ?? []) {
     // cropping and encoding one picture is a long task: breathe between two
     if (files.length) await yieldToMain()
     const pic = await render(node).catch(() => null)
@@ -225,16 +229,72 @@ export async function exportGroup(
       data: pic.data,
     })
   }
-  if (!files.length) return 0
+  if (!files.length) return null
+  return { name: safeName(group.title ?? '', FALLBACK_NAME), files }
+}
+
+/**
+ * What a set packs (setFiles): one picture as itself, several as
+ * `${group.title}.zip`; null when none went in.
+ */
+export async function packSet(
+  scene: Scene,
+  groupId: string
+): Promise<PackedSet | null> {
+  const set = await setFiles(scene, groupId)
+  if (!set) return null
+  const { files } = set
   if (files.length === 1) {
     // nothing to unpack for a single picture
     const one = files[0]
     const type = one.name.endsWith('.png') ? 'image/png' : 'image/jpeg'
-    download(new Blob([one.data as BlobPart], { type }), one.name)
-    return 1
+    const file = new Blob([one.data as BlobPart], { type })
+    return { file, name: one.name, count: 1 }
   }
-  download(makeZip(files), `${safeName(group.title ?? '', FALLBACK_NAME)}.zip`)
-  return files.length
+  return { file: makeZip(files), name: `${set.name}.zip`, count: files.length }
+}
+
+/**
+ * Several sets in one ZIP named after the project (`${project}.zip`), a
+ * folder for each named as its own ZIP would be (packSet), numbered when
+ * two would share a name: browsers block a burst of separate downloads
+ * after the first. Sets with nothing in them are left out; null when none
+ * is left.
+ */
+export async function packSets(
+  scene: Scene,
+  groupIds: readonly string[],
+  project: string
+): Promise<PackedSet | null> {
+  const files: ZipFile[] = []
+  const taken = new Set<string>()
+  let count = 0
+  for (const id of groupIds) {
+    const set = await setFiles(scene, id)
+    if (!set) continue
+    let folder = set.name
+    for (let n = 2; taken.has(folder); n++) folder = `${set.name}-${n}`
+    taken.add(folder)
+    count += set.files.length
+    for (const f of set.files) files.push({ ...f, name: `${folder}/${f.name}` })
+  }
+  if (!files.length) return null
+  const name = `${safeName(project, FALLBACK_NAME)}.zip`
+  return { file: makeZip(files), name, count }
+}
+
+/**
+ * Downloads a frame's finished pictures (packSet). Returns how many went
+ * in (0: nothing downloaded).
+ */
+export async function exportGroup(
+  project: Project,
+  groupId: string
+): Promise<number> {
+  const set = await packSet(project.scene, groupId)
+  if (!set) return 0
+  download(set.file, set.name)
+  return set.count
 }
 
 /** The file type part of a downloaded picture's name, as downloadImage has it. */

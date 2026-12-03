@@ -19,22 +19,16 @@ For commercial licensing, please contact support@quantumnous.com
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { CanvasApi } from '../lib/canvas/types'
-import {
-  cleanUp,
-  frameItem,
-  groupItem,
-  picture,
-  scene,
-  showScene,
-} from './canvas-fixture'
+import { cleanUp, picture, scene, showScene } from './canvas-fixture'
 import { key } from './canvas-page.fixture'
+import { showing } from './canvas-picture-bar.fixture'
 
 /*
  * The bars in the replica's places: the tools along the bottom middle
  * (C-52) and, at the bottom left, background, layers, undo, redo, zoom
  * out, the zoom and zoom in (C-57), with the minimap there too and no
- * second zoom bar. ⌘S saves now, ⌘E exports, C opens the chat (C-49,
- * C-50); M is still 圈选.
+ * second zoom bar. ⌘S saves now, ⌘E exports a PNG, C opens the chat
+ * (C-49, C-50); M is still 圈选.
  */
 
 beforeEach(() => {
@@ -58,7 +52,7 @@ const button = (cv: CanvasApi, name: string) => {
 }
 
 describe('the tool bar', () => {
-  test('the replica’s order, 圈选 after the hand, export last; names as tips', () => {
+  test('the replica’s order, 圈选 after the hand, the two exports last; names as tips', () => {
     const v = showScene(scene([]))
     expect(ui(v.cv, '.bd-cv-tools')).toEqual([
       'select',
@@ -71,15 +65,21 @@ describe('the tool bar', () => {
       'ellipse',
       'line',
       'text',
-      'export',
+      'export-png',
+      'export-more',
     ])
-    expect(button(v.cv, 'export').getAttribute('aria-label')).toBe('Export')
+    expect(button(v.cv, 'export-png').getAttribute('aria-label')).toBe(
+      'Export PNG'
+    )
+    expect(button(v.cv, 'export-more').getAttribute('aria-label')).toBe(
+      'More export formats'
+    )
     expect(button(v.cv, 'ellipse').getAttribute('aria-label')).toBe(
       'Ellipse (O)'
     )
   })
 
-  test('only looking: select, hand, 圈选 and export stay', () => {
+  test('only looking: select, hand, 圈选 and the exports stay; narrow cards keep 导出 PNG only', () => {
     const v = showScene(scene([]), { readOnly: true })
     const left = [
       ...v.cv.el.querySelectorAll<HTMLButtonElement>('.bd-cv-tools > button'),
@@ -88,33 +88,46 @@ describe('the tool bar', () => {
       'select',
       'hand',
       'mark',
-      'export',
+      'export-png',
+      'export-more',
     ])
+    v.cv.setReadOnly('pictures')
+    expect(button(v.cv, 'export-png').hidden).toBe(false)
+    expect(button(v.cv, 'export-more').hidden).toBe(true)
+    v.cv.setReadOnly(false)
+    expect(button(v.cv, 'export-more').hidden).toBe(false)
   })
 
-  test('export asks the page for the export of the latest set, once a set has a finished picture', () => {
+  test('a line between the tools and the two exports; 更多导出格式 is not the bars’ ⋯, 导出所选 not 下载', async () => {
+    const v = showScene(scene([picture('a')]))
+    const png = button(v.cv, 'export-png')
+    expect(
+      png.previousElementSibling?.classList.contains('bd-cv-bar-sep')
+    ).toBe(true)
+    expect(png.previousElementSibling?.previousElementSibling).toBe(
+      button(v.cv, 'text')
+    )
+    await showing(v.cv, ['a'])
+    const icon = (act: string) =>
+      v.cv.el.querySelector(`.bd-cv-tb [data-act="${act}"] svg`)?.outerHTML
+    const more = button(v.cv, 'export-more').querySelector('svg')?.outerHTML
+    expect(icon('more')).toBeTruthy()
+    expect(more).not.toBe(icon('more'))
+    expect(icon('export-selection')).toBeTruthy()
+    expect(icon('export-selection')).not.toBe(icon('download'))
+    expect(icon('export-selection')).not.toBe(
+      png.querySelector('svg')?.outerHTML
+    )
+  })
+
+  test('the exports are on with nothing to export yet: pressing says why', () => {
     const onAction = vi.fn()
     const v = showScene(scene([]), { onAction })
-    expect(button(v.cv, 'export').disabled).toBe(true)
-    v.set(scene([frameItem('f'), picture('a', { frameId: 'f' })]))
-    expect(button(v.cv, 'export').disabled).toBe(false)
-    button(v.cv, 'export').click()
-    expect(onAction).toHaveBeenCalledWith('export-latest', expect.anything())
-  })
-
-  test('a finished picture in a group inside a set turns export on; one in a group of its own does not', () => {
-    const v = showScene(
-      scene([groupItem('loose'), picture('a', { frameId: 'loose' })])
-    )
-    expect(button(v.cv, 'export').disabled).toBe(true)
-    v.set(
-      scene([
-        frameItem('f'),
-        groupItem('g', { frameId: 'f' }),
-        picture('b', { frameId: 'g' }),
-      ])
-    )
-    expect(button(v.cv, 'export').disabled).toBe(false)
+    expect(button(v.cv, 'export-png').disabled).toBe(false)
+    button(v.cv, 'export-png').click()
+    expect(onAction).toHaveBeenLastCalledWith('export-png', expect.anything())
+    button(v.cv, 'export-more').click()
+    expect(onAction).toHaveBeenLastCalledWith('export-more', expect.anything())
   })
 })
 
@@ -202,17 +215,14 @@ describe('the bar at the bottom left', () => {
 })
 
 describe('keys', () => {
-  test('⌘S saves now, ⌘E exports, C opens the chat; neither reaches the browser', () => {
+  test('⌘S saves now, ⌘E exports a PNG, C opens the chat; neither reaches the browser', () => {
     const onAction = vi.fn()
     const v = showScene(scene([]), { onAction })
     v.cv.el.focus()
     expect(key('s', { metaKey: true }).defaultPrevented).toBe(true)
     expect(onAction).toHaveBeenLastCalledWith('save', expect.anything())
     expect(key('e', { ctrlKey: true }).defaultPrevented).toBe(true)
-    expect(onAction).toHaveBeenLastCalledWith(
-      'export-latest',
-      expect.anything()
-    )
+    expect(onAction).toHaveBeenLastCalledWith('export-png', expect.anything())
     key('c')
     expect(onAction).toHaveBeenLastCalledWith('chat', expect.anything())
     key('m')

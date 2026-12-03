@@ -27,6 +27,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
+import { laidOutHeight } from '../../lib/canvas/text-lines'
 import type { SceneEdit } from '../../lib/canvas/types'
 import { FRAME_PRESETS, type FramePresetName } from '../../lib/scene/layout'
 import {
@@ -311,13 +312,17 @@ function FrameControls(props: {
   )
 }
 
+/** A text's font or size, and the height its lines take then. */
+type Restyle = (look: { size?: number; font?: string }) => void
+
 /** How the object looks: a text's font, size, colour; a shape's fill, words. */
 function LookControls(props: {
   it: Item
   change: (changes: ItemChanges) => void
+  restyle: Restyle
 }) {
   const { t } = useTranslation()
-  const { it, change } = props
+  const { it, change, restyle } = props
   switch (it.kind) {
     case 'text':
       return (
@@ -327,7 +332,7 @@ function LookControls(props: {
             aria-label={t('Font')}
             title={t('Font')}
             value={it.font ?? 'Arial'}
-            onChange={(e) => change({ font: e.currentTarget.value })}
+            onChange={(e) => restyle({ font: e.currentTarget.value })}
           >
             {textFonts.map((font) => (
               <option key={font} value={font}>
@@ -340,7 +345,7 @@ function LookControls(props: {
             value={it.size}
             min={6}
             max={500}
-            onSet={(size) => change({ size })}
+            onSet={(size) => restyle({ size })}
           />
           <ColorField
             label={t('Color')}
@@ -460,6 +465,11 @@ export default function ObjectBar(props: ObjectBarProps) {
   // On the newest scene, where the operations keep what got locked since.
   const change = (changes: ItemChanges) =>
     onCommit((s) => adjustItem(s, id, changes))
+  // Its box as tall as its lines then, as typing sets it (create.ts).
+  const restyle: Restyle = (look) => {
+    const tall = laidOutHeight(props.slot, id, look)
+    change(tall ? { ...look, h: tall } : look)
+  }
 
   return createPortal(
     <div className='bd-cv-props' inert={locked}>
@@ -467,7 +477,7 @@ export default function ObjectBar(props: ObjectBarProps) {
       {it.kind === 'frame' ? (
         <FrameControls frame={it} edit={onCommit} />
       ) : (
-        <LookControls it={it} change={change} />
+        <LookControls it={it} change={change} restyle={restyle} />
       )}
       <button
         type='button'

@@ -58,7 +58,11 @@ import { editCanvas } from '../../lib/project-edit'
 import { settleScene } from '../../lib/scene/settle'
 import type { CanvasCamera, Project } from '../../types'
 import { failureLines } from '../parts/failure-text'
-import { type CanvasCallbacks, runCanvasAction } from './canvas-actions'
+import {
+  type CanvasCallbacks,
+  lastFinishedFrame,
+  runCanvasAction,
+} from './canvas-actions'
 import {
   historySteps,
   recordStep,
@@ -295,6 +299,9 @@ export function connectCanvas(host: HTMLElement, page: CanvasPage) {
       return { id, w, h, ...(clear ? { clear } : {}) }
     },
     onRendered: (_el, it, status) => halftones.settle(it.id, status),
+    // 导出: files named after the project; 套图打包 with nothing selected.
+    exportName: () => project().title,
+    latestSet: () => lastFinishedFrame(project()),
     // On release: into the newest project, then shown at once.
     onCommit: (edit, selection, burst) => commitEdit(edit, selection, burst),
     onCamera: (camera) => saveCamera(link?.cameraOf() ?? project().id, camera),

@@ -77,3 +77,32 @@ export function laidOutLines(el: HTMLElement): string[] | null {
     obj.style.transform = turn
   }
 }
+
+/**
+ * The height (units) the text `id` takes set in `look`, at its width, as
+ * typing measures it (create.ts): read from its element on the canvas
+ * that holds `inside`. Null when the text is not shown there or the page
+ * lays nothing out.
+ */
+export function laidOutHeight(
+  inside: Element,
+  id: string,
+  look: { size?: number; font?: string }
+): number | null {
+  const shown = inside
+    .closest('.bd-cv')
+    ?.querySelectorAll<HTMLElement>('.bd-cv-obj.is-text')
+  const obj = [...(shown ?? [])].find((el) => el.dataset.cvId === id)
+  const body = obj?.firstElementChild
+  if (!obj || !(body instanceof HTMLElement)) return null
+  const st = obj.style
+  const was = { size: st.fontSize, font: st.fontFamily }
+  if (look.size !== undefined) st.fontSize = `${look.size}px`
+  if (look.font !== undefined) st.fontFamily = look.font
+  try {
+    return Math.ceil(body.offsetHeight) || null
+  } finally {
+    st.fontSize = was.size
+    st.fontFamily = was.font
+  }
+}

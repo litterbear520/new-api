@@ -327,13 +327,18 @@ export type Gesture =
   | MarkGesture
   | PinchGesture
 
+/** One picture of 对比: what it shows, and that picture's pixel size. */
+export type CompareSide = { src: string; w: number; h: number }
+
 export type CompareState = {
   el: HTMLDivElement
   A: NodeRec
   B: NodeRec
-  /** The full pictures shown. */
-  a: string
-  b: string
+  /** The pictures shown: full files, or as they look (pictureBlob). */
+  a: CompareSide
+  b: CompareSide
+  /** Of those, the object URLs made for the comparison: they go with it. */
+  made: string[]
   same: boolean
   mode: 'slide' | 'side'
   p: number
@@ -471,7 +476,9 @@ export type Dom = {
   toolBtns: HTMLButtonElement[]
   uploadBtn: HTMLButtonElement
   generatorBtn: HTMLButtonElement
-  exportBtn: HTMLButtonElement
+  /** 导出 PNG, then 更多导出格式 (not on narrow cards). */
+  exportPngBtn: HTMLButtonElement
+  exportMoreBtn: HTMLButtonElement
   /** The bar at the bottom left: background, layers, undo, redo, zoom. */
   foot: HTMLDivElement
   bgBtn: HTMLButtonElement
@@ -628,8 +635,16 @@ export type Fx = {
   copy: (clipboard?: Pick<DataTransfer, 'setData'> | null) => boolean
   /** Pastes what was copied; `token`: what the clipboard holds (null: unknown). */
   paste: (token?: string | null) => boolean
-  compare: (a: string, b: string, quiet?: boolean) => boolean
+  /** `original`: `a` shows its file as drawn (对比原图), not as it looks. */
+  compare: (
+    a: string,
+    b: string,
+    quiet?: boolean,
+    original?: boolean
+  ) => boolean
   closeCompare: (instant?: boolean) => void
+  /** The canvas goes: 对比, and any fading out, let their files go now. */
+  dropCompare: () => void
   renderCompare: () => void
   setMini: (on: boolean) => void
   drawMini: () => void
@@ -756,7 +771,11 @@ export type Ctx = {
   toolPrefs: ToolPrefs
   /** The picture tool open. */
   picture: PictureSession | null
-  /** 自定义工具栏 is open: the canvas leaves the keys alone. */
-  dialog: { close: () => void } | null
+  /**
+   * 自定义工具栏 or 导出 is open: the canvas leaves the keys alone. Closing
+   * gives the focus back to what opened it unless `refocus` is false;
+   * `refresh` shows it again for the scene now (导出).
+   */
+  dialog: { close: (refocus?: boolean) => void; refresh?: () => void } | null
   fx: Fx
 }

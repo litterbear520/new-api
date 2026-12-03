@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { ImageItem, Item, ItemKind, Scene } from '../../types'
 import { visibleItems } from '../scene/ops'
-import { picturesByFrame, settleScene } from '../scene/settle'
+import { settleScene } from '../scene/settle'
 import type { Ctx } from './context'
 import { now, orderChildren } from './dom'
 import { clamp, MAX_S, MIN_S } from './geometry'
@@ -62,6 +62,7 @@ export function createReconcile(c: Ctx) {
     } finally {
       own = false
       c.fx.checkPicture()
+      c.dialog?.refresh?.()
     }
   }
 
@@ -144,11 +145,6 @@ export function createReconcile(c: Ctx) {
       }
       c.tbKey = ''
       if (c.tool === 'mark') c.fx.renderPanel()
-      // 导出 packs a set with a finished picture: off until there is one.
-      const sets = [...picturesByFrame(c.scene.items).values()]
-      c.d.exportBtn.disabled = !sets.some((list) =>
-        list.some((it) => it.status === 'ready')
-      )
     }
     c.fx.invalidate()
     return added.map((it) => it.id)
@@ -239,6 +235,8 @@ export function createReconcile(c: Ctx) {
     c.d.el.classList.remove('is-moving')
     c.fx.closeCompare(true)
     c.fx.closeMenu()
+    // A dialog (导出, 自定义工具栏) was about the last project's canvas.
+    c.dialog?.close(false)
     c.renaming = null
     // Typing for the last project stops; what was typed is dropped.
     c.fx.dropText()

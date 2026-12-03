@@ -30,7 +30,7 @@ import {
   storeFailedText,
   storePicture,
 } from '../../lib/attachments'
-import { image, imagesIn } from '../../lib/canvas-model'
+import { image, packableSets } from '../../lib/canvas-model'
 import type { MarkInfo } from '../../lib/canvas/types'
 import { storeMarked, uploadToCanvas } from '../../lib/engine'
 import { exportGroup, pictureBlob, savePicture } from '../../lib/export'
@@ -173,9 +173,9 @@ export function useProjectActions(o: Options) {
       if (!project || packing.current) return
       // WeChat and QQ ignore downloads: the long-press sheet on the canvas
       if (blocksDownloads(navigator.userAgent)) {
-        const ready = imagesIn(project.scene, groupId)
-          .filter((n) => n.status === 'ready' && n.img)
-          .map(savePicture)
+        const ready = (packableSets(project.scene).get(groupId) ?? []).map(
+          savePicture
+        )
         if (!ready.length) {
           toast(t('This set has no finished pictures yet'))
           return
@@ -188,7 +188,13 @@ export function useProjectActions(o: Options) {
       setExporting(groupId)
       try {
         const n = await exportGroup(project, groupId)
-        if (!n) toast(t('This set has no finished pictures yet'))
+        if (!n) {
+          toast(
+            t(
+              'This set has nothing to export. Hidden pictures and pictures not finished are left out.'
+            )
+          )
+        }
       } catch {
         toast.error(t('Could not pack the pictures. Try again.'))
       } finally {

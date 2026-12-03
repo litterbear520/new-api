@@ -120,8 +120,9 @@ export function createInput(c: Ctx) {
       e.preventDefault()
       c.fx.act('save', {})
     } else if (k.toLowerCase() === 'e') {
+      // 导出 PNG (C-49), not the browser's search.
       e.preventDefault()
-      c.fx.act('export-latest', {})
+      c.fx.act('export-png', {})
     } else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
       // By key position: Shift changes the character on many layouts.
       e.preventDefault()

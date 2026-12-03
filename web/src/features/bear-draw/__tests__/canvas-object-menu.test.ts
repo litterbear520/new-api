@@ -32,7 +32,8 @@ import { menuOf, shown } from './canvas-page.fixture'
 
 /*
  * The right-click menu (C-41) offers what applies to the selection: by
- * kind and how many are selected. A picture keeps its own items.
+ * kind and how many are selected. A picture keeps its own items. Every
+ * selection can be exported (导出所选, E-12), but on narrow cards.
  */
 
 beforeEach(() => {
@@ -76,12 +77,17 @@ const start = () =>
 describe('the menu of', () => {
   test('one object: copies, restacking, lock and delete; no grouping', () => {
     const v = start()
-    expect(menuOf(v.cv, shown(v.cv, 's'))).toEqual([...ARRANGE, 'Delete'])
+    expect(menuOf(v.cv, shown(v.cv, 's'))).toEqual([
+      'Export selection',
+      ...ARRANGE,
+      'Delete',
+    ])
   })
 
   test('a group: also ungroup', () => {
     const v = start()
     expect(menuOf(v.cv, shown(v.cv, 'm1'))).toEqual([
+      'Export selection',
       'Ungroup',
       ...ARRANGE,
       'Delete',
@@ -92,6 +98,7 @@ describe('the menu of', () => {
     const v = start()
     v.cv.select(['s', 't'])
     expect(menuOf(v.cv, shown(v.cv, 's'))).toEqual([
+      'Export selection',
       'View these',
       'Auto arrange',
       'Group objects',
@@ -103,6 +110,7 @@ describe('the menu of', () => {
   test('a locked object: unlock and copies only', () => {
     const v = start()
     expect(menuOf(v.cv, shown(v.cv, 'locked'))).toEqual([
+      'Export selection',
       'Unlock',
       'Make a copy',
       'Copy',
@@ -116,6 +124,7 @@ describe('the menu of', () => {
       'Circle what to change',
       'Compare…',
       'Download',
+      'Export selection',
       'Copy description',
       'View larger',
       ...ARRANGE,
@@ -130,6 +139,7 @@ describe('the menu of', () => {
       v.cv.el.querySelector(`[data-cv-title="${id}"]`) ?? v.cv.el
     expect(menuOf(v.cv, title('set'))).toEqual([
       'Export this set',
+      'Export selection',
       'View this set',
       'Rename',
       ...ARRANGE,
@@ -145,14 +155,24 @@ describe('the menu of', () => {
   test('while only looking: none of the changes', () => {
     const v = start()
     v.cv.setReadOnly(true)
-    expect(menuOf(v.cv, shown(v.cv, 's'))).toEqual([])
+    expect(menuOf(v.cv, shown(v.cv, 's'))).toEqual(['Export selection'])
     expect(menuOf(v.cv, shown(v.cv, 'p'))).toEqual([
       'Keep editing',
       'Circle what to change',
       'Compare…',
       'Download',
+      'Export selection',
       'Copy description',
       'View larger',
     ])
+  })
+
+  test('narrow cards: no 导出所选; 下载 stays', () => {
+    const v = start()
+    v.cv.setReadOnly('pictures')
+    expect(menuOf(v.cv, shown(v.cv, 's'))).toEqual([])
+    const picture = menuOf(v.cv, shown(v.cv, 'p'))
+    expect(picture).toContain('Download')
+    expect(picture).not.toContain('Export selection')
   })
 })

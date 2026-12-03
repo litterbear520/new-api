@@ -26,6 +26,7 @@ import {
   lockedIn,
   turnImage,
 } from '../scene/ops'
+import { exportSelection } from './actions'
 import type {
   Ctx,
   NodeRec,
@@ -117,6 +118,8 @@ export function pictureActions(L: Ctx['L'], narrow = false): ActionSpec[] {
       icon: ICONS.more,
       iconOnly: true,
     },
+    // 导出所选 after 更多对象操作, as on the original site (T-01).
+    exportSelection(L),
     {
       id: 'download',
       label: L.download,

@@ -93,6 +93,7 @@ describe('one finished picture', () => {
       'Circle',
       'Compare',
       'More object actions',
+      'Export selection',
       'Download',
       'Keep editing',
     ])
@@ -462,6 +463,7 @@ describe('the toolbar as before', () => {
       'compare',
       'download',
       'copy-prompt',
+      'export-selection',
       'more',
     ])
     expect(tb(v.cv).querySelector('[data-pic]')).toBeNull()

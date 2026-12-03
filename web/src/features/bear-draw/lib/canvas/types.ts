@@ -90,12 +90,13 @@ export type SelectionKind = 'frame' | 'image' | 'object' | 'multi'
  * Built-in action ids: edit, cite, mark, compare, compare-source, download,
  * copy-prompt, more, retry, delete, delete-frame, delete-frame-all, export,
  * fit, rename, fit-all, zoom-100, upload, drop-files (also pasted files),
- * mark-done, undo, redo, and the commands on the selection (group, ungroup,
- * front, forward, backward, back, lock, duplicate, copy, paste). For the
- * page to do: background and layers (open its panel at `anchor`), save
- * (⌘S), export-latest (⌘E and the tool bar: the set drawn last), chat (C),
- * sent-prompt (what the image model was sent), generator (the tool bar's
- * 图像生成器). Pages may add their own.
+ * mark-done, undo, redo, export-png (⌘E and the tool bar's 导出 PNG: the
+ * selection, else the canvas), export-more (the tool bar's 更多导出格式) and
+ * export-selection (导出所选), and the commands on the selection (group,
+ * ungroup, front, forward, backward, back, lock, duplicate, copy, paste).
+ * For the page to do: background and layers (open its panel at `anchor`),
+ * save (⌘S), export (导出这一组), chat (C), sent-prompt (what the image model
+ * was sent), generator (the tool bar's 图像生成器). Pages may add their own.
  */
 export type ActionId = string
 
@@ -259,6 +260,13 @@ export type CanvasOptions = {
   estimateEdit?: (ratio: Ratio) => number | null
   /** Money in the picture menu and on those buttons (default "$0.034"). */
   formatCost?: (usd: number) => string
+  /** What exported files are named after: the project's name. */
+  exportName?: () => string
+  /**
+   * The set 导出 packs (套图打包) when nothing is selected: the one drawn
+   * last with a finished picture; null, or none: no set to pack.
+   */
+  latestSet?: () => string | null
   /** Runs before the built-in behaviour; returning false skips it. */
   onAction?: (id: ActionId, payload: ActionPayload) => boolean | void
   /**
@@ -346,8 +354,9 @@ export type CanvasApi = {
   getCamera: () => Camera
   setCamera: (camera: Camera, opt?: { animate?: boolean }) => void
   /**
-   * Opens 对比 on two pictures once their files are read; false while
-   * either is not a finished picture on the canvas.
+   * Opens 对比原图 once the pictures are read: `a`, the original, as it was
+   * drawn; `b` as it looks. False while either is not a finished picture
+   * on the canvas.
    */
   compare: (a: string, b: string) => boolean
   closeCompare: () => void

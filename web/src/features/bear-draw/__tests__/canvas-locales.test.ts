@@ -104,7 +104,13 @@ const PAGE_KEYS = [
 
 /** The same as English there, and right: by language, key → why. */
 const SAME: Record<string, Record<string, string>> = {
-  all: { 'A4 1024*1754': 'a paper size and its pixels' },
+  all: {
+    'A4 1024*1754': 'a paper size and its pixels',
+    PNG: 'a file format’s name',
+    JPEG: 'a file format’s name',
+    SVG: 'a file format’s name',
+    PDF: 'a file format’s name',
+  },
   fr: {
     'Rectangle (R)': 'French spells it so',
     'Ellipse (O)': 'French spells it so',
@@ -136,7 +142,9 @@ describe('the canvas in 7 languages', () => {
     const chinese = zh.translation as Record<string, string>
     expect(keys.filter((k) => !(k in english))).toEqual([])
     expect(
-      keys.filter((k) => !chinese[k] || chinese[k] === english[k])
+      keys.filter(
+        (k) => !chinese[k] || (chinese[k] === english[k] && !(k in SAME.all))
+      )
     ).toEqual([])
   })
 
@@ -150,17 +158,66 @@ describe('the canvas in 7 languages', () => {
     }
   )
 
-  test('the tool bar’s export is called what the pane’s 导出 is; no 「导出 PNG」 is left', () => {
-    const all = { en, zh, ...LOCALES }
-    for (const file of Object.values(all)) {
-      expect(file.translation).not.toHaveProperty(['Export PNG'])
-    }
+  test('the tool bar’s 导出 PNG makes a PNG; the dialog is called what the pane’s 导出 is', () => {
     const L = canvasLabels(
       ((k: string) =>
         (zh.translation as Record<string, string>)[k] ??
         k) as unknown as TFunction
     )
+    expect(L.exportPng).toBe('导出 PNG')
+    expect(L.exportMore).toBe('更多导出格式')
     expect(L.export).toBe('导出')
+  })
+
+  test('导出’s words as decided (12-03 review)', () => {
+    const zhT = zh.translation as Record<string, string>
+    const L = canvasLabels(((k: string, o?: Record<string, string>) =>
+      (zhT[k] ?? k).replaceAll(
+        /\{\{(\w+)\}\}/g,
+        (_, n: string) => o?.[n] ?? ''
+      )) as unknown as TFunction)
+    expect({
+      exportSelection: L.exportSelection,
+      formatHtml: L.formatHtml,
+      formatPptx: L.formatPptx,
+      formatPptxEditable: L.formatPptxEditable,
+      formatPsd: L.formatPsd,
+      formatSetZip: L.formatSetZip,
+      exportEmpty: L.exportEmpty,
+      exportFailed: L.exportFailed,
+      exportLoadFailed: L.exportLoadFailed,
+      exportNoteJpeg: L.exportNoteJpeg,
+      exportNotePages: L.exportNotePages,
+      exportNoteSetLatest: L.exportNoteSetLatest,
+      exportNoteSetPicked: L.exportNoteSetPicked,
+      exportedCanvas: L.exportedCanvas,
+      exportedSelection: L.exportedSelection,
+      exportGoesOn: L.exportGoesOn,
+      exportSet: L.exportSet,
+    }).toEqual({
+      exportSelection: '导出所选',
+      formatHtml: 'HTML（网页）',
+      formatPptx: 'PPTX（整页图）',
+      formatPptxEditable: 'PPTX（可编辑文字）',
+      formatPsd: 'PSD（分层）',
+      formatSetZip: '套图打包（ZIP）',
+      exportEmpty: '没有可导出的内容。隐藏的元素、没画完或失败的图不会导出。',
+      exportFailed: '导出失败，可能有图片无法加载，请重试。',
+      exportLoadFailed: '该格式加载失败，请检查网络后重试。',
+      exportNoteJpeg: '透明区域会填成白色',
+      exportNotePages: '每个画框一页，画框外的内容合成最后一页',
+      exportNoteSetLatest: '按交付尺寸打包最新一组套图',
+      exportNoteSetPicked: '按交付尺寸打包选中的套图',
+      exportedCanvas: '已导出整幅画布',
+      exportedSelection: '已导出所选内容',
+      exportGoesOn: '正在导出，完成后自动下载',
+      exportSet: '导出这一组',
+    })
+    expect(
+      zhT[
+        'This set has nothing to export. Hidden pictures and pictures not finished are left out.'
+      ]
+    ).toBe('这一组没有可导出的图。隐藏或没画好的图不会导出。')
   })
 
   test('a kind keeps its key letter, which the layers list cuts off', () => {

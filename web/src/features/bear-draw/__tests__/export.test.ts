@@ -32,7 +32,7 @@ import {
 } from '../lib/export'
 import { drawPicture } from '../lib/picture-raster'
 import { sceneFromLegacy } from '../lib/scene/migrate'
-import { createContainer } from '../lib/scene/ops'
+import { createContainer, setHidden } from '../lib/scene/ops'
 import { settleScene } from '../lib/scene/settle'
 import type { CanvasNode, Project, Scene } from '../types'
 
@@ -250,6 +250,17 @@ describe('exportGroup', () => {
   test('nothing ready: no download and 0', async () => {
     const count = await exportGroup(project(['n2']), 'g1')
     expect(count).toBe(0)
+    expect(saved).toBeNull()
+  })
+
+  test('hidden pictures are left out; a hidden set packs nothing', async () => {
+    const p = project(['n1', 'n2', 'n3'])
+    const one = { ...p, scene: setHidden(p.scene, ['n3'], true) }
+    expect(await exportGroup(one, 'g1')).toBe(1)
+    expect(savedName).toBe('淘宝-1-首图-1024x1024.jpg')
+    saved = null
+    const none = { ...p, scene: setHidden(p.scene, ['g1'], true) }
+    expect(await exportGroup(none, 'g1')).toBe(0)
     expect(saved).toBeNull()
   })
 

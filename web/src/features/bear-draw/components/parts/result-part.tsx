@@ -29,7 +29,7 @@ import { Button } from '@/components/ui/button'
 import { useMoney } from '@/features/draw/hooks/use-money'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
-import { frame, imagesIn } from '../../lib/canvas-model'
+import { frame, imagesIn, packableSets } from '../../lib/canvas-model'
 import type { Part } from '../../types'
 import { duration } from './format'
 import { usePartActions } from './part-actions'
@@ -66,6 +66,16 @@ export function ResultPart(props: { part: ResultPartData }) {
       if (frame(p.scene, groupId)) {
         return imagesIn(p.scene, groupId).filter((n) => n.status === 'ready')
           .length
+      }
+    }
+    return 0
+  })
+  // what 下载 packs: the finished pictures shown (hidden ones stay out)
+  const packs = useBearDrawStore((s) => {
+    if (!groupId) return 0
+    for (const p of s.projects) {
+      if (frame(p.scene, groupId)) {
+        return packableSets(p.scene).get(groupId)?.length ?? 0
       }
     }
     return 0
@@ -107,21 +117,23 @@ export function ResultPart(props: { part: ResultPartData }) {
               {t('Compare with original')}
             </Button>
           )}
-          <Button
-            type='button'
-            variant='ghost'
-            size='sm'
-            className='bd-cb bd-cb-ghost'
-            disabled={actions.exporting != null}
-            onClick={() => actions.exportGroup(groupId)}
-          >
-            {ready > 1 ? (
-              <Archive aria-hidden='true' />
-            ) : (
-              <Download aria-hidden='true' />
-            )}
-            {ready > 1 ? t('Download as a zip') : t('Download')}
-          </Button>
+          {packs > 0 && (
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              className='bd-cb bd-cb-ghost'
+              disabled={actions.exporting != null}
+              onClick={() => actions.exportGroup(groupId)}
+            >
+              {packs > 1 ? (
+                <Archive aria-hidden='true' />
+              ) : (
+                <Download aria-hidden='true' />
+              )}
+              {packs > 1 ? t('Download as a zip') : t('Download')}
+            </Button>
+          )}
         </div>
       )}
       {r.suggestions.length > 0 && (

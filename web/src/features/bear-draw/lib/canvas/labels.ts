@@ -20,6 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { AdjustKey } from '../../types'
 import type { SplitFailure } from '../layer-split'
 import type { AdjustGroup } from '../scene/adjustments'
+import { KIND_NAMES, type KindName } from '../scene/names'
 import type { ImageToolId, PromptToolId } from './image-tools'
 
 /**
@@ -70,7 +71,45 @@ export type CanvasLabels = {
   generator: string
   generatorTip: string
   minimap: string
+  /** 导出 (E-01, E-02, E-12): the tools bar's two buttons, then the dialog. */
+  exportPng: string
+  /** 导出 PNG's tip, with its keys (⌘E). */
+  exportPngTip: (keys: string) => string
+  exportMore: string
+  /** Also the dialog's title when something is selected. */
+  exportSelection: string
+  /** The dialog's title and its button. */
   export: string
+  fileFormat: string
+  exporting: string
+  /** 导出 PNG done: of the whole canvas, or of the selection. */
+  exportedCanvas: string
+  exportedSelection: string
+  /** The dialog closed while its export runs. */
+  exportGoesOn: string
+  /** Nothing visible in what would be exported. */
+  exportEmpty: string
+  /** A picture could not be read, or the file could not be made. */
+  exportFailed: string
+  /** The format's code did not load. */
+  exportLoadFailed: string
+  /** Under the list, for the formats that need it. */
+  exportNoteJpeg: string
+  exportNotePages: string
+  exportNoteSetLatest: string
+  exportNoteSetPicked: string
+  /** The file formats (lib/export/formats.ts), then 套图打包. */
+  formatPng: string
+  formatJpeg: string
+  formatSvg: string
+  formatHtml: string
+  formatPdf: string
+  formatPptx: string
+  formatPptxEditable: string
+  formatPsd: string
+  formatSetZip: string
+  /** What kind each object is, with the tool's key (lib/scene/names.ts). */
+  kindNames: Record<KindName, string>
   background: string
   layers: string
   undo: string
@@ -280,7 +319,36 @@ export const DEFAULT_LABELS: CanvasLabels = {
   generatorTip:
     'Draw one directly · as written, on the canvas, not in the chat',
   minimap: 'Minimap',
+  exportPng: 'Export PNG',
+  exportPngTip: (keys) => `Export PNG (${keys})`,
+  exportMore: 'More export formats',
+  exportSelection: 'Export selection',
   export: 'Export',
+  fileFormat: 'File format',
+  exporting: 'Exporting…',
+  exportedCanvas: 'Exported the whole canvas',
+  exportedSelection: 'Exported the selection',
+  exportGoesOn: 'Still exporting; the file downloads when it is done',
+  exportEmpty:
+    'Nothing to export. Hidden objects, and pictures not finished or failed, are left out.',
+  exportFailed: 'Export failed. A picture may not have loaded. Try again.',
+  exportLoadFailed:
+    'This format did not load. Check the network and try again.',
+  exportNoteJpeg: 'Transparent areas are filled with white',
+  exportNotePages:
+    'One page for each frame; what is outside the frames goes on the last page',
+  exportNoteSetLatest: 'Packs the latest set at its delivery sizes',
+  exportNoteSetPicked: 'Packs the selected sets at their delivery sizes',
+  formatPng: 'PNG',
+  formatJpeg: 'JPEG',
+  formatSvg: 'SVG',
+  formatHtml: 'HTML (web page)',
+  formatPdf: 'PDF',
+  formatPptx: 'PPTX (page images)',
+  formatPptxEditable: 'PPTX (editable text)',
+  formatPsd: 'PSD (layers)',
+  formatSetZip: 'Set pack (ZIP)',
+  kindNames: { ...KIND_NAMES },
   background: 'Background',
   layers: 'Layers',
   undo: 'Undo',

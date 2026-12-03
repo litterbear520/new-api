@@ -2,7 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { defineConfig, loadEnv, type RsbuildPlugin } from '@rsbuild/core'
+import {
+  defineConfig,
+  loadEnv,
+  rspack,
+  type RsbuildPlugin,
+} from '@rsbuild/core'
 import { pluginReact } from '@rsbuild/plugin-react'
 import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss'
 import { tanstackRouter } from '@tanstack/router-plugin/rspack'
@@ -246,6 +251,12 @@ export default defineConfig(({ envMode }) => {
             // Dev: avoid per-route async chunks (reduces white flash on navigation + faster HMR feedback).
             // Prod: keep route-based code splitting.
             autoCodeSplitting: isProd,
+          }),
+          // pptxgenjs (画图页的导出) reads files with these only under Node;
+          // its package.json browser field maps them to nothing, as this does.
+          new rspack.IgnorePlugin({
+            resourceRegExp: /^node:(fs|https)$/,
+            contextRegExp: /[\\/]pptxgenjs[\\/]/,
           }),
         ],
       },

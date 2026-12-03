@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { Corner, Dom } from './context'
-import { h, mkPool } from './dom'
+import { h, keys, mkPool } from './dom'
 import { ICONS } from './icons'
 import type { CanvasLabels } from './labels'
 import { rovingToolbar, setTabStop } from './roving'
@@ -125,7 +125,13 @@ export function buildDom(root: HTMLElement): Dom {
   const generatorBtn = uiButton('generator', ICONS.wandSparkles, true)
   generatorBtn.setAttribute('aria-haspopup', 'dialog')
   const uploadBtn = uiButton('upload', ICONS.upload, true)
-  const exportBtn = uiButton('export', ICONS.download)
+  // 导出 (C-56) after a line: a PNG at once; the other formats in a dialog,
+  // from the small arrow beside it (⋯ is 更多操作 on the bars).
+  const exportSep = h('i', 'bd-cv-bar-sep')
+  const exportPngBtn = uiButton('export-png', ICONS.download)
+  const exportMoreBtn = uiButton('export-more', ICONS.chevron)
+  exportMoreBtn.classList.add('is-split')
+  exportMoreBtn.setAttribute('aria-haspopup', 'dialog')
   tools.append(
     tool('select'),
     tool('hand'),
@@ -137,7 +143,9 @@ export function buildDom(root: HTMLElement): Dom {
     tool('ellipse'),
     tool('line'),
     tool('text'),
-    exportBtn
+    exportSep,
+    exportPngBtn,
+    exportMoreBtn
   )
   rovingToolbar(tools)
   setTabStop(tools)
@@ -226,7 +234,8 @@ export function buildDom(root: HTMLElement): Dom {
     toolBtns,
     uploadBtn,
     generatorBtn,
-    exportBtn,
+    exportPngBtn,
+    exportMoreBtn,
     foot,
     bgBtn,
     layersBtn,
@@ -276,7 +285,8 @@ export function applyStaticLabels(d: Dom, L: CanvasLabels) {
   }
   name(d.uploadBtn, L.upload, L.uploadTip)
   name(d.generatorBtn, L.generator, L.generatorTip)
-  name(d.exportBtn, L.export)
+  name(d.exportPngBtn, L.exportPng, L.exportPngTip(keys('E')))
+  name(d.exportMoreBtn, L.exportMore)
   name(d.bgBtn, L.background)
   name(d.layersBtn, L.layers)
   name(d.undoBtn, L.undo)

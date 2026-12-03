@@ -20,6 +20,8 @@ import type { FrameItem, ImageItem } from '../../types'
 import { removeObjects } from '../scene/ops'
 import type { Ctx, NodeRec } from './context'
 import { closest, focusEl, h, report } from './dom'
+import { ICONS } from './icons'
+import type { CanvasLabels } from './labels'
 import {
   editsPictures,
   firstOf,
@@ -29,7 +31,7 @@ import {
   selKind,
   ticket,
 } from './query'
-import type { ActionPayload } from './types'
+import type { ActionPayload, ActionSpec } from './types'
 
 /*
  * Actions from the toolbar, menus, keys and the 重试 button. The page's
@@ -64,6 +66,17 @@ export const CHANGES_CANVAS = new Set([
   'paste',
   'merge',
 ])
+
+/** 导出所选 (E-12): the formats dialog for what is selected. */
+export const exportSelection = (
+  L: CanvasLabels,
+  named = false
+): ActionSpec => ({
+  id: 'export-selection',
+  label: L.exportSelection,
+  icon: ICONS.fileDown,
+  iconOnly: !named,
+})
 
 /**
  * What deleting a frame takes along. The key (and 删除): a set goes with
@@ -177,7 +190,7 @@ export function createActions(c: Ctx) {
       case 'compare-source': {
         const from = String(p.image?.meta.parentId ?? '')
         if (p.image && c.nodes.get(from)?.status === 'ready') {
-          c.fx.compare(from, p.image.id)
+          c.fx.compare(from, p.image.id, false, true)
         }
         break
       }
@@ -210,6 +223,11 @@ export function createActions(c: Ctx) {
       case 'more':
         c.fx.openMore(p)
         break
+      case 'export-png':
+      case 'export-more':
+      case 'export-selection':
+        startExport(id)
+        break
       // Without a page to name it after its project: after the picture.
       case 'save-svg':
         if (p.svg) {
@@ -241,6 +259,32 @@ export function createActions(c: Ctx) {
         c.fx.command(id)
         break
     }
+  }
+
+  /**
+   * 导出 (E-01, E-02, E-12): 导出 PNG at once, or the formats dialog (for
+   * the selection, else the canvas), loaded with the exporter's code. What
+   * it is for is settled now, not once the code has loaded. The dialog's
+   * focus goes back to the button that opened it.
+   */
+  function startExport(id: 'export-png' | 'export-more' | 'export-selection') {
+    if (c.dialog) return
+    const ok = ticket(c)
+    const asked = { scene: c.scene, ids: [...c.sel] }
+    const opener =
+      id === 'export-more'
+        ? d.exportMoreBtn
+        : d.tb.querySelector<HTMLElement>('[data-act="export-selection"]')
+    import('../export/dialog')
+      .then((x) => {
+        if (!ok() || c.dialog) return
+        if (id === 'export-png') x.exportPng(c, asked)
+        else x.openExport(c, opener, asked.ids)
+      })
+      .catch((err: unknown) => {
+        report(err)
+        if (ok()) c.fx.toast(c.L.exportLoadFailed)
+      })
   }
 
   /** 对比 with one picture: the next picture clicked is the other. */

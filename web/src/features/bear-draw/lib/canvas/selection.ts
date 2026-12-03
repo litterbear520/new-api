@@ -88,6 +88,9 @@ export function createSelection(c: Ctx) {
     if (on === c.readOnly && pictures === c.pictureTools) return
     c.pictureTools = pictures
     c.d.el.classList.toggle('is-picture-tools', pictures)
+    // Narrow cards keep 导出 PNG only (E-02 is for wide ones).
+    c.d.exportMoreBtn.hidden = pictures
+    setTabStop(c.d.tools)
     if (on !== c.readOnly) lookOnly(on)
     showSteps()
     c.fx.checkPicture()

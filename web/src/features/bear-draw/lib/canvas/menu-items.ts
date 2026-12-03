@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { groupTarget, lockedIn, selectionRoots } from '../scene/ops'
 import { CHANGES_CANVAS, frameContents } from './actions'
 import type { Ctx, NodeRec } from './context'
-import { elOf, esc, h, isTyping } from './dom'
+import { elOf, esc, h, isTyping, keys } from './dom'
 import { ICONS } from './icons'
 import {
   containable,
@@ -38,13 +38,6 @@ import type { ActionPayload, MenuItem, SelectionKind } from './types'
 /* What the right-click and ⋯ menus offer for the selection. */
 
 type Entry = Exclude<MenuItem, { sep: true }>
-
-/** The command key as this system shows it. */
-const MAC =
-  typeof navigator !== 'undefined' &&
-  /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
-const keys = (k: string, shift = false) =>
-  MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`
 
 export function createMenuItems(c: Ctx) {
   /**
@@ -176,14 +169,21 @@ export function createMenuItems(c: Ctx) {
       const parts = [head, arrange(), deletes(kind)].filter((p) => p.length)
       return parts.flatMap((p, i) => (i ? [{ sep: true } as const, ...p] : p))
     }
+    // 导出所选 (E-12)
+    const exportSel: Entry = {
+      id: 'export-selection',
+      label: L.exportSelection,
+      icon: ICONS.fileDown,
+    }
     if (kind === 'frame') {
       return tail([
         { id: 'export', label: L.exportSet, icon: ICONS.folderDown },
+        exportSel,
         { id: 'fit', label: L.viewSet, icon: ICONS.scan },
         { id: 'rename', label: L.rename, icon: ICONS.pen },
       ])
     }
-    if (kind === 'object') return tail([])
+    if (kind === 'object') return tail([exportSel])
     if (kind === 'multi') {
       const pictures = [...c.sel].filter((id) => c.nodes.has(id)).length
       const head: MenuItem[] = pictures
@@ -195,7 +195,7 @@ export function createMenuItems(c: Ctx) {
             },
           ]
         : []
-      head.push({ id: 'fit', label: L.viewThese, icon: ICONS.scan })
+      head.push(exportSel, { id: 'fit', label: L.viewThese, icon: ICONS.scan })
       return tail(head)
     }
     const sent: MenuItem[] =
@@ -222,7 +222,8 @@ export function createMenuItems(c: Ctx) {
     }
     list.push(
       { id: 'compare', label: L.compareWith, icon: ICONS.compare },
-      { id: 'download', label: L.download, icon: ICONS.download }
+      { id: 'download', label: L.download, icon: ICONS.download },
+      exportSel
     )
     if (n?.it.meta.prompt) {
       list.push({ id: 'copy-prompt', label: L.copyPrompt, icon: ICONS.copy })
@@ -231,12 +232,18 @@ export function createMenuItems(c: Ctx) {
     return tail(list)
   }
 
-  /** The menu for the selection; while only looking, without changes. */
+  /**
+   * The menu for the selection; while only looking, without changes; on
+   * narrow cards without 导出所选.
+   */
   function menuItems(kind: SelectionKind | null): MenuItem[] {
     const list = defaultMenu(kind, selNode(c))
     if (!c.readOnly) return list
     // Nothing to paste into while only looking, so nothing to copy either.
-    const out = (id: string) => CHANGES_CANVAS.has(id) || id === 'copy'
+    const out = (id: string) =>
+      CHANGES_CANVAS.has(id) ||
+      id === 'copy' ||
+      (c.pictureTools && id === 'export-selection')
     const kept = list.filter((it) => it.sep || !it.id || !out(it.id))
     // No separator left at either end or twice in a row.
     return kept.filter(

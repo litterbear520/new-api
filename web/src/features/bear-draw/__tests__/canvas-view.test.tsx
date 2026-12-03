@@ -20,10 +20,10 @@ import { fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { CanvasView } from '../components/canvas/canvas-view'
-import type { Message, Project } from '../types'
-import { frameItem, picture, scene } from './canvas-fixture'
+import type { Project } from '../types'
+import { scene } from './canvas-fixture'
 
-/* The canvas inside the page (React): its file picker and its 导出. */
+/* The canvas inside the page (React): its file picker. */
 
 vi.mock('sonner', () => ({ toast: vi.fn() }))
 vi.mock('@/features/draw/lib/images', async (original) => ({
@@ -74,40 +74,5 @@ test('files picked after the canvas became only looking are not uploaded', () =>
   view.rerender(<CanvasView {...props} readOnly={false} />)
   fireEvent.change(input, { target: { files: [photo] } })
   expect(onUpload).toHaveBeenCalledWith([photo])
-  view.unmount()
-})
-
-test('导出 on the tool bar packs the set drawn last, also after an older set was brought to the top', () => {
-  const drew = (id: string, groupId: string): Message => ({
-    id,
-    role: 'agent',
-    mode: 'agent',
-    parts: [{ id: `${id}-p`, type: 'progress', groupId, items: [] }],
-    status: 'done',
-    startedAt: 1,
-    cost: 0,
-  })
-  const onExport = vi.fn()
-  const view = render(
-    <CanvasView
-      project={{
-        ...project,
-        messages: [drew('m1', 'old'), drew('m2', 'new')],
-        // 「old」 was brought to the top after 「new」 was drawn.
-        scene: scene([
-          frameItem('new'),
-          picture('b', { frameId: 'new' }),
-          frameItem('old', { y: 2000 }),
-          picture('a', { frameId: 'old', y: 2000 }),
-        ]),
-      }}
-      onUpload={vi.fn()}
-      onEdit={vi.fn()}
-      onExport={onExport}
-      onMarked={vi.fn()}
-    />
-  )
-  view.container.querySelector<HTMLButtonElement>('[data-ui=export]')?.click()
-  expect(onExport).toHaveBeenCalledWith('new')
   view.unmount()
 })

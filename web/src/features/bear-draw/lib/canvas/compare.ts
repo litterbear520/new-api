@@ -16,16 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { CompareState, Ctx, NodeRec } from './context'
+import { pictureBlob } from '../export'
+import { rasterPlan } from '../raster-plan'
+import { isEdited, pictureLook } from '../scene/look'
+import type { CompareSide, CompareState, Ctx, NodeRec } from './context'
 import { elOf, esc, focusEl, h, nothingFocused, reduced } from './dom'
 import { clamp } from './geometry'
 import { ICONS } from './icons'
 import { ticket } from './query'
 
 /*
- * 对比 two pictures over the canvas: a slider when they have the same
- * shape (drag the line, ← → nudge), side by side otherwise. The focus goes
- * into it when it opens and back to what opened it when it closes.
+ * 对比 two pictures over the canvas, each as it looks there (cropped,
+ * adjusted, mirrored, turned); 对比原图's original as it was drawn. A
+ * slider when they have the same shape (drag the line, ← → nudge), side
+ * by side otherwise. The focus goes into it when it opens and back to
+ * what opened it when it closes.
  */
 
 const SLIDER_KEYS: Record<string, number> = {
@@ -53,11 +58,56 @@ export function createCompare(c: Ctx) {
     return `<div class="bd-cv-cmp-bar"><b>${esc(L.compare)}</b>${names}${seg}${close}</div>`
   }
 
+  /** Shown as it looks, not as its file: it was changed on the canvas. */
+  const looks = (n: NodeRec) => isEdited(pictureLook(n.it))
+
+  const revoke = (urls: readonly string[]) => {
+    for (const url of urls) URL.revokeObjectURL(url)
+  }
+
+  /** Comparisons fading out, each by what takes it away. */
+  const leaving = new Set<() => void>()
+
+  /** Its full file, at the file's size. */
+  const asFile = (n: NodeRec, src: string): CompareSide => ({
+    src,
+    ...n.it.natural,
+  })
+
   /**
-   * Opens 对比 once both full pictures are read; false (and a toast unless
-   * `quiet`) when either is not a finished picture on the canvas.
+   * What one side shows: its full file, or a file of how it looks
+   * (pictureBlob, at the size its plan draws), whose URL goes into `made`;
+   * null when it can't be read.
    */
-  function compare(a: string, b: string, quiet = false): boolean {
+  async function sideOf(
+    n: NodeRec,
+    asDrawn: boolean,
+    made: string[]
+  ): Promise<CompareSide | null> {
+    if (asDrawn || !looks(n)) {
+      const src = n.full ?? (await c.fx.fullUrl(n))
+      return src ? asFile(n, src) : null
+    }
+    const blob = await pictureBlob(n.it).catch(() => null)
+    if (!blob) return null
+    const src = URL.createObjectURL(blob)
+    made.push(src)
+    const { w, h } = n.it.natural
+    const plan = rasterPlan(pictureLook(n.it), w, h)
+    return { src, w: plan.width, h: plan.height }
+  }
+
+  /**
+   * Opens 对比 once both pictures are read; false (and a toast unless
+   * `quiet`) when either is not a finished picture on the canvas.
+   * `original`: `a` is 对比原图's original, shown as it was drawn.
+   */
+  function compare(
+    a: string,
+    b: string,
+    quiet = false,
+    original = false
+  ): boolean {
     const A = c.nodes.get(String(a))
     const B = c.nodes.get(String(b))
     if (!A || !B) return false
@@ -73,33 +123,39 @@ export function createCompare(c: Ctx) {
       !c.d.el.contains(at)
         ? (c.cmp?.opener ?? null)
         : at
-    if (A.full && B.full) {
-      open(A, B, A.full, B.full, opener)
+    const plain = (original || !looks(A)) && !looks(B)
+    if (plain && A.full && B.full) {
+      open(A, B, asFile(A, A.full), asFile(B, B.full), opener, [])
       return true
     }
     const ask = {}
     c.cmpAsk = ask
     const ok = ticket(c, () => c.cmpAsk === ask && !A.dead && !B.dead)
-    void Promise.all([c.fx.fullUrl(A), c.fx.fullUrl(B)]).then(([sa, sb]) => {
-      if (!ok()) return
-      c.cmpAsk = null
-      if (sa && sb) open(A, B, sa, sb, opener)
-    })
+    const made: string[] = []
+    void Promise.all([sideOf(A, original, made), sideOf(B, false, made)]).then(
+      ([sa, sb]) => {
+        const still = ok()
+        if (still) c.cmpAsk = null
+        if (still && sa && sb) open(A, B, sa, sb, opener, made)
+        else revoke(made)
+      }
+    )
     return true
   }
 
   function open(
     A: NodeRec,
     B: NodeRec,
-    a: string,
-    b: string,
-    opener: HTMLElement | null
+    a: CompareSide,
+    b: CompareSide,
+    opener: HTMLElement | null,
+    made: string[]
   ) {
     closeCompare(true)
     c.fx.closeMenu()
     c.fx.cancelPick()
-    const ra = A.it.natural.w / A.it.natural.h
-    const rb = B.it.natural.w / B.it.natural.h
+    const ra = a.w / a.h
+    const rb = b.w / b.h
     const same = Math.abs(ra - rb) / ra < 0.02
     const el = h('div', 'bd-cv-cmp')
     el.setAttribute('role', 'dialog')
@@ -112,6 +168,7 @@ export function createCompare(c: Ctx) {
       B,
       a,
       b,
+      made,
       same,
       mode: same ? 'slide' : 'side',
       p: 0.5,
@@ -162,7 +219,7 @@ export function createCompare(c: Ctx) {
     sh: number
   ) {
     const { A, B } = cm
-    const r = A.it.natural.w / A.it.natural.h
+    const r = cm.a.w / cm.a.h
     let bw = sw
     let bh = bw / r
     if (bh > sh) {
@@ -170,7 +227,7 @@ export function createCompare(c: Ctx) {
       bw = bh * r
     }
     const L = c.L
-    stage.innerHTML = `<div class="bd-cv-cmp-box" style="width:${bw}px;height:${bh}px;--bd-cv-p:${cm.p * 100}%" tabindex="0" role="slider" aria-label="${esc(L.divider)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(cm.p * 100)}"><img class="bd-cv-cmp-b" alt="" draggable="false" src="${esc(cm.b)}"><img class="bd-cv-cmp-a" alt="" draggable="false" src="${esc(cm.a)}"><span class="bd-cv-cmp-tag is-a">A · ${esc(A.it.label)}</span><span class="bd-cv-cmp-tag is-b">B · ${esc(B.it.label)}</span><div class="bd-cv-cmp-line"></div><div class="bd-cv-cmp-knob">${ICONS.chevL}${ICONS.chevR}</div></div>`
+    stage.innerHTML = `<div class="bd-cv-cmp-box" style="width:${bw}px;height:${bh}px;--bd-cv-p:${cm.p * 100}%" tabindex="0" role="slider" aria-label="${esc(L.divider)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(cm.p * 100)}"><img class="bd-cv-cmp-b" alt="" draggable="false" src="${esc(cm.b.src)}"><img class="bd-cv-cmp-a" alt="" draggable="false" src="${esc(cm.a.src)}"><span class="bd-cv-cmp-tag is-a">A · ${esc(A.it.label)}</span><span class="bd-cv-cmp-tag is-b">B · ${esc(B.it.label)}</span><div class="bd-cv-cmp-line"></div><div class="bd-cv-cmp-knob">${ICONS.chevL}${ICONS.chevR}</div></div>`
     const box = stage.firstElementChild
     if (!(box instanceof HTMLElement)) return
     const setP = (clientX: number) => {
@@ -211,8 +268,8 @@ export function createCompare(c: Ctx) {
     sh: number
   ) {
     const half = (sw - 24) / 2
-    const fig = (n: NodeRec, src: string, k: string) => {
-      const { w: nw, h: nh } = n.it.natural
+    const fig = (n: NodeRec, side: CompareSide, k: string) => {
+      const { src, w: nw, h: nh } = side
       const r = nw / nh
       let w = half
       let hh = w / r
@@ -256,14 +313,29 @@ export function createCompare(c: Ctx) {
     if (cm.el.contains(document.activeElement) || nothingFocused()) {
       giveFocusBack(cm.opener)
     }
-    if (instant || reduced()) {
+    const gone = () => {
+      leaving.delete(gone)
       cm.el.remove()
+      revoke(cm.made)
+    }
+    if (instant || reduced()) {
+      gone()
     } else {
       cm.el.classList.add('is-out')
-      c.fx.later(() => cm.el.remove(), 180)
+      leaving.add(gone)
+      c.fx.later(gone, 180)
     }
     c.tbKey = ''
     c.fx.invalidate()
+  }
+
+  /** The canvas goes: 对比, and those fading out, let their files go now. */
+  function dropCompare() {
+    c.cmpAsk = null
+    const cm = c.cmp
+    c.cmp = null
+    if (cm) revoke(cm.made)
+    for (const gone of leaving) gone()
   }
 
   /**
@@ -277,5 +349,5 @@ export function createCompare(c: Ctx) {
     focusEl(shown && !act ? opener : c.d.el)
   }
 
-  return { compare, renderCompare, closeCompare }
+  return { compare, renderCompare, closeCompare, dropCompare }
 }

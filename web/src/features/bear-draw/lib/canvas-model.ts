@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { FrameItem, ImageItem, Item, Scene } from '../types'
 import { imageBox, LAY, MAX_ITEMS, placeBelow } from './scene/layout'
-import { lockedIn } from './scene/ops'
+import { lockedIn, visibleItems } from './scene/ops'
 import { rotatedBox } from './scene/rotation'
 import { picturesByFrame, settleScene } from './scene/settle'
 
@@ -71,6 +71,26 @@ export function frame(
  */
 export const imagesIn = (scene: Scene, frameId: string): ImageItem[] =>
   picturesByFrame(scene.items).get(frameId) ?? []
+
+/**
+ * The sets that pack (套图打包, 导出这一组, the chat's 下载) and what each
+ * packs: every frame shown with a finished picture shown in it, and those
+ * pictures in frame order. Hidden ones, themselves or by a frame or group
+ * that holds them, are left out.
+ */
+export function packableSets(scene: Scene): Map<string, ImageItem[]> {
+  const shown = new Set(visibleItems(scene))
+  const out = new Map<string, ImageItem[]>()
+  for (const [id, list] of picturesByFrame(scene.items)) {
+    const set = frame(scene, id)
+    if (!set || !shown.has(set)) continue
+    const ready = list.filter(
+      (n) => shown.has(n) && n.status === 'ready' && !!n.img
+    )
+    if (ready.length) out.set(id, ready)
+  }
+  return out
+}
 
 /** The title of the frame the picture is in. */
 export const frameTitle = (scene: Scene, it: ImageItem): string | undefined =>

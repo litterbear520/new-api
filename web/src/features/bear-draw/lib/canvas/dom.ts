@@ -30,6 +30,15 @@ export const composingKey = (e: KeyboardEvent): boolean =>
   // oxlint-disable-next-line unicorn/prefer-keyboard-event-key -- Safari's composing keys are keyCode 229
   e.isComposing || e.keyCode === 229
 
+/** The command key as this system shows it. */
+const MAC =
+  typeof navigator !== 'undefined' &&
+  /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
+
+/** A shortcut with the command key, as this system writes it: ⌘D, Ctrl+D. */
+export const keys = (k: string, shift = false) =>
+  MAC ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`
+
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   cls?: string,
