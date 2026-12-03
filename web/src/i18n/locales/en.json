@@ -9276,6 +9276,7 @@
     "Merging layers…": "Merging layers…",
     "Merged into one picture": "Merged into one picture",
     "Draw new picture · ≈{{cost}}": "Draw new picture · ≈{{cost}}",
-    "Read again": "Read again"
+    "Read again": "Read again",
+    "This request used model mapping, and the response model matches the upstream model.": "This request used model mapping, and the response model matches the upstream model."
   }
 }

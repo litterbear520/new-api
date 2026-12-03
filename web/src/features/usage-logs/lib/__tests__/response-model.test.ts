@@ -20,6 +20,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   isCodexFastResponse,
+  isMappedResponse,
   isResponseModelMismatch,
   type ResponseModelObservation,
 } from '../response-model'
@@ -87,6 +88,79 @@ describe('isResponseModelMismatch', () => {
   test('returns false without an observation or a returned model', () => {
     expect(isResponseModelMismatch(undefined)).toBe(false)
     expect(isResponseModelMismatch(observation(''))).toBe(false)
+  })
+})
+
+describe('mapped responses', () => {
+  test.each([
+    [
+      'gemini-3.1-flash-lite-preview',
+      'team_a/gemini-3.1-flash-lite',
+      'gemini-3.1-flash-lite',
+    ],
+    ['requested', 'team_a/mapped', 'MAPPED'],
+    ['requested', 'mapped', 'mapped-2026-09-01'],
+  ])(
+    '%s mapped to %s and answered as %s is not a mismatch',
+    (requested, upstream, returned) => {
+      const mapped = observation(returned, {
+        requested_model: requested,
+        upstream_model: upstream,
+      })
+      expect(isResponseModelMismatch(mapped)).toBe(false)
+      expect(isMappedResponse(mapped, true)).toBe(true)
+    }
+  )
+
+  test.each([
+    ['gpt-4o-all', 'team/gpt-4o', 'gpt-4o-mini'],
+    ['team/gpt-4o', 'team/gpt-4o', 'gpt-4o-mini'],
+    ['public-alias', 'team/gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    ['requested', 'team_a/mapped', 'other'],
+    ['requested', 'team_a/mapped', 'team_a/other'],
+    ['requested', 'team_a/mapped', 'team_a'],
+  ])(
+    '%s behind %s answered as %s stays a mismatch',
+    (requested, upstream, returned) => {
+      const other = observation(returned, {
+        requested_model: requested,
+        upstream_model: upstream,
+      })
+      expect(isResponseModelMismatch(other)).toBe(true)
+      expect(isMappedResponse(other, true)).toBe(false)
+    }
+  )
+
+  test('needs a channel mapping on the log row', () => {
+    // A reasoning suffix sends "gpt-5.1-high" upstream as "gpt-5.1" with no
+    // channel mapping.
+    const suffix = observation('gpt-5.1', {
+      requested_model: 'gpt-5.1-high',
+      upstream_model: 'gpt-5.1',
+    })
+    expect(isResponseModelMismatch(suffix)).toBe(false)
+    expect(isMappedResponse(suffix, false)).toBe(false)
+  })
+
+  test('responses that match the requested model or run on Fast are not mapped', () => {
+    expect(isMappedResponse(undefined, true)).toBe(false)
+    expect(isMappedResponse(observation(''), true)).toBe(false)
+    expect(isMappedResponse(observation('requested'), true)).toBe(false)
+    expect(
+      isMappedResponse(
+        observation('requested', { upstream_model: 'team_a/requested' }),
+        true
+      )
+    ).toBe(false)
+    expect(
+      isMappedResponse(
+        observation('gpt-6.2-astra', {
+          requested_model: 'gpt-6.2-astra-fast',
+          upstream_model: 'team_a/gpt-6.2-astra-fast',
+        }),
+        true
+      )
+    ).toBe(false)
   })
 })
 

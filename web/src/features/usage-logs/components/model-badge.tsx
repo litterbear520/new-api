@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 
 import {
   isCodexFastResponse,
+  isMappedResponse,
   isResponseModelMismatch,
 } from '../lib/response-model'
 import type { LogOtherData } from '../types'
@@ -181,7 +182,10 @@ export function ModelBadge(props: ModelBadgeProps) {
       </PopoverTrigger>
       <PopoverContent className='w-96 max-w-[calc(100vw-2rem)]'>
         {props.responseModel ? (
-          <ResponseModelDetails observation={props.responseModel} />
+          <ResponseModelDetails
+            observation={props.responseModel}
+            channelMapped={!!props.actualModel}
+          />
         ) : (
           <div className='space-y-2'>
             <div className='flex items-start justify-between gap-3'>
@@ -209,6 +213,7 @@ export function ModelBadge(props: ModelBadgeProps) {
 
 export function ResponseModelDetails(props: {
   observation: NonNullable<LogOtherData['response_model']>
+  channelMapped: boolean
 }) {
   const { t } = useTranslation()
   const mismatch = isResponseModelMismatch(props.observation)
@@ -265,6 +270,13 @@ export function ResponseModelDetails(props: {
         <p className='text-muted-foreground text-xs'>
           {t(
             'The upstream returned a model name different from both the requested and upstream models. Aliases or dated versions may also cause this; this warning alone does not prove model substitution.'
+          )}
+        </p>
+      )}
+      {isMappedResponse(props.observation, props.channelMapped) && (
+        <p className='text-muted-foreground text-xs'>
+          {t(
+            'This request used model mapping, and the response model matches the upstream model.'
           )}
         </p>
       )}

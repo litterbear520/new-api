@@ -9276,6 +9276,7 @@
     "Merging layers…": "正在合并图层…",
     "Merged into one picture": "已合并成一张图",
     "Draw new picture · ≈{{cost}}": "开始画新图 · ≈{{cost}}",
-    "Read again": "重新识别"
+    "Read again": "重新识别",
+    "This request used model mapping, and the response model matches the upstream model.": "这条请求已按模型映射发出，响应模型与上游请求模型一致。"
   }
 }

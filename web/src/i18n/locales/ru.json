@@ -9276,6 +9276,7 @@
     "Merging layers…": "Объединяем слои…",
     "Merged into one picture": "Объединено в одну картинку",
     "Draw new picture · ≈{{cost}}": "Нарисовать новую картинку · ≈{{cost}}",
-    "Read again": "Прочитать заново"
+    "Read again": "Прочитать заново",
+    "This request used model mapping, and the response model matches the upstream model.": "В этом запросе применено сопоставление моделей, и модель в ответе совпадает с моделью запроса провайдеру."
   }
 }

@@ -431,6 +431,57 @@ it.each([
   }
 )
 
+it('shows a mapped row answered as the unprefixed upstream model without a warning', async () => {
+  const user = userEvent.setup()
+  render(
+    <ModelBadge
+      modelName='gemini-3.1-flash-lite-preview'
+      actualModel='team_a/gemini-3.1-flash-lite'
+      responseModel={{
+        requested_model: 'gemini-3.1-flash-lite-preview',
+        upstream_model: 'team_a/gemini-3.1-flash-lite',
+        returned_model: 'gemini-3.1-flash-lite',
+      }}
+    />
+  )
+  expect(screen.queryByText(/^Response model:/)).not.toBeInTheDocument()
+  const trigger = screen.getByRole('button', {
+    name: 'Model: gemini-3.1-flash-lite-preview',
+  })
+  await user.click(trigger)
+  expect(await screen.findByText('gemini-3.1-flash-lite')).toBeVisible()
+  expect(
+    screen.getByText(
+      'This request used model mapping, and the response model matches the upstream model.'
+    )
+  ).toBeVisible()
+  expect(
+    screen.queryByText(/this warning alone does not prove model substitution/)
+  ).not.toBeInTheDocument()
+})
+
+it('leaves the mapping note out when the log row records no channel mapping', async () => {
+  const user = userEvent.setup()
+  render(
+    <ModelBadge
+      modelName='gpt-5.1-high'
+      responseModel={{
+        requested_model: 'gpt-5.1-high',
+        upstream_model: 'gpt-5.1',
+        returned_model: 'gpt-5.1',
+      }}
+    />
+  )
+  expect(screen.queryByText(/^Response model:/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Model: gpt-5.1-high' }))
+  expect(await screen.findByText('Response Model')).toBeVisible()
+  expect(
+    screen.queryByText(
+      'This request used model mapping, and the response model matches the upstream model.'
+    )
+  ).not.toBeInTheDocument()
+})
+
 it('shows a Codex Fast row answered by its base model without a warning', async () => {
   const user = userEvent.setup()
   render(

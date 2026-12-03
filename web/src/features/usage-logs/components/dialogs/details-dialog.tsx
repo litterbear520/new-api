@@ -1221,7 +1221,10 @@ export function DetailsDialog(props: DetailsDialogProps) {
 
             {other?.response_model && (
               <DetailSection label={t('Response Model')}>
-                <ResponseModelDetails observation={other.response_model} />
+                <ResponseModelDetails
+                  observation={other.response_model}
+                  channelMapped={!!other.is_model_mapped}
+                />
               </DetailSection>
             )}
             {/* Model mapping for logs without response observations */}

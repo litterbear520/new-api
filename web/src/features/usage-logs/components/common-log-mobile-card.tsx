@@ -355,7 +355,10 @@ export function CommonLogMobileCard<TData>(props: {
               {activeField.value}
             </p>
             {selectedField === 'model' && model.responseModel && (
-              <ResponseModelDetails observation={model.responseModel} />
+              <ResponseModelDetails
+                observation={model.responseModel}
+                channelMapped={model.isMapped}
+              />
             )}
             {selectedField === 'model' &&
               !model.responseModel &&

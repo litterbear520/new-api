@@ -9276,6 +9276,7 @@
     "Merging layers…": "レイヤーを結合しています…",
     "Merged into one picture": "1 枚の画像に結合しました",
     "Draw new picture · ≈{{cost}}": "新しい画像を描く · ≈{{cost}}",
-    "Read again": "もう一度読み取る"
+    "Read again": "もう一度読み取る",
+    "This request used model mapping, and the response model matches the upstream model.": "このリクエストにはモデルマッピングが適用されており、応答モデルは上流へのリクエストモデルと一致しています。"
   }
 }

@@ -9276,6 +9276,7 @@
     "Merging layers…": "Đang gộp lớp…",
     "Merged into one picture": "Đã gộp thành một ảnh",
     "Draw new picture · ≈{{cost}}": "Vẽ ảnh mới · ≈{{cost}}",
-    "Read again": "Đọc lại"
+    "Read again": "Đọc lại",
+    "This request used model mapping, and the response model matches the upstream model.": "Yêu cầu này đã sử dụng ánh xạ mô hình, và mô hình trong phản hồi khớp với mô hình gửi đến nhà cung cấp."
   }
 }

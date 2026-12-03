@@ -9276,6 +9276,7 @@
     "Merging layers…": "Fusion des calques…",
     "Merged into one picture": "Fusionnés en une seule image",
     "Draw new picture · ≈{{cost}}": "Dessiner une nouvelle image · ≈{{cost}}",
-    "Read again": "Relire"
+    "Read again": "Relire",
+    "This request used model mapping, and the response model matches the upstream model.": "Cette requête a utilisé le mappage de modèle, et le modèle de réponse correspond au modèle demandé en amont."
   }
 }
