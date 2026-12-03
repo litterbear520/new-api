@@ -499,6 +499,27 @@ For commercial licensing, please contact support@quantumnous.com
   gap: 2px 4px;
   margin: 1px 0 -5px;
 }
+.bd-feed-assets {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 16px 48px;
+  text-align: center;
+}
+.bd-feed-assets h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.bd-feed-assets p {
+  max-width: 420px;
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  color: var(--bd-ink3);
+}
+.bd-feed-assets .bd-feed-act {
+  border: 1px solid var(--bd-bd);
+}
 .bd-feed-act {
   display: inline-flex;
   align-items: center;

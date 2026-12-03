@@ -16,10 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Frame, Image as ImageIcon, Upload, X } from 'lucide-react'
+import { Folder, Frame, Image as ImageIcon, Upload, X } from 'lucide-react'
 import {
   type ChangeEvent,
   type KeyboardEvent,
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -33,10 +35,11 @@ import { Tip } from '@/features/draw/components/tip'
 import { IMAGE_QUALITY } from '@/features/draw/constants'
 import { useImageUrl } from '@/features/draw/hooks/use-image-url'
 import { useMoney } from '@/features/draw/hooks/use-money'
-import { findProject } from '@/stores/bear-draw-store'
+import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { MAX_REFS } from '../../constants'
 import { useBearDrawEnv } from '../../hooks/use-env'
+import type { LibraryFile } from '../../lib/assets/types'
 import { storeFailedText, storeFiles } from '../../lib/attachments'
 import { image } from '../../lib/canvas-model'
 import type { CanvasApi, NoteLine } from '../../lib/canvas/types'
@@ -68,6 +71,9 @@ import { NoteLines } from '../parts/note-line'
 
 // Loaded with this panel, the first time it opens.
 import '../../css/generator.css'
+
+// 我的素材's picker, the first time 我的素材 is picked (G-04).
+const AssetPicker = lazy(() => import('../assets/asset-picker'))
 
 /*
  * 图像生成器 over the canvas (G-01 to G-14): the words as written, up to
@@ -104,6 +110,8 @@ export type ImageGeneratorProps = {
 }
 
 const fileKey = (f: File) => `${f.name}:${f.size}:${f.lastModified}`
+/** A file of 我的素材 as a reference: picked twice, it is there once. */
+const assetKey = (f: LibraryFile) => `asset:${f.id}`
 
 /** The draft's references still there: a canvas picture may be gone since. */
 function draftRefs(projectId: string): GeneratorRef[] {
@@ -183,6 +191,7 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
   const full = refs.length >= MAX_REFS
   const fullId = useId()
   const [menu, setMenu] = useState(false)
+  const [assets, setAssets] = useState(false)
   const [veil, setVeil] = useState<Veil>(null)
   const [note, setNote] = useState<readonly NoteLine[] | null>(null)
   const [loading, setLoading] = useState(false)
@@ -306,6 +315,42 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
     }
   }
 
+  /** 我的素材 (G-04): each file copied into the project once, after the others. */
+  async function fromAssets(files: LibraryFile[]) {
+    const uid = useBearDrawStore.getState().uid
+    const have = new Set(
+      refsNow.current.flatMap((r) => (r.kind === 'upload' ? [r.file] : []))
+    )
+    const fresh = files.filter((f) => !have.has(assetKey(f)))
+    const room = MAX_REFS - refsNow.current.length
+    if (fresh.length > room) {
+      setNote([t('At most {{count}} reference pictures', { count: MAX_REFS })])
+    }
+    const take = fresh.slice(0, Math.max(0, room))
+    if (uid == null || !take.length) return
+    setLoading(true)
+    try {
+      const { adoptFiles } = await import('../../lib/assets/start')
+      const adopted = await adoptFiles(uid, take, projectId)
+      add(
+        adopted.map(({ file, img }) => ({
+          kind: 'upload',
+          img,
+          label: file.name,
+          file: assetKey(file),
+        }))
+      )
+      if (adopted.length < take.length) {
+        setNote([t('Some pictures are no longer in this browser')])
+      }
+    } catch (error) {
+      setNote([t(storeFailedText(error))])
+    } finally {
+      if (alive.current) setLoading(false)
+    }
+    taRef.current?.focus({ preventScroll: true })
+  }
+
   async function pickFromCanvas() {
     closeMenu(false)
     setNote(null)
@@ -388,141 +433,167 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
   }
 
   return (
-    <form
-      ref={rootRef}
-      className='bd-gen'
-      aria-label={t('Draw one directly')}
-      hidden={veil != null}
-      onKeyDown={onKeyDown}
-      onPointerDown={(e) => {
-        if (!(e.target as Element).closest('.bd-gen-refs')) setMenu(false)
-      }}
-      onSubmit={(e) => {
-        e.preventDefault()
-        void generate()
-      }}
-    >
-      <header className='bd-gen-h'>
-        <strong>{t('Draw one directly')}</strong>
-        <button
-          type='button'
-          className='bd-gen-x'
-          aria-label={t('Close')}
-          onClick={() => props.onClose(true)}
-        >
-          <X aria-hidden='true' />
-        </button>
-      </header>
-      <div className='bd-gen-refs'>
-        {refs.map((r, i) => (
-          <RefTile
-            key={r.kind === 'canvas' ? r.nodeId : r.file}
-            item={r}
-            n={i + 1}
-            onRemove={() => {
-              setNote(null)
-              setRefList(refsNow.current.filter((x) => x !== r))
-            }}
-          />
-        ))}
-        <button
-          ref={refBtn}
-          type='button'
-          className='bd-ref bd-ref-add bd-gen-add'
-          aria-haspopup='menu'
-          aria-expanded={menu}
-          aria-describedby={full ? fullId : undefined}
-          disabled={loading || full}
-          onClick={() => setMenu((m) => !m)}
-        >
-          <ImageIcon aria-hidden='true' />
-          <span>{t('Reference pictures')}</span>
-        </button>
-        {full && (
-          <span id={fullId} className='bd-gen-full'>
-            {t('At most {{count}} reference pictures', { count: MAX_REFS })}
-          </span>
-        )}
-        {menu && (
-          <div className='bd-gen-menu' role='menu'>
-            <button
-              type='button'
-              role='menuitem'
-              onClick={() => {
-                closeMenu(false)
-                fileRef.current?.click()
+    <>
+      <form
+        ref={rootRef}
+        className='bd-gen'
+        aria-label={t('Draw one directly')}
+        hidden={veil != null}
+        onKeyDown={onKeyDown}
+        onPointerDown={(e) => {
+          if (!(e.target as Element).closest('.bd-gen-refs')) setMenu(false)
+        }}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void generate()
+        }}
+      >
+        <header className='bd-gen-h'>
+          <strong>{t('Draw one directly')}</strong>
+          <button
+            type='button'
+            className='bd-gen-x'
+            aria-label={t('Close')}
+            onClick={() => props.onClose(true)}
+          >
+            <X aria-hidden='true' />
+          </button>
+        </header>
+        <div className='bd-gen-refs'>
+          {refs.map((r, i) => (
+            <RefTile
+              key={r.kind === 'canvas' ? r.nodeId : r.file}
+              item={r}
+              n={i + 1}
+              onRemove={() => {
+                setNote(null)
+                setRefList(refsNow.current.filter((x) => x !== r))
               }}
-            >
-              <Upload aria-hidden='true' />
-              {t('Upload pictures')}
-            </button>
-            <button
-              type='button'
-              role='menuitem'
-              onClick={() => void pickFromCanvas()}
-            >
-              <Frame aria-hidden='true' />
-              {t('Pick from the canvas')}
-            </button>
-          </div>
-        )}
-        <input
-          ref={fileRef}
-          type='file'
-          accept={UPLOAD_TYPES}
-          multiple
-          hidden
-          tabIndex={-1}
-          onChange={(e) => void onFiles(e)}
-        />
-      </div>
-      <textarea
-        ref={taRef}
-        className='bd-gen-ta'
-        value={text}
-        maxLength={MAX_TEXT}
-        placeholder={t(
-          'Write the picture you want; it is drawn exactly as written'
-        )}
-        aria-label={t(
-          'Write the picture you want; it is drawn exactly as written'
-        )}
-        aria-keyshortcuts='Meta+Enter Control+Enter'
-        onChange={(e) => setText(e.currentTarget.value)}
-        onKeyDown={onWordsKey}
-      />
-      <footer className='bd-gen-f'>
-        <RatioMenu ratio={ratio} onChange={setRatio} finalFocus={taRef} />
-        <ImageModelMenu
-          models={env.imageModels}
-          pick={picked}
-          onPick={(next) => writeImageModelPick(projectId, next)}
-          finalFocus={taRef}
-        />
-        <LowBalance model={model} />
-        <div className='bd-gen-end'>
-          <span className='bd-gen-sent'>{sentLine}</span>
-          <Tip label={t('Start drawing ({{keys}})', { keys: SUBMIT_KEYS })}>
-            <button
-              type='submit'
-              className='bd-gen-go'
-              disabled={!ready}
-              aria-keyshortcuts='Meta+Enter Control+Enter'
-            >
-              {action}
-            </button>
-          </Tip>
+            />
+          ))}
+          <button
+            ref={refBtn}
+            type='button'
+            className='bd-ref bd-ref-add bd-gen-add'
+            aria-haspopup='menu'
+            aria-expanded={menu}
+            aria-describedby={full ? fullId : undefined}
+            disabled={loading || full}
+            onClick={() => setMenu((m) => !m)}
+          >
+            <ImageIcon aria-hidden='true' />
+            <span>{t('Reference pictures')}</span>
+          </button>
+          {full && (
+            <span id={fullId} className='bd-gen-full'>
+              {t('At most {{count}} reference pictures', { count: MAX_REFS })}
+            </span>
+          )}
+          {menu && (
+            <div className='bd-gen-menu' role='menu'>
+              <button
+                type='button'
+                role='menuitem'
+                onClick={() => {
+                  closeMenu(false)
+                  fileRef.current?.click()
+                }}
+              >
+                <Upload aria-hidden='true' />
+                {t('Upload pictures')}
+              </button>
+              <button
+                type='button'
+                role='menuitem'
+                onClick={() => {
+                  closeMenu(false)
+                  setAssets(true)
+                }}
+              >
+                <Folder aria-hidden='true' />
+                {t('My assets')}
+              </button>
+              <button
+                type='button'
+                role='menuitem'
+                onClick={() => void pickFromCanvas()}
+              >
+                <Frame aria-hidden='true' />
+                {t('Pick from the canvas')}
+              </button>
+            </div>
+          )}
+          <input
+            ref={fileRef}
+            type='file'
+            accept={UPLOAD_TYPES}
+            multiple
+            hidden
+            tabIndex={-1}
+            onChange={(e) => void onFiles(e)}
+          />
         </div>
-      </footer>
-      {(note || noModel) && (
-        <p className='bd-gen-note' role='status'>
-          {noModel
-            ? t(
-                'This account has no image model, so nothing can be drawn here.'
-              )
-            : note && <NoteLines lines={note} />}
-        </p>
+        <textarea
+          ref={taRef}
+          className='bd-gen-ta'
+          value={text}
+          maxLength={MAX_TEXT}
+          placeholder={t(
+            'Write the picture you want; it is drawn exactly as written'
+          )}
+          aria-label={t(
+            'Write the picture you want; it is drawn exactly as written'
+          )}
+          aria-keyshortcuts='Meta+Enter Control+Enter'
+          onChange={(e) => setText(e.currentTarget.value)}
+          onKeyDown={onWordsKey}
+        />
+        <footer className='bd-gen-f'>
+          <RatioMenu ratio={ratio} onChange={setRatio} finalFocus={taRef} />
+          <ImageModelMenu
+            models={env.imageModels}
+            pick={picked}
+            onPick={(next) => writeImageModelPick(projectId, next)}
+            finalFocus={taRef}
+          />
+          <LowBalance model={model} />
+          <div className='bd-gen-end'>
+            <span className='bd-gen-sent'>{sentLine}</span>
+            <Tip label={t('Start drawing ({{keys}})', { keys: SUBMIT_KEYS })}>
+              <button
+                type='submit'
+                className='bd-gen-go'
+                disabled={!ready}
+                aria-keyshortcuts='Meta+Enter Control+Enter'
+              >
+                {action}
+              </button>
+            </Tip>
+          </div>
+        </footer>
+        {(note || noModel) && (
+          <p className='bd-gen-note' role='status'>
+            {noModel
+              ? t(
+                  'This account has no image model, so nothing can be drawn here.'
+                )
+              : note && <NoteLines lines={note} />}
+          </p>
+        )}
+      </form>
+      {assets && (
+        <Suspense fallback={null}>
+          <AssetPicker
+            open
+            onOpenChange={(open) => {
+              if (!open) setAssets(false)
+            }}
+            use='reference'
+            max={Math.max(0, MAX_REFS - refs.length)}
+            onPick={(files) => void fromAssets(files)}
+          />
+        </Suspense>
       )}
-    </form>
+    </>
   )
 }

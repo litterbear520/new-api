@@ -16,7 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronDown, FolderPlus, Images, Pencil, Trash2 } from 'lucide-react'
+import {
+  ChevronDown,
+  Folder,
+  FolderPlus,
+  Images,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -85,7 +92,7 @@ function RenameField(props: {
 }
 
 /**
- * The project title and its menu: rename, a new project, the recent
+ * The project title and its menu: rename, a new project, 我的素材, the recent
  * projects (each with its own delete), and delete this one (asks first).
  */
 export function TitleMenu(props: { project: Project }) {
@@ -133,6 +140,15 @@ export function TitleMenu(props: { project: Project }) {
           <DropdownMenuItem onClick={nav.home}>
             <FolderPlus aria-hidden='true' />
             {t('New project')}
+          </DropdownMenuItem>
+          {/* In a new tab: the project stays open here (X-11). */}
+          <DropdownMenuItem
+            onClick={() =>
+              window.open('/draw?view=assets', '_blank', 'noopener')
+            }
+          >
+            <Folder aria-hidden='true' />
+            {t('My assets')}
           </DropdownMenuItem>
           {recent.length > 0 && (
             <>

@@ -187,6 +187,30 @@ export async function putImage(
   await committed(tx)
 }
 
+/**
+ * Stores picture `from` again as `to`, for `uid` and stored now; returns
+ * its full-size file, or null when there is no picture `from`.
+ */
+export async function copyImage(
+  uid: number,
+  from: string,
+  to: string
+): Promise<Blob | null> {
+  const db = await openDb()
+  const tx = db.transaction(IMAGES, 'readwrite')
+  const store = tx.objectStore(IMAGES)
+  let blob: Blob | null = null
+  const read = store.get(from)
+  read.addEventListener('success', () => {
+    const row = read.result as StoredImage | undefined
+    if (!row) return
+    blob = row.blob
+    store.put({ ...row, id: to, uid, at: Date.now() } satisfies StoredImage)
+  })
+  await committed(tx)
+  return blob
+}
+
 /** Every stored conversation of every account on this browser, as stored. */
 export async function allStoredRooms(): Promise<unknown[]> {
   const db = await openDb()

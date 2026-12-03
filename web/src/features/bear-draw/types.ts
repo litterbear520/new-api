@@ -56,6 +56,11 @@ export type Attachment = ImageRef & {
   marked?: boolean
   /** Where each red mark is: its centre in percent of the picture. */
   spots?: Array<{ n: number; x: number; y: number }>
+  /**
+   * The home page's composer only: `id` is a file of 我的素材, copied into
+   * the project its message starts (lib/assets/start.ts adoptRefs).
+   */
+  library?: true
 }
 
 /** What the composer remembers between visits (localStorage). */
@@ -684,7 +689,21 @@ export type Project = {
   migrated?: boolean
   /** The title came from the first message; the first plan may rename it. */
   autoTitle?: boolean
+  /**
+   * Made from one of 我的素材 (lib/assets): what it was, for the card above
+   * the chat and the planner. Older builds keep it without showing it.
+   */
+  assetNote?: {
+    kind: KitKind
+    name: string
+    description: string
+    /** The frame its pictures were put in. */
+    frame?: string
+  }
 }
+
+/** The four kinds of 我的素材 (lib/assets/types.ts). */
+export type KitKind = 'brand' | 'character' | 'product' | 'custom'
 
 /** A project's live work, kept in memory only. */
 export type LiveState = {

@@ -125,6 +125,9 @@ export function buildDom(root: HTMLElement): Dom {
   const generatorBtn = uiButton('generator', ICONS.wandSparkles, true)
   generatorBtn.setAttribute('aria-haspopup', 'dialog')
   const uploadBtn = uiButton('upload', ICONS.upload, true)
+  // 我的素材 (C-55): pictures of 我的素材, after the making tools.
+  const assetsBtn = uiButton('assets', ICONS.folder, true)
+  assetsBtn.setAttribute('aria-haspopup', 'dialog')
   // 导出 (C-56) after a line: a PNG at once; the other formats in a dialog,
   // from the small arrow beside it (⋯ is 更多操作 on the bars).
   const exportSep = h('i', 'bd-cv-bar-sep')
@@ -143,6 +146,7 @@ export function buildDom(root: HTMLElement): Dom {
     tool('ellipse'),
     tool('line'),
     tool('text'),
+    assetsBtn,
     exportSep,
     exportPngBtn,
     exportMoreBtn
@@ -234,6 +238,7 @@ export function buildDom(root: HTMLElement): Dom {
     toolBtns,
     uploadBtn,
     generatorBtn,
+    assetsBtn,
     exportPngBtn,
     exportMoreBtn,
     foot,
@@ -285,6 +290,7 @@ export function applyStaticLabels(d: Dom, L: CanvasLabels) {
   }
   name(d.uploadBtn, L.upload, L.uploadTip)
   name(d.generatorBtn, L.generator, L.generatorTip)
+  name(d.assetsBtn, L.assets, L.assetsTip)
   name(d.exportPngBtn, L.exportPng, L.exportPngTip(keys('E')))
   name(d.exportMoreBtn, L.exportMore)
   name(d.bgBtn, L.background)

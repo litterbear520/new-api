@@ -476,6 +476,7 @@ export type Dom = {
   toolBtns: HTMLButtonElement[]
   uploadBtn: HTMLButtonElement
   generatorBtn: HTMLButtonElement
+  assetsBtn: HTMLButtonElement
   /** 导出 PNG, then 更多导出格式 (not on narrow cards). */
   exportPngBtn: HTMLButtonElement
   exportMoreBtn: HTMLButtonElement

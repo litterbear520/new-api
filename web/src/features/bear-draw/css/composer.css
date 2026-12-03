@@ -425,6 +425,15 @@ For commercial licensing, please contact support@quantumnous.com
     box-shadow: 0 0 0 4px color-mix(in oklab, var(--bd-accent) 18%, transparent);
   }
 }
+/* a picture from 我的素材 still being copied in: sending waits for it */
+.bd-ref-coming {
+  animation: bd-coming 1.2s ease-in-out infinite;
+}
+@keyframes bd-coming {
+  50% {
+    background: var(--bd-bd);
+  }
+}
 
 /* ---------- the bar under the text ---------- */
 /* When one row is too short (the chat pane, phones), the models and send

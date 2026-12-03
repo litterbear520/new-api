@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils'
 
 import type { Project } from '../../types'
 import { AgentMessage } from './agent-message'
+import { AssetNoteCard, ProjectWelcome } from './asset-note'
 import { UserMessage } from './user-message'
 
 /**
@@ -59,6 +60,8 @@ export function Messages(props: { project: Project }) {
           aria-live='off'
           aria-label={t('Conversation')}
         >
+          <AssetNoteCard project={props.project} />
+          <ProjectWelcome project={props.project} />
           {messages.map((m) =>
             m.role === 'user' ? (
               <UserMessage key={m.id} message={m} />

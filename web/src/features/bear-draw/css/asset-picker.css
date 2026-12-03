@@ -1,0 +1,172 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/*
+ * 我的素材's picker (components/assets/asset-picker.tsx): one window for a
+ * kit's 添加, the canvas's and 直接画一张's 我的素材 and the composer's
+ * 从我的素材添加. Loaded with the picker; solid, no backdrop blur.
+ */
+
+.bd-ap {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.bd-ap-acts,
+.bd-ap-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bd-ap-kind {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--bd-bd);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--bd-ink2);
+  background: none;
+  cursor: pointer;
+}
+.bd-ap-kind[aria-pressed='true'] {
+  border-color: var(--bd-ink);
+  color: var(--bd-s1);
+  background: var(--bd-ink);
+}
+.bd-ap-list {
+  display: grid;
+  gap: 18px;
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bd-ap-sec h3 {
+  margin: 0 0 8px;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-ap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+.bd-ap-tile {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.bd-ap-tile:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.bd-ap-img {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border: 1px solid var(--bd-bd);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bd-bubble);
+}
+.bd-ap-tile:focus-visible .bd-ap-img,
+.bd-ap-tile:hover:not(:disabled) .bd-ap-img {
+  border-color: var(--bd-bd2);
+}
+.bd-ap-tile[aria-pressed='true'] .bd-ap-img {
+  border-color: var(--bd-accent);
+  box-shadow: 0 0 0 2px var(--bd-accent);
+}
+/* not the page's `.bd img { max-width: 100% }` sizing: a square crop */
+.bd-ap-img img {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+}
+.bd-ap-on {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--bd-on-accent);
+  background: var(--bd-accent);
+}
+.bd-ap-on svg {
+  width: 13px;
+  height: 13px;
+}
+.bd-ap-name {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--bd-ink3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-ap-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--bd-ink3);
+}
+.bd-ap-empty > svg {
+  width: 26px;
+  height: 26px;
+}
+.bd-ap-none {
+  margin: 0;
+  font-size: 13px;
+  color: var(--bd-ink3);
+}
+.bd-ap-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.bd-ap-foot .bd-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.bd-ap-foot .bd-link svg {
+  width: 13px;
+  height: 13px;
+}
+.bd-ap-count {
+  flex: 1;
+  font-size: 12.5px;
+  text-align: right;
+  color: var(--bd-ink3);
+}

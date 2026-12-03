@@ -273,12 +273,19 @@ async function fullBlob(id: string): Promise<Blob> {
   return blob
 }
 
+/** A downloaded picture's file name ending, by its type; PNG for others. */
+function extOf(type: string): string {
+  if (type.includes('jpeg')) return 'jpg'
+  if (type === 'image/webp' || type === 'image/gif') return type.slice(6)
+  return 'png'
+}
+
 export async function downloadImage(id: string) {
   const blob = await fullBlob(id)
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `小熊画图-${stamp()}.${blob.type.includes('jpeg') ? 'jpg' : 'png'}`
+  a.download = `小熊画图-${stamp()}.${extOf(blob.type)}`
   document.body.append(a)
   a.click()
   a.remove()

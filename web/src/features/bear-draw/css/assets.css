@@ -1,0 +1,565 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/*
+ * 我的素材 (/draw?view=assets): the list of kits, a kit's page, 已上传和生成的
+ * 文件 and 导入 URL. Loaded with its chunk (components/assets/assets-view);
+ * the page frame, tabs and back link are the skills page's (library.css).
+ */
+
+/* ---------- list ---------- */
+.bd-as-new {
+  flex: none;
+  margin-bottom: 6px;
+}
+.bd-as-new button,
+.bd-as .bd-empty button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.bd-as-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+.bd-as-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.bd-as-open {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.bd-as-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--bd-bd);
+  border-radius: 14px;
+  overflow: hidden;
+  color: var(--bd-ink3);
+  background: var(--bd-bubble);
+  transition: border-color 0.15s;
+}
+.bd-as-open:hover .bd-as-cover,
+.bd-as-open:focus-visible .bd-as-cover {
+  border-color: var(--bd-bd2);
+}
+.bd-as-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bd-as-cover > svg {
+  width: 28px;
+  height: 28px;
+}
+.bd-as-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bd-on-accent);
+  background: var(--bd-accent);
+}
+.bd-as-cname {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-as-crow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+}
+.bd-as-crow small {
+  flex: 1;
+  font-size: inherit;
+}
+.bd-as-use {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+.bd-as-del,
+.bd-as-fact {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--bd-ink3);
+}
+.bd-as-del:hover,
+.bd-as-fact:hover {
+  color: var(--bd-ink);
+  background: var(--bd-hov);
+}
+/* 删除 of a file still in use: still says where to delete it when pressed */
+.bd-as-fact[data-blocked] {
+  opacity: 0.4;
+}
+.bd-as-fact[data-blocked]:hover {
+  background: none;
+}
+.bd-as-del svg,
+.bd-as-fact svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- 已上传和生成的文件 ---------- */
+.bd-as-files {
+  margin-top: 28px;
+  border-top: 1px solid var(--bd-bd);
+}
+.bd-as-files > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bd-as-files > summary::-webkit-details-marker {
+  display: none;
+}
+.bd-as-files > summary > .bd-chev {
+  width: 16px;
+  height: 16px;
+  color: var(--bd-ink3);
+  transition: transform 0.18s var(--bd-ease);
+}
+.bd-as-files[open] > summary > .bd-chev {
+  transform: rotate(90deg);
+}
+.bd-as-count {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--bd-ink3);
+}
+.bd-as-flist {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bd-as-frow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: 10px;
+}
+.bd-as-frow:hover {
+  background: var(--bd-hov);
+}
+.bd-as-fthumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--bd-ink3);
+  background: var(--bd-bubble);
+}
+.bd-as-fthumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bd-as-fthumb svg {
+  width: 18px;
+  height: 18px;
+}
+.bd-as-fmain {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.bd-as-fname,
+.bd-as-fwhere {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-as-fname {
+  font-size: 13.5px;
+}
+.bd-as-fwhere {
+  font-size: 12px;
+  color: var(--bd-ink3);
+}
+.bd-as-fmore {
+  padding: 8px 4px;
+}
+
+/* ---------- a kit's page ---------- */
+.bd-as-edit {
+  display: grid;
+  gap: 18px;
+  max-width: 960px;
+}
+.bd-as-ehd {
+  display: grid;
+  gap: 8px;
+}
+.bd-as-ehd .bd-back {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.bd-as-ename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.bd-as-name {
+  flex: 1 1 280px;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--bd-ink);
+  background: transparent;
+  outline: none;
+}
+.bd-as-name:hover,
+.bd-as-name:focus {
+  border-bottom-color: var(--bd-bd2);
+}
+.bd-as-name::placeholder {
+  color: var(--bd-ink3);
+}
+.bd-as-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+}
+.bd-as-status[data-failed],
+.bd-as-status.is-stopped {
+  color: var(--bd-danger);
+}
+/* a brand kit's 使用中 and 启用 / 停用 on its page */
+.bd-as-inuse {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bd-as-inuse .bd-as-badge {
+  position: static;
+}
+.bd-as-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px dashed var(--bd-bd2);
+  border-radius: 14px;
+  font-size: 13.5px;
+  color: var(--bd-ink2);
+}
+.bd-as-drop[data-over] {
+  border-color: var(--bd-accent);
+  background: var(--bd-hov);
+}
+.bd-as-drop > svg {
+  width: 18px;
+  height: 18px;
+}
+/*
+ * Chinese and Japanese put no space before full-width punctuation
+ * (上传文件，或), and a little after it (，或 导入链接).
+ */
+.bd-as-drop:is(:lang(zh), :lang(ja)) {
+  column-gap: 0;
+}
+.bd-as-drop:is(:lang(zh), :lang(ja)) > svg {
+  margin-right: 6px;
+}
+.bd-as-drop:is(:lang(zh), :lang(ja)) > .bd-as-inline {
+  margin-left: 4px;
+}
+/* where the pictures go, on a line of its own */
+.bd-as-dest {
+  flex-basis: 100%;
+  font-size: 12px;
+  text-align: center;
+  color: var(--bd-ink3);
+}
+.bd-as-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--bd-ink);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.bd-as-inline svg {
+  width: 14px;
+  height: 14px;
+}
+.bd-as-desc {
+  min-height: 140px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.bd-as-groups {
+  display: grid;
+  gap: 14px;
+}
+.bd-as-group {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--bd-bd);
+  border-radius: 14px;
+}
+.bd-as-ghd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bd-as-ghd .bd-as-gname {
+  flex: 1;
+}
+.bd-as-add {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.bd-as-start-w {
+  justify-self: start;
+}
+.bd-as-start {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+}
+.bd-as-gname {
+  justify-self: start;
+  width: min(100%, 320px);
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bd-ink);
+  background: transparent;
+  outline: none;
+}
+.bd-as-gname:hover,
+.bd-as-gname:focus {
+  border-bottom-color: var(--bd-bd2);
+}
+.bd-as-fonts {
+  max-width: 420px;
+}
+.bd-as-files-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bd-as-files-in:empty {
+  display: none;
+}
+.bd-as-thumb {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border: 1px solid var(--bd-bd);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bd-bubble);
+}
+.bd-as-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bd-as-main {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--bd-on-accent);
+  background: var(--bd-accent);
+}
+.bd-as-thumb-wait {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bd-as-thumb-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 0.55);
+  opacity: 0;
+}
+.bd-as-thumb-x svg {
+  width: 13px;
+  height: 13px;
+}
+.bd-as-thumb:hover .bd-as-thumb-x,
+.bd-as-thumb-x:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .bd-as-thumb-x {
+    opacity: 1;
+  }
+}
+
+/* brand colours, in the 品牌色 group */
+.bd-bk-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bd-bk-c {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--bd-bd);
+  display: grid;
+  place-items: center;
+}
+.bd-bk-c input {
+  position: absolute;
+  inset: -8px;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.bd-bk-c:focus-within {
+  outline: 2px solid var(--bd-accent);
+  outline-offset: 2px;
+}
+.bd-bk-cx {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  opacity: 0;
+}
+.bd-bk-cx svg {
+  width: 11px;
+  height: 11px;
+}
+.bd-bk-c:hover .bd-bk-cx,
+.bd-bk-cx:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .bd-bk-cx {
+    opacity: 1;
+  }
+}
+.bd-bk-cadd {
+  border-style: dashed;
+  color: var(--bd-ink3);
+}
+.bd-bk-cadd svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 导入 URL */
+.bd-as-url {
+  display: grid;
+  gap: 10px;
+}
+.bd-as-url button {
+  justify-self: end;
+}
+
+@media (max-width: 640px) {
+  .bd-as-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .bd-lib-bar:has(.bd-as-new) {
+    flex-wrap: wrap;
+  }
+}

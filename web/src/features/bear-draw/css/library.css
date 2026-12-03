@@ -409,3 +409,15 @@ For commercial licensing, please contact support@quantumnous.com
     padding: 18px 16px 22px;
   }
 }
+.bd-lib-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 6px;
+  font-size: 13.5px;
+}
+.bd-lib-link svg {
+  width: 15px;
+  height: 15px;
+}

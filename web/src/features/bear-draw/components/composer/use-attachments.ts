@@ -34,6 +34,8 @@ export const isImageFile = (f: File) => f.type.startsWith('image/')
 export function useAttachments() {
   const { t } = useTranslation()
   const [refs, setRefs] = useState<Attachment[]>([])
+  /** Pictures still being copied in: the message waits for them. */
+  const [coming, setComing] = useState(0)
   // the latest list, also between a store call and its answer
   const latest = useRef<Attachment[]>([])
 
@@ -98,6 +100,19 @@ export function useAttachments() {
     [add, t, tooMany]
   )
 
+  /** Attaches what `copy` gives once it is done; `count` pictures wait meanwhile. */
+  const addWhenCopied = useCallback(
+    async (count: number, copy: () => Promise<Attachment[]>) => {
+      setComing((n) => n + count)
+      try {
+        add(await copy())
+      } finally {
+        setComing((n) => n - count)
+      }
+    },
+    [add]
+  )
+
   const remove = useCallback(
     (id: string) => set(latest.current.filter((r) => r.id !== id)),
     [set]
@@ -106,7 +121,7 @@ export function useAttachments() {
   const clear = useCallback(() => set([]), [set])
 
   return useMemo(
-    () => ({ refs, add, addFiles, remove, clear }),
-    [refs, add, addFiles, remove, clear]
+    () => ({ refs, coming, add, addFiles, addWhenCopied, remove, clear }),
+    [refs, coming, add, addFiles, addWhenCopied, remove, clear]
   )
 }

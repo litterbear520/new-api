@@ -44,7 +44,7 @@ export class UnreadablePictureError extends Error {
   }
 }
 
-const IMAGE_TYPES = /^image\/(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i
+export const IMAGE_TYPES = /^image\/(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i
 
 function uid(): number {
   return (

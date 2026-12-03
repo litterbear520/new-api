@@ -53,6 +53,26 @@ describe('downloadImage', () => {
     expect(saved).toBe(pic)
   })
 
+  test.each([
+    ['image/png', 'png'],
+    ['image/jpeg', 'jpg'],
+    ['image/webp', 'webp'],
+    ['image/gif', 'gif'],
+  ])('a %s picture downloads named .%s', async (type, ext) => {
+    let name = ''
+    vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      name = this.download
+    })
+    const pic = new Blob(['bytes'], { type })
+    vi.mocked(getImageBlob).mockResolvedValue(pic)
+
+    await downloadImage(`i-${ext}`)
+    expect(saved).toBe(pic)
+    expect(name).toMatch(new RegExp(`^小熊画图-\\d{8}-\\d{6}\\.${ext}$`))
+  })
+
   test('once its urls are dropped it is looked up in the database again', async () => {
     primeImageUrls('i-gone', new Blob(['png'], { type: 'image/png' }))
     revokeImageUrls(['i-gone'])

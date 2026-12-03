@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { MAX_PLAN_ITEMS } from '../../constants'
 import type { BrandKit, Project, Skill } from '../../types'
-import { frameTitle, images } from '../canvas-model'
+import { frame, frameTitle, images } from '../canvas-model'
 
 /*
  * The planner's system prompt. It is rebuilt for every request, so the
@@ -94,10 +94,38 @@ function brandLines(kit: BrandKit): string {
   if (kit.fonts) lines.push(`- 字体：${kit.fonts}`)
   if (kit.tone) lines.push(`- 调性：${kit.tone}`)
   if (kit.points.length) lines.push(`- 可以用的卖点：${kit.points.join('；')}`)
-  if (kit.notes) lines.push(`- 备注：${kit.notes}`)
+  if (kit.notes) lines.push(`- 品牌说明：${kit.notes}`)
   if (kit.logo) {
     lines.push(
       '- 用户有 logo 图；需要 logo 的条目，系统会把它作为参考图一起发给出图模型（在 prompt 里写明 logo 放在哪）。'
+    )
+  }
+  return lines.join('\n')
+}
+
+/** The most of a kit's description the planner gets. */
+export const ASSET_NOTE_MAX = 2000
+
+const KIT_KIND: Record<NonNullable<Project['assetNote']>['kind'], string> = {
+  brand: '品牌套件',
+  character: '角色',
+  product: '产品',
+  custom: '自定义素材',
+}
+
+/** A project made from one of 我的素材: what it is and where its pictures are. */
+function assetLines(note: NonNullable<Project['assetNote']>, p: Project) {
+  const lines = [
+    '## 素材参考（用户用这份素材建了这个项目）',
+    `- 类型：${KIT_KIND[note.kind]}`,
+    `- 名称：${note.name}`,
+  ]
+  const description = note.description.trim().slice(0, ASSET_NOTE_MAX)
+  if (description) lines.push(`- 描述：${description}`)
+  const box = frame(p.scene, note.frame)
+  if (box) {
+    lines.push(
+      `- 素材的图在画布的画框「${box.title ?? note.name}」里，画布清单里这个画框的图就是它们。`
     )
   }
   return lines.join('\n')
@@ -124,6 +152,8 @@ export function buildSystemPrompt(opts: {
     RULES,
     `## 技能清单（用 load_skill 读全文）\n${opts.skills.map(skillLine).join('\n')}`,
   ]
+  const note = opts.project.assetNote
+  if (note) parts.push(assetLines(note, opts.project))
   if (opts.brand) parts.push(brandLines(opts.brand))
   parts.push(canvasLines(opts.project))
   return parts.join('\n\n')

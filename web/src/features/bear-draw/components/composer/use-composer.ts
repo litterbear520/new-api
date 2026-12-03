@@ -176,7 +176,8 @@ export function useComposer(
   }, [text, props.variant])
 
   const send = () => {
-    if (busy) return
+    // A picture still being copied in goes with the message: wait for it.
+    if (busy || att.coming) return
     if (needPhoto) {
       toast(t('Add a photo of your own first for this preset'))
       fileRef.current?.click()
@@ -269,7 +270,7 @@ export function useComposer(
     turn,
     att,
     needPhoto,
-    ready: !busy && !needPhoto && hasBody,
+    ready: !busy && !att.coming && !needPhoto && hasBody,
     ratio,
     setRatio,
     imageModels: env.imageModels,

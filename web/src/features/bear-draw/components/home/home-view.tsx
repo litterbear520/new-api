@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useNavigate } from '@tanstack/react-router'
+import { t as translate } from 'i18next'
 import {
   lazy,
   Suspense,
@@ -37,9 +38,11 @@ import {
   useSighting,
 } from '@/features/bear-chat/lib/meteor-sky'
 import { cn } from '@/lib/utils'
+import { newId, useBearDrawStore } from '@/stores/bear-draw-store'
 import { useNightSeaStore } from '@/stores/night-sea-store'
 
 import type { GalleryItem } from '../../data/gallery'
+import { storeFailedText } from '../../lib/attachments'
 import { createProject, send, type SendInput } from '../../lib/engine'
 import { writeImageModelPick } from '../../lib/image-model'
 import type { Skill } from '../../types'
@@ -60,6 +63,30 @@ import {
 const SkillDetail = lazy(() =>
   import('../library/skill-detail').then((m) => ({ default: m.SkillDetail }))
 )
+
+/**
+ * The message with the files of 我的素材 it holds (by their library ids)
+ * copied into project `projectId`; ones whose picture is gone are left
+ * out. Null when they could not be copied (full storage).
+ */
+async function ownRefs(
+  input: SendInput,
+  projectId: string
+): Promise<SendInput | null> {
+  const uid = useBearDrawStore.getState().uid
+  if (uid == null) {
+    return { ...input, refs: input.refs.filter((r) => !r.library) }
+  }
+  try {
+    const { adoptRefs } = await import('../../lib/assets/start')
+    const { refs, lost } = await adoptRefs(uid, input.refs, projectId)
+    if (lost) toast(translate('Some pictures are no longer in this browser'))
+    return { ...input, refs }
+  } catch (error) {
+    toast.error(translate(storeFailedText(error)))
+    return null
+  }
+}
 
 /** Long enough for the smooth scroll to the top and a dialog to close. */
 const FOCUS_AFTER_MS = 350
@@ -85,6 +112,8 @@ export function HomeView() {
   const detail = useSkill(detailId)
   const shownDetail = useKept(detail)
   const away = useScrolledAway(slotRef)
+  // a message's files of 我的素材 are being copied into its project
+  const copying = useRef(false)
 
   useHomeDraft(composer)
   useWarmOnUse(slotRef)
@@ -109,11 +138,31 @@ export function HomeView() {
 
   const onSend = useCallback(
     (input: SendInput) => {
-      const project = createProject()
-      // the model picked here stays picked in the project it starts
-      writeImageModelPick(project.id, input.imageModel ?? null)
-      send(project.id, input)
-      void navigate({ to: '/draw', search: { p: project.id } })
+      const start = (sent: SendInput, id = newId('p')) => {
+        const project = createProject(undefined, { id })
+        // the model picked here stays picked in the project it starts
+        writeImageModelPick(project.id, input.imageModel ?? null)
+        send(project.id, sent)
+        void navigate({ to: '/draw', search: { p: project.id } })
+      }
+      if (!input.refs.some((r) => r.library)) {
+        start(input)
+        return
+      }
+      // Files of 我的素材 are copied into the project before it is made.
+      // The box keeps the message meanwhile, and when they cannot be
+      // copied, nothing is sent.
+      if (copying.current) return false
+      copying.current = true
+      const id = newId('p')
+      void ownRefs(input, id)
+        .then((sent) => {
+          if (sent) start(sent, id)
+        })
+        .finally(() => {
+          copying.current = false
+        })
+      return false
     },
     [navigate]
   )

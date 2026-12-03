@@ -38,6 +38,8 @@ const ObjectBar = lazy(() => import('./canvas-object-bar'))
 const SentPrompt = lazy(() => import('./sent-prompt-dialog'))
 // Loaded the first time the 图像生成器 opens.
 const ImageGenerator = lazy(() => import('./image-generator'))
+// Loaded the first time 我的素材 opens (with 我的素材's picker).
+const CanvasAssets = lazy(() => import('../assets/canvas-assets'))
 
 export type CanvasViewHandle = {
   /** Moves the camera to these frames or pictures and selects them. */
@@ -115,6 +117,23 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
                 if (!refocus) return
                 view.cvRef.current?.el
                   .querySelector<HTMLElement>('[data-ui="generator"]')
+                  ?.focus({ preventScroll: true })
+              }}
+            />
+          </Suspense>
+        )}
+        {view.assets && view.api && !props.readOnly && (
+          <Suspense fallback={null}>
+            <CanvasAssets
+              projectId={props.project.id}
+              cv={view.api}
+              onCommit={(edit, select) =>
+                view.commitTo(props.project.id, edit, select)
+              }
+              onClose={() => {
+                view.closeAssets()
+                view.cvRef.current?.el
+                  .querySelector<HTMLElement>('[data-ui="assets"]')
                   ?.focus({ preventScroll: true })
               }}
             />

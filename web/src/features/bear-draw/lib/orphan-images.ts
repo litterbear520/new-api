@@ -35,8 +35,8 @@ import { allProjectRecords } from './storage'
  * nothing mentions are deleted. A picture counts as used when its id
  * appears anywhere in a stored project or classic conversation (any
  * account), in this tab's unsaved state, or in localStorage or
- * sessionStorage (brand kits). Pictures without a stored time, and
- * everything when a read fails, are kept.
+ * sessionStorage (brand kits), and when it is a file of 我的素材. Pictures
+ * without a stored time, and everything when a read fails, are kept.
  */
 
 export const ORPHAN_AGE = 24 * 60 * 60 * 1000
@@ -86,6 +86,9 @@ export async function sweepImages(
   for (const row of await allStoredRooms()) {
     dropMentioned(JSON.stringify(row), ids)
   }
+  // 我的素材's own pictures, by its list (older builds go by their keys).
+  const { libraryFileIds } = await import('./assets/db')
+  for (const id of await libraryFileIds()) ids.delete(id)
   // Read last, right before deleting: edits not stored yet, the new page's
   // draft and brand kit, the classic page's draft and mark.
   dropMentioned(

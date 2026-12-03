@@ -35,11 +35,11 @@ import {
   saveState,
   watchSaves,
 } from '../../hooks/use-persistence'
+import { openBrandPage } from '../../lib/assets/brand-watch'
 import type { MarkInfo } from '../../lib/canvas/types'
 import type { Project } from '../../types'
 import { lastFinishedFrame } from '../canvas/canvas-actions'
 import { CanvasView } from '../canvas/canvas-view'
-import { openDialog } from '../dialogs/dialog-bus'
 import type { CanvasHandle } from './use-canvas-focus'
 
 // only an open canvas needs these: they load with its chunk
@@ -228,7 +228,7 @@ export function CanvasPane(props: {
               variant='ghost'
               size='sm'
               className='bd-cvp-brand'
-              onClick={() => openDialog('brand')}
+              onClick={openBrandPage}
             >
               <span className='bd-cvp-sw' aria-hidden='true'>
                 {kit.colors.slice(0, 3).map((c) => (

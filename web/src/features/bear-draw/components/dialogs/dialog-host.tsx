@@ -16,7 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { BrandKitDialog } from './brand-kit-dialog'
 import { CreditsDialog } from './credits-dialog'
 import { closeDialog, useDialogStore } from './dialog-store'
 import { ImportSkillDialog } from './import-skill-dialog'
@@ -33,7 +32,6 @@ export function DialogHost() {
   const serial = useDialogStore((s) => s.serial)
   return (
     <>
-      <BrandKitDialog open={kind === 'brand'} onOpenChange={onOpenChange} />
       <ImportSkillDialog
         open={kind === 'import-skill'}
         onOpenChange={onOpenChange}

@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { create } from 'zustand'
 
 /** Page-wide dialogs any part of the drawing page can open. */
-export type DialogKind = 'brand' | 'import-skill' | 'new-skill' | 'credits'
+export type DialogKind = 'import-skill' | 'new-skill' | 'credits'
 
 /** Starting values for 「新建技能」 (e.g. 另存为我的技能). */
 export type NewSkillSeed = {

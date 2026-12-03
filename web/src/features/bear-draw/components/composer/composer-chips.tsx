@@ -22,8 +22,8 @@ import { useTranslation } from 'react-i18next'
 import { Tip } from '@/features/draw/components/tip'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { openBrandPage } from '../../lib/assets/brand-watch'
 import type { BrandKit, Skill } from '../../types'
-import { openDialog } from '../dialogs/dialog-bus'
 
 /** A 玩法 from the home gallery, applied to this message. */
 export type Preset = {
@@ -125,7 +125,7 @@ function BrandChip(props: { kit: BrandKit }) {
         type='button'
         className='bd-cchip-x'
         aria-label={t('Edit the brand kit')}
-        onClick={() => openDialog('brand')}
+        onClick={openBrandPage}
       >
         <Pencil aria-hidden='true' />
       </button>

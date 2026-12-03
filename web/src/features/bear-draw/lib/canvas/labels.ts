@@ -70,6 +70,9 @@ export type CanvasLabels = {
   /** 图像生成器 on the tools bar: its name, and its tip saying what it does. */
   generator: string
   generatorTip: string
+  /** 我的素材 (C-55): its name and its tip. */
+  assets: string
+  assetsTip: string
   minimap: string
   /** 导出 (E-01, E-02, E-12): the tools bar's two buttons, then the dialog. */
   exportPng: string
@@ -318,6 +321,8 @@ export const DEFAULT_LABELS: CanvasLabels = {
   generator: 'Draw one directly',
   generatorTip:
     'Draw one directly · as written, on the canvas, not in the chat',
+  assets: 'My assets',
+  assetsTip: 'My assets · put its pictures on the canvas',
   minimap: 'Minimap',
   exportPng: 'Export PNG',
   exportPngTip: (keys) => `Export PNG (${keys})`,

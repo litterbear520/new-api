@@ -61,6 +61,8 @@ export function canvasLabels(t: TFunction): CanvasLabels {
     generatorTip: t(
       'Draw one directly · as written, on the canvas, not in the chat'
     ),
+    assets: t('My assets'),
+    assetsTip: t('My assets · put its pictures on the canvas'),
     minimap: t('Minimap'),
     exportPng: t('Export PNG'),
     exportPngTip: (keys) => t('Export PNG ({{keys}})', { keys }),

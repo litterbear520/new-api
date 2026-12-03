@@ -19,45 +19,45 @@ For commercial licensing, please contact support@quantumnous.com
 import { Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { newId } from '@/stores/bear-draw-store'
-
-import { MAX_BRAND_COLORS, type BrandColor } from './brand-kit-form'
+/** Most colours a kit keeps; the first is the main colour. */
+export const MAX_BRAND_COLORS = 5
 
 type BrandColorsProps = {
-  colors: BrandColor[]
-  onChange: (colors: BrandColor[]) => void
+  colors: string[]
+  onChange: (colors: string[]) => void
 }
 
 /** Colour swatches with the system picker; the first one is the main colour. */
 export function BrandColors(props: BrandColorsProps) {
   const { t } = useTranslation()
-  const set = (id: string, value: string) =>
-    props.onChange(props.colors.map((c) => (c.id === id ? { id, value } : c)))
-  const remove = (id: string) =>
-    props.onChange(props.colors.filter((c) => c.id !== id))
-  const add = () =>
-    props.onChange([...props.colors, { id: newId('c'), value: '#888888' }])
+  const set = (i: number, value: string) =>
+    props.onChange(
+      props.colors.map((c, j) => (j === i ? value.toUpperCase() : c))
+    )
+  const remove = (i: number) =>
+    props.onChange(props.colors.filter((_, j) => j !== i))
+  const add = () => props.onChange([...props.colors, '#888888'])
 
   return (
     <div className='bd-bk-colors'>
       {props.colors.map((c, i) => (
-        <div key={c.id} className='bd-bk-c' style={{ background: c.value }}>
+        // A colour has no id of its own: its place is what the user sees.
+        // oxlint-disable-next-line react/no-array-index-key
+        <div key={i} className='bd-bk-c' style={{ background: c }}>
           <input
             type='color'
-            value={c.value}
-            onChange={(e) => set(c.id, e.target.value)}
+            value={c.toLowerCase()}
+            onChange={(e) => set(i, e.target.value)}
             aria-label={t('Brand colour {{n}}', { n: i + 1 })}
           />
-          {props.colors.length > 1 && (
-            <button
-              type='button'
-              className='bd-bk-cx'
-              aria-label={t('Remove brand colour {{n}}', { n: i + 1 })}
-              onClick={() => remove(c.id)}
-            >
-              <X aria-hidden='true' />
-            </button>
-          )}
+          <button
+            type='button'
+            className='bd-bk-cx'
+            aria-label={t('Remove brand colour {{n}}', { n: i + 1 })}
+            onClick={() => remove(i)}
+          >
+            <X aria-hidden='true' />
+          </button>
         </div>
       ))}
       {props.colors.length < MAX_BRAND_COLORS && (

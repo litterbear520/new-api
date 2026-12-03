@@ -52,7 +52,7 @@ const button = (cv: CanvasApi, name: string) => {
 }
 
 describe('the tool bar', () => {
-  test('the replica’s order, 圈选 after the hand, the two exports last; names as tips', () => {
+  test('the replica’s order, 圈选 after the hand, 我的素材 after the making tools, the two exports last; names as tips', () => {
     const v = showScene(scene([]))
     expect(ui(v.cv, '.bd-cv-tools')).toEqual([
       'select',
@@ -65,9 +65,14 @@ describe('the tool bar', () => {
       'ellipse',
       'line',
       'text',
+      'assets',
       'export-png',
       'export-more',
     ])
+    expect(button(v.cv, 'assets').getAttribute('aria-label')).toBe('My assets')
+    expect(button(v.cv, 'assets').title).toBe(
+      'My assets · put its pictures on the canvas'
+    )
     expect(button(v.cv, 'export-png').getAttribute('aria-label')).toBe(
       'Export PNG'
     )
@@ -105,7 +110,7 @@ describe('the tool bar', () => {
       png.previousElementSibling?.classList.contains('bd-cv-bar-sep')
     ).toBe(true)
     expect(png.previousElementSibling?.previousElementSibling).toBe(
-      button(v.cv, 'text')
+      button(v.cv, 'assets')
     )
     await showing(v.cv, ['a'])
     const icon = (act: string) =>

@@ -30,7 +30,11 @@ import { useBearDrawStore } from '@/stores/bear-draw-store'
 import { DialogHost } from './components/dialogs/dialog-bus'
 import { HomeView } from './components/home/home-view'
 import { useViewStartsAtTop } from './components/home/use-home'
-import { loadLibraryView, loadProjectView } from './components/lazy-views'
+import {
+  loadAssetsView,
+  loadLibraryView,
+  loadProjectView,
+} from './components/lazy-views'
 import { useBearDrawAlerts } from './hooks/use-alerts'
 import {
   type BearDrawEnv,
@@ -50,16 +54,17 @@ import './css/dialogs.css'
 import './css/composer.css'
 
 /*
- * 画图: the drawing page as a design agent. One route, three views picked
+ * 画图: the drawing page as a design agent. One route, four views picked
  * by the search params: the home page (?), the skills library
- * (?view=skills) and a project (?p=<id>).
+ * (?view=skills), 我的素材 (?view=assets) and a project (?p=<id>).
  */
 
 export type BearDrawSearch = {
   p?: string
-  view?: 'skills'
+  view?: 'skills' | 'assets'
   tab?: string
   skill?: string
+  kit?: string
 }
 
 const ProjectView = lazy(() =>
@@ -67,6 +72,9 @@ const ProjectView = lazy(() =>
 )
 const LibraryView = lazy(() =>
   loadLibraryView().then((m) => ({ default: m.LibraryView }))
+)
+const AssetsView = lazy(() =>
+  loadAssetsView().then((m) => ({ default: m.AssetsView }))
 )
 
 let balance: number | null = null
@@ -105,10 +113,12 @@ export function BearDraw(props: { search: BearDrawSearch }) {
   )
   useRailRestore(Boolean(projectId && exists))
   const rootRef = useRef<HTMLDivElement>(null)
-  useViewStartsAtTop(
-    projectId ? 'project' : (props.search.view ?? 'home'),
-    rootRef
-  )
+  let shownView: string = props.search.view ?? 'home'
+  if (projectId) shownView = 'project'
+  else if (props.search.view === 'assets' && props.search.kit) {
+    shownView = `kit.${props.search.kit}`
+  }
+  useViewStartsAtTop(shownView, rootRef)
 
   // A project that is gone (deleted, other browser): back to the home page.
   useEffect(() => {
@@ -120,6 +130,9 @@ export function BearDraw(props: { search: BearDrawSearch }) {
   let view: ReactNode
   if (load === 'loading') {
     view = <LoadingState className='bd-loading' />
+  } else if (!projectId && props.search.view === 'assets') {
+    // Files in this browser: managed without a drawing model.
+    view = <AssetsView tab={props.search.tab} kitId={props.search.kit} />
   } else if (env.failed && !env.imageModels.length) {
     // the list did not load: that is not "no models"
     view = (

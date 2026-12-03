@@ -114,7 +114,7 @@ describe('HomeFeed', () => {
     const ideas = await screen.findByRole('tab', { name: 'Ideas' })
     expect(ideas).toHaveAttribute('aria-selected', 'true')
     expect(
-      screen.getByRole('tablist', { name: 'Ideas and skills' })
+      screen.getByRole('tablist', { name: 'Ideas, skills and My assets' })
     ).toBeInTheDocument()
     expect(
       await screen.findByRole('tablist', { name: 'Idea categories' })

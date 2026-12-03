@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, FileUp, Plus } from 'lucide-react'
+import { ChevronLeft, FileUp, Images, Plus } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -93,6 +93,14 @@ export function LibraryView(props: { tab?: string; skillId?: string }) {
             <h1>{t('Skills')}</h1>
           </div>
           <div className='bd-lib-act'>
+            <Link
+              to='/draw'
+              search={{ view: 'assets' }}
+              className='bd-link bd-lib-link'
+            >
+              <Images aria-hidden='true' />
+              {t('My assets')}
+            </Link>
             <Button
               type='button'
               variant='outline'

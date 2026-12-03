@@ -51,6 +51,7 @@ type BarProps = {
   imageModel: string
   taRef: RefObject<HTMLTextAreaElement | null>
   onUpload: () => void
+  onAssets: () => void
   onSkill: () => void
   onCanvas: () => void
   onSend: () => void
@@ -98,6 +99,7 @@ export function ComposerBar(props: BarProps) {
           finalFocus={props.taRef}
           canvas={props.canvas}
           onUpload={props.onUpload}
+          onAssets={props.onAssets}
           onSkill={props.onSkill}
           onCanvas={props.onCanvas}
         />

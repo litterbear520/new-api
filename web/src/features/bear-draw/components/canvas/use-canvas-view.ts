@@ -203,6 +203,8 @@ export type CanvasPage = {
   openSentPrompt?: (id: string) => void
   /** The tool bar's 图像生成器. */
   openGenerator?: () => void
+  /** The tool bar's 我的素材. */
+  openAssets?: () => void
 }
 
 /** The panels the page shows over the canvas (canvas-panels.tsx). */
@@ -323,6 +325,10 @@ export function connectCanvas(host: HTMLElement, page: CanvasPage) {
         page.openGenerator?.()
         return false
       }
+      if (id === 'assets') {
+        page.openAssets?.()
+        return false
+      }
       const result = runCanvasAction(
         {
           project: project(),
@@ -376,6 +382,8 @@ export function useCanvasView(props: CanvasViewProps) {
   const [sentOf, setSentOf] = useState<string | null>(null)
   /** The 图像生成器, open; `call` counts presses of its button since. */
   const [generator, setGenerator] = useState<{ call: number } | null>(null)
+  /** 我的素材's picker is open. */
+  const [assets, setAssets] = useState(false)
   const [selection, setSelection] = useState<readonly string[]>([])
   /** The toolbar's slot for the selection's controls (CanvasApi.propsSlot). */
   const [slot, setSlot] = useState<HTMLElement | null>(null)
@@ -404,6 +412,7 @@ export function useCanvasView(props: CanvasViewProps) {
       openSentPrompt: setSentOf,
       openGenerator: () =>
         setGenerator((was) => ({ call: was ? was.call + 1 : 0 })),
+      openAssets: () => setAssets(true),
     })
     cvRef.current = view.cv
     viewRef.current = view
@@ -429,6 +438,7 @@ export function useCanvasView(props: CanvasViewProps) {
     setPanel(null)
     setSentOf(null)
     setGenerator(null)
+    setAssets(false)
   }, [shownId])
 
   // Only looking: no panel that changes the canvas, no 图像生成器.
@@ -437,6 +447,7 @@ export function useCanvasView(props: CanvasViewProps) {
     if (props.readOnly) {
       setPanel(null)
       setGenerator(null)
+      setAssets(false)
     }
   }, [props.readOnly])
 
@@ -460,6 +471,16 @@ export function useCanvasView(props: CanvasViewProps) {
     view.commit(settled, select ?? view.cv.getSelection())
   }, [])
 
+  /** commit, while the canvas still shows project `id` (after an await). */
+  const commitTo = useCallback(
+    (id: string, edit: SceneEdit, select?: readonly string[]) => {
+      if (viewRef.current?.link.project()?.id !== id) return false
+      commit(edit, select)
+      return true
+    },
+    [commit]
+  )
+
   return {
     hostRef,
     fileRef,
@@ -470,6 +491,8 @@ export function useCanvasView(props: CanvasViewProps) {
     closeSent: () => setSentOf(null),
     generator,
     closeGenerator: () => setGenerator(null),
+    assets,
+    closeAssets: () => setAssets(false),
     /** The 图像生成器's picture is there: shown at once, and selected. */
     generated: (id: string) => {
       viewRef.current?.link.catchUp()
@@ -479,5 +502,6 @@ export function useCanvasView(props: CanvasViewProps) {
     slot,
     api,
     commit,
+    commitTo,
   }
 }

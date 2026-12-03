@@ -148,7 +148,8 @@ describe('project title menu', () => {
     const user = userEvent.setup()
     renderMenu(2)
     await user.click(await screen.findByRole('button', { name: /项目 1/ }))
-    await user.keyboard('{Home}{ArrowDown}{ArrowDown}{ArrowDown}')
+    // Rename, New project, My assets, then the other project's delete.
+    await user.keyboard('{Home}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
     expect(document.activeElement).toBe(
       screen.getByRole('menuitem', { name: 'Delete project “项目 2”' })
     )

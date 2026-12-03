@@ -26,10 +26,11 @@ import { isSidebarModuleEnabled } from '@/lib/nav-modules'
 const drawSearchSchema = z.object({
   // the open project
   p: z.string().optional().catch(undefined),
-  // the skills library, its tab and an open skill
-  view: z.enum(['skills']).optional().catch(undefined),
+  // the skills library or 我的素材, its tab, an open skill or kit
+  view: z.enum(['skills', 'assets']).optional().catch(undefined),
   tab: z.string().optional().catch(undefined),
   skill: z.string().optional().catch(undefined),
+  kit: z.string().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/draw/')({
@@ -44,7 +45,7 @@ export const Route = createFileRoute('/_authenticated/draw/')({
 
 function DrawPage() {
   const search = Route.useSearch()
-  // the home and the skills go under the site bar; a project fits the screen
+  // the home, the skills and 我的素材 go under the site bar; a project fits the screen
   return (
     <Main className='p-0' pageScroll={!search.p}>
       <BearDraw search={search} />

@@ -110,7 +110,11 @@ const retrying = new Map<string, number>()
 const stopEpoch = new Map<string, number>()
 const epochOf = (projectId: string) => stopEpoch.get(projectId) ?? 0
 
-export function createProject(title?: string): Project {
+/** A new project in this tab; `more` sets its id, canvas or kit note. */
+export function createProject(
+  title?: string,
+  more: Partial<Pick<Project, 'id' | 'scene' | 'assetNote'>> = {}
+): Project {
   const now = Date.now()
   const p: Project = {
     id: newId('p'),
@@ -122,6 +126,7 @@ export function createProject(title?: string): Project {
     transcript: [],
     scene: { v: 2, background: null, items: [] },
     camera: null,
+    ...more,
   }
   useBearDrawStore.getState().putProject(p)
   return p

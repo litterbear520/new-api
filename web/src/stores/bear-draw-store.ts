@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { create } from 'zustand'
 
 import { DEFAULT_PREFS, STORAGE_KEYS } from '@/features/bear-draw/constants'
+import { brandOf } from '@/features/bear-draw/lib/brand-kit'
 import type {
   Attachment,
   BrandKit,
@@ -75,7 +76,6 @@ type Actions = {
   /** One image request of project `id` starts (+1) or ends (-1). */
   countDrawing: (id: string, by: 1 | -1) => void
   setPrefs: (patch: Partial<Prefs>) => void
-  setBrandKit: (kit: BrandKit | null) => void
   /** False when the browser could not keep it; nothing changes then. */
   putMySkill: (skill: Skill) => boolean
   removeMySkill: (id: string) => void
@@ -153,8 +153,7 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
       uid,
       loaded: true,
       projects: [...projects].sort(byNewest),
-      brandKit:
-        (readJson(userKey(STORAGE_KEYS.brand, uid)) as BrandKit) ?? null,
+      brandKit: brandOf(readJson(userKey(STORAGE_KEYS.brand, uid))),
       mySkills: (readJson(userKey(STORAGE_KEYS.skills, uid)) as Skill[]) ?? [],
       favorites:
         (readJson(userKey(STORAGE_KEYS.favorites, uid)) as string[]) ?? [],
@@ -211,11 +210,6 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
     }
     writeJson(STORAGE_KEYS.prefs, prefs)
     set({ prefs })
-  },
-
-  setBrandKit: (kit) => {
-    writeJson(userKey(STORAGE_KEYS.brand, get().uid), kit)
-    set({ brandKit: kit })
   },
 
   putMySkill: (skill) => {

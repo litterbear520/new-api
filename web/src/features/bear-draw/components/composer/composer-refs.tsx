@@ -26,6 +26,8 @@ import type { Attachment } from '../../types'
 
 type RefsProps = {
   refs: Attachment[]
+  /** Pictures still being copied in. */
+  coming: number
   /** A 玩法 that needs the user's own photo, and none is attached yet. */
   needPhoto: boolean
   /** What photo the 玩法 wants. */
@@ -37,11 +39,19 @@ type RefsProps = {
 /** Thumbnails of the attached pictures, and the tile for the photo a 玩法 needs. */
 export function ComposerRefs(props: RefsProps) {
   const { t } = useTranslation()
-  if (!props.refs.length && !props.needPhoto) return null
+  if (!props.refs.length && !props.coming && !props.needPhoto) return null
   return (
     <div className='bd-comp-refs'>
       {props.refs.map((r) => (
         <RefThumb key={r.id} att={r} onRemove={() => props.onRemove(r.id)} />
+      ))}
+      {Array.from({ length: props.coming }, (_, i) => (
+        <div
+          key={i}
+          className='bd-ref bd-ref-coming'
+          role='status'
+          aria-label={t('Adding picture…')}
+        />
       ))}
       {props.needPhoto && (
         <Tip

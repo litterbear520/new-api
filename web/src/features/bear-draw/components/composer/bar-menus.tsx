@@ -20,6 +20,7 @@ import {
   AtSign,
   BookOpen,
   FileUp,
+  Folder,
   Plus,
   SwatchBook,
   Upload,
@@ -37,6 +38,7 @@ import {
 import { Tip } from '@/features/draw/components/tip'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { openBrandPage } from '../../lib/assets/brand-watch'
 import { openDialog } from '../dialogs/dialog-bus'
 
 function MenuRow(props: {
@@ -70,11 +72,13 @@ type PlusMenuProps = {
   /** The project has finished pictures: they can be used with "@". */
   canvas: boolean
   onUpload: () => void
+  /** 从我的素材添加 (L-21): 我的素材's picker. */
+  onAssets: () => void
   onSkill: () => void
   onCanvas: () => void
 }
 
-/** +: upload, skills, the brand kit. */
+/** +: upload, 我的素材, skills, the brand kit. */
 export function PlusMenu(props: PlusMenuProps) {
   const { t } = useTranslation()
   const brandKit = useBearDrawStore((s) => s.brandKit)
@@ -106,6 +110,11 @@ export function PlusMenu(props: PlusMenuProps) {
           onClick={props.onUpload}
         />
         <MenuRow
+          icon={<Folder />}
+          label={t('Add from My assets')}
+          onClick={props.onAssets}
+        />
+        <MenuRow
           icon={<BookOpen />}
           label={t('Use a skill…')}
           kbd='/'
@@ -132,7 +141,7 @@ export function PlusMenu(props: PlusMenuProps) {
               ? t('Brand kit: {{name}}', { name: brandKit.name })
               : t('Set up a brand kit')
           }
-          onClick={() => openDialog('brand')}
+          onClick={openBrandPage}
         />
       </DropdownMenuContent>
     </DropdownMenu>

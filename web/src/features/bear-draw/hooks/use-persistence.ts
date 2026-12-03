@@ -26,6 +26,7 @@ import {
   useBearDrawStore,
 } from '@/stores/bear-draw-store'
 
+import { watchBrand } from '../lib/assets/brand-watch'
 import { classicRooms, markMigrated } from '../lib/migrate'
 import { scheduleImageSweep } from '../lib/orphan-images'
 import {
@@ -498,7 +499,12 @@ export function useBearDrawPersistence(uid: number | undefined): LoadState {
   const ready = loadedUid === uid && !failed
   useEffect(() => {
     if (!ready || !uid) return
-    return scheduleImageSweep(uid)
+    const stopSweep = scheduleImageSweep(uid)
+    const stopBrand = watchBrand(uid)
+    return () => {
+      stopSweep()
+      stopBrand()
+    }
   }, [ready, uid])
 
   if (failed) return 'unavailable'

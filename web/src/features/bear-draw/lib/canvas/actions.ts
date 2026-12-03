@@ -51,6 +51,7 @@ export const CHANGES_CANVAS = new Set([
   'upload',
   'drop-files',
   'generator',
+  'assets',
   'undo',
   'redo',
   'background',

@@ -204,14 +204,14 @@ describe('toolbars take one Tab stop', () => {
     const cv = canvas()
     const bar = q(cv, '.bd-cv-tools')
     // Select, hand, circle, 图像生成器, upload, the five creation tools,
-    // 导出 PNG and 更多导出格式.
-    expect(bar?.querySelectorAll('button')).toHaveLength(12)
+    // 我的素材, 导出 PNG and 更多导出格式.
+    expect(bar?.querySelectorAll('button')).toHaveLength(13)
     const buttons = [
       ...(bar?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ??
         []),
     ]
     const last = buttons.length - 1
-    expect(buttons).toHaveLength(12)
+    expect(buttons).toHaveLength(13)
     const stops = (i: number) => buttons.map((_, k) => (k === i ? 0 : -1))
     expect(buttons.map((b) => b.tabIndex)).toEqual(stops(0))
     buttons[0].focus()

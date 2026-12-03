@@ -110,6 +110,10 @@ export const ICONS = {
   chevron: ic('<path d="m6 9 6 6 6-6"/>'),
   chevL: ic('<path d="m15 18-6-6 6-6"/>'),
   chevR: ic('<path d="m9 18 6-6-6-6"/>'),
+  // 我的素材 (C-55).
+  folder: ic(
+    '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'
+  ),
   image: ic(
     '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>'
   ),

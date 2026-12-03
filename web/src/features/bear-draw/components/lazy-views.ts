@@ -17,14 +17,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 /*
- * The project page (canvas, chat with its Markdown renderer) and the skills
- * library are chunks of their own, so the home page paints without them.
+ * The project page (canvas, chat with its Markdown renderer), the skills
+ * library and 我的素材 are chunks of their own, so the home page paints without them.
  * `warmProject` starts the project chunk as soon as the user shows they are
  * about to open one (typing, hovering the recent projects).
  */
 
 export const loadProjectView = () => import('./project/project-view')
 export const loadLibraryView = () => import('./library/library-view')
+export const loadAssetsView = () => import('./assets/assets-view')
 /**
  * The canvas is closed until the user opens it, so its code is a chunk of
  * its own: a project opens on the chat alone.
