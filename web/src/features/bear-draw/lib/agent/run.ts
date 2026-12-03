@@ -166,6 +166,9 @@ function modelChain(): string[] {
   return chatModels.length ? [chatModels[0]] : [chosen]
 }
 
+/** The model that plans now (改文字 reads a picture's words with it too). */
+export const plannerModel = (): string => modelChain()[0]
+
 function allSkills() {
   return [...SKILLS, ...useBearDrawStore.getState().mySkills]
 }

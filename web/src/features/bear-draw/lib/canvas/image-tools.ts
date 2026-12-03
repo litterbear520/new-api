@@ -103,8 +103,8 @@ export const IMAGE_TOOLS = [
 export type ImageToolId = (typeof IMAGE_TOOLS)[number]
 
 /**
- * The tools that work, in this order on narrow cards' toolbar; the others
- * show as 即将上线 (T-03).
+ * The tools that change the picture here, in this order on narrow cards'
+ * toolbar.
  */
 export const PICTURE_TOOLS = [
   'crop',
@@ -113,8 +113,31 @@ export const PICTURE_TOOLS = [
   'vectorize',
 ] as const satisfies readonly ImageToolId[]
 
-export const READY_TOOLS: ReadonlySet<ImageToolId> = new Set<ImageToolId>(
-  PICTURE_TOOLS
+/**
+ * The tools that put the picture and their sentence (labels.toolPrompts)
+ * into the chat's box (M-01 … M-07); the user sends it.
+ */
+export const PROMPT_TOOLS = [
+  'upscale',
+  'removeBg',
+  'expand',
+  'erase',
+  'angles',
+  'moveObject',
+  'mockup',
+] as const satisfies readonly ImageToolId[]
+
+export type PromptToolId = (typeof PROMPT_TOOLS)[number]
+
+export const isPromptTool = (id: ImageToolId): id is PromptToolId =>
+  (PROMPT_TOOLS as readonly ImageToolId[]).includes(id)
+
+/**
+ * 更多 on narrow cards, where only a picture's own tools change the
+ * canvas: those that fill the chat's box, and 改文字.
+ */
+export const NARROW_MORE: readonly ImageToolId[] = IMAGE_TOOLS.filter(
+  (id) => isPromptTool(id) || id === 'editText'
 )
 
 /** The bar's tools in the user's order, and whether they show their names. */

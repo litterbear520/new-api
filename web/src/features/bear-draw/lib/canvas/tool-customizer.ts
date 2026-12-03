@@ -23,7 +23,6 @@ import {
   DEFAULT_PREFS,
   IMAGE_TOOLS,
   type ImageToolId,
-  READY_TOOLS,
   TOOL_ICONS,
   type ToolPrefs,
   toolPrefs,
@@ -31,8 +30,7 @@ import {
 
 /*
  * 自定义工具栏 (T-04 … T-07), loaded when it opens: the 13 tools in a grid
- * (a click pins or unpins one; those that do nothing yet say 即将上线 and
- * can still be pinned), the bar as it will look (drag a tool, or
+ * (a click pins or unpins one), the bar as it will look (drag a tool, or
  * use ← →, to move it; 移除 unpins it), 显示工具名称, 恢复默认, 取消 and
  * 保存. Nothing changes until 保存. A modal dialog over the canvas: the
  * focus stays in it, Esc is 取消.
@@ -91,10 +89,7 @@ export function customizeTools(
     preview.innerHTML = `${quick}${pins}<span class="bd-cv-dlg-fixed" aria-hidden="true">${ICONS.grip}${ICONS.download}</span>`
     grid.innerHTML = IMAGE_TOOLS.map((id) => {
       const on = draft.pins.includes(id)
-      const soon = READY_TOOLS.has(id)
-        ? ''
-        : `<small class="bd-cv-dlg-soon">${esc(L.comingSoon)}</small>`
-      return `<button type="button" class="bd-cv-dlg-tool" data-choice="${id}" aria-pressed="${on}">${TOOL_ICONS[id]}<span>${esc(L.toolNames[id])}</span>${soon}${PIN_ICON}</button>`
+      return `<button type="button" class="bd-cv-dlg-tool" data-choice="${id}" aria-pressed="${on}">${TOOL_ICONS[id]}<span>${esc(L.toolNames[id])}</span>${PIN_ICON}</button>`
     }).join('')
   }
 

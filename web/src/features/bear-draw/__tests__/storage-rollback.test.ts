@@ -32,9 +32,15 @@ import {
   adjustItem,
   bringToFront,
   createContainer,
+  duplicate,
+  insertCopies,
   insertItem,
+  moveItems,
   setHidden,
   setLocked,
+  type SplitPart,
+  splitImage,
+  withDescendants,
 } from '../lib/scene/ops'
 import { settleScene } from '../lib/scene/settle'
 import { loadProjectRecord, saveProject } from '../lib/storage'
@@ -675,6 +681,130 @@ describe('a picture with 调色 (T-28)', () => {
     expect(image(back, 'c')).toMatchObject({ x: 7000, y: 50 })
     expect(settings(back, 'c')).toEqual({ exposure: 30, vignette: -20 })
   })
+})
+
+describe('the layers of a cropped picture split in a set (拆分图层 D)', () => {
+  /** b in set f1, cropped to its right half, split into two layers. */
+  function split(): Scene {
+    let s = drawn()
+    s = settleScene(
+      updateImage(s, 'b', (it) => ({
+        ...it,
+        ...cropped(it, { x: 0.5, y: 0, w: 0.5, h: 1 }),
+      }))
+    )
+    const b = image(s, 'b') as ImageItem
+    const parts: SplitPart[] = [
+      {
+        id: 'bg',
+        label: '背景',
+        img: { id: 'f-bg', w: 768, h: 1024 },
+        part: { x: 0, y: 0, w: 1, h: 1 },
+        cutout: false,
+      },
+      {
+        id: 's1',
+        label: '主体 1',
+        img: { id: 'f-s1', w: 300, h: 300 },
+        part: { x: 0.2, y: 0.2, w: 0.4, h: 0.3 },
+        cutout: true,
+      },
+    ]
+    return settleScene(splitImage(s, 'b', b, parts, 'g'))
+  }
+  const slot = (s: Scene) => {
+    const g = byId(s, 'g')
+    return g?.kind === 'group' ? g.slot : undefined
+  }
+
+  test('saved and opened again (a reload), the group keeps the picture’s place', async () => {
+    const s = split()
+    expect(slot(s)).toBeDefined()
+    await saveProject(1, project(s), null)
+    const back = (await opens()).scene
+    expect(slot(back)).toEqual(slot(s))
+    expect(image(back, 'a')).toMatchObject({ x: image(s, 'a')?.x })
+    // The subject is still a cut-out, the background still not.
+    expect(image(back, 's1')?.meta.cutout).toBe(true)
+    expect(image(back, 'bg')?.meta.cutout).toBeUndefined()
+  })
+
+  test('the live build drew a set meanwhile: the place comes back', async () => {
+    const s = split()
+    const back = await throughLive(s, (p) => liveDraws(p, 'g3', ['x']))
+    expect(slot(back)).toEqual(slot(s))
+    expect(image(back, 'bg')).toMatchObject({ x: image(s, 'bg')?.x })
+    expect(image(back, 's1')?.meta.cutout).toBe(true)
+  })
+
+  test('a subject dragged apart: after a reload and through the live build, every layer and picture is where it was', async () => {
+    const s = settleScene(moveItems(split(), ['s1'], 900, -300))
+    const where = (sc: Scene) =>
+      ['a', 'b', 'bg', 's1'].map((id) => {
+        const it = byId(sc, id)
+        return it && [it.x, it.y, it.w, it.h]
+      })
+    await saveProject(1, project(s), null)
+    expect(where((await opens()).scene)).toEqual(where(s))
+    const back = await throughLive(s, (p) => liveDraws(p, 'g3', ['x']))
+    expect(where(back)).toEqual(where(s))
+  })
+})
+
+describe('a copy of a split picture’s layers keeps its own place (12-03)', () => {
+  /** b in set f1 split into 背景 bg and 主体 s1 (group g), as above. */
+  function split(): Scene {
+    const s = drawn()
+    const b = image(s, 'b') as ImageItem
+    const parts: SplitPart[] = [
+      {
+        id: 'bg',
+        label: '背景',
+        img: { id: 'f-bg', w: 1536, h: 1024 },
+        part: { x: 0, y: 0, w: 1, h: 1 },
+        cutout: false,
+      },
+      {
+        id: 's1',
+        label: '主体 1',
+        img: { id: 'f-s1', w: 300, h: 300 },
+        part: { x: 0.2, y: 0.2, w: 0.4, h: 0.3 },
+        cutout: true,
+      },
+    ]
+    return settleScene(splitImage(s, 'b', b, parts, 'g'))
+  }
+  const slotOf = (s: Scene, id: string) => {
+    const g = byId(s, id)
+    return g?.kind === 'group' ? g.slot?.id : undefined
+  }
+  const copied = (id: string) => `${id}-copy`
+
+  test.each([
+    ['⌘D', (s: Scene) => duplicate(s, ['g'], copied)],
+    [
+      '⌘C and ⌘V',
+      (s: Scene) =>
+        insertCopies(s, withDescendants(s, ['g']), 300, 0, copied, false),
+    ],
+  ])(
+    '%s: the copy’s group keeps its place by the copy’s background, after a reload too; moving the copy’s subject leaves its background',
+    async (_, copy) => {
+      const s = settleScene(copy(split()))
+      expect(slotOf(s, 'g-copy')).toBe('bg-copy')
+      expect(slotOf(s, 'g')).toBe('bg')
+      await saveProject(1, project(s), null)
+      const back = (await opens()).scene
+      expect(slotOf(back, 'g-copy')).toBe('bg-copy')
+      const before = byId(back, 'bg-copy')
+      const moved = settleScene(
+        adjustItem(back, 's1-copy', { x: (byId(back, 's1-copy')?.x ?? 0) - 40 })
+      )
+      expect(byId(moved, 'bg-copy')?.x).toBe(before?.x)
+      // The original's background did not move either.
+      expect(byId(moved, 'bg')?.x).toBe(byId(back, 'bg')?.x)
+    }
+  )
 })
 
 describe('a waiting picture of the 图像生成器 (B)', () => {

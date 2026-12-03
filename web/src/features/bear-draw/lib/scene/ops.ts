@@ -21,6 +21,7 @@ import type {
   FrameItem,
   GroupItem,
   ImageItem,
+  ImageRef,
   Item,
   Rect01,
   Scene,
@@ -28,14 +29,15 @@ import type {
 import { adjustmentsOf, sameAdjustments } from './adjustments'
 import {
   bounds,
+  croppedPlace,
   type FramePresetName,
   LAY,
   layoutFrame,
   MAX_ITEMS,
   presetSize,
 } from './layout'
-import { cropped, partBox, PLACED, sameLook, turnOf } from './look'
-import { type Box, rotatedBox } from './rotation'
+import { cropped, partBox, PLACED, sameLook, turnOf, WHOLE } from './look'
+import { type Box, rotatedBox, rotateVector } from './rotation'
 
 /*
  * The scene's operations, ported from the Lovart replica's studio/scene.js
@@ -286,7 +288,7 @@ function translate(d: Draft, id: string, dx: number, dy: number) {
 
 function arrange(d: Draft, frame: FrameItem) {
   const kids = d.filter((it) => it.frameId === frame.id)
-  const laid = layoutFrame(frame, kids)
+  const laid = layoutFrame(frame, kids, (id) => find(d, id))
   laid.children.forEach((c, i) => {
     const was = kids[i]
     if (c === was) return
@@ -382,7 +384,8 @@ export function createContainer(
             layoutMode: 'auto',
             origin: 'user',
           },
-          roots
+          roots,
+          (k) => find(scene.items, k)
         ).frame
       : { ...base, kind }
   if (box.w > 32768 || box.h > 32768) return scene
@@ -466,10 +469,11 @@ export function insertItem(scene: Scene, item: Item): Scene {
  * group scales them. A picture given a size keeps it when its pixels
  * arrive at another size (`sized`). A loose object changes frame when it
  * moves wholly into or out of one; one resized in an auto frame stays and
- * the frame lays it out again. The containers around it follow. A locked
- * object, or one in something locked, stays as it is: every gesture and
- * field commits through here on the newest scene, where another tab may
- * have locked it since the gesture began.
+ * the frame lays it out again. The layer that keeps a split picture's
+ * place there (keepsPlace) does not move. The containers around it
+ * follow. A locked object, or one in something locked, stays as it is:
+ * every gesture and field commits through here on the newest scene,
+ * where another tab may have locked it since the gesture began.
  */
 export function adjustItem(
   scene: Scene,
@@ -477,6 +481,15 @@ export function adjustItem(
   given: ItemChanges
 ): Scene {
   return changeItem(scene, id, given, true)
+}
+
+/**
+ * The layer keeps its group's place in an auto frame (GroupItem.slot):
+ * the frame lays the group out by where it is.
+ */
+function keepsPlace(scene: Items, item: Item): boolean {
+  const g = find(scene.items, item.frameId)
+  return g?.kind === 'group' && g.slot?.id === item.id && autoOwner(scene, g)
 }
 
 /** adjustItem; `regroup`: a loose object moved changes frame. */
@@ -491,8 +504,12 @@ function changeItem(
   const resized =
     (given.w !== undefined && given.w !== item.w) ||
     (given.h !== undefined && given.h !== item.h)
-  const changes =
+  const asked =
     item.kind === 'image' && resized ? { sized: true, ...given } : given
+  // The frame puts it back, and the other layers with it: it stays.
+  const changes = keepsPlace(scene, item)
+    ? { ...asked, x: item.x, y: item.y }
+    : asked
   const d: Draft = [...scene.items]
   const dx = (changes.x ?? item.x) - item.x
   const dy = (changes.y ?? item.y) - item.y
@@ -762,11 +779,17 @@ export function insertCopies(
   const copies = items.map((it) => {
     const own = it.frameId && ids.get(it.frameId)
     const kept = keepParents && it.frameId && present.has(it.frameId)
+    // A split picture's group keeps its place by its background layer:
+    // the copy's, not the original's.
+    const back = it.kind === 'group' && it.slot && ids.get(it.slot.id)
     return patch(it, {
       id: ids.get(it.id),
       x: it.x + dx,
       y: it.y + dy,
       frameId: own || (kept ? it.frameId : undefined),
+      ...(it.kind === 'group' && it.slot
+        ? { slot: back ? { ...it.slot, id: back } : undefined }
+        : {}),
     })
   })
   const d: Draft = [...scene.items, ...copies]
@@ -909,4 +932,283 @@ export function setAspectLocked(scene: Scene, id: string, on: boolean): Scene {
   const auto = frame.layoutMode === 'auto'
   if (on && auto && !(frame.fixedWidth && frame.fixedHeight)) return scene
   return adjustItem(scene, id, { aspectLocked: on || undefined })
+}
+
+/* ------------------------------------------------------------------ */
+/* 拆分图层 and 合并图层 (M-30, M-33, M-34)                              */
+/* ------------------------------------------------------------------ */
+
+/** The object is hidden, or sits in a frame or group that is. */
+export function hiddenIn(scene: Items, id: string): boolean {
+  const byId = new Map(scene.items.map((it) => [it.id, it]))
+  const seen = new Set<string>()
+  for (let it = byId.get(id); it && !seen.has(it.id);) {
+    if (it.hidden) return true
+    seen.add(it.id)
+    it = it.frameId === undefined ? undefined : byId.get(it.frameId)
+  }
+  return false
+}
+
+/**
+ * A layer of a split picture: its stored file and where it is in the
+ * picture unturned (0..1 of its box as cropped and mirrored).
+ */
+export type SplitPart = {
+  id: string
+  label: string
+  img: ImageRef
+  part: Rect01
+  /** A subject, with clear pixels around it (not the background). */
+  cutout: boolean
+}
+
+/** Why a picture cannot give way to its layers now. */
+export type SplitProblem = 'changed' | 'locked' | 'hidden' | 'full'
+
+/**
+ * Why the picture `id` cannot give way to `count` layers now, or null when
+ * it can: it is gone, not drawn, or no longer looks as it did when it was
+ * split (`seen`); it is locked or hidden (itself or what holds it); or the
+ * canvas would go past MAX_ITEMS (the picture's own place counts, and in
+ * an auto frame the group the layers go into).
+ */
+export function splitProblem(
+  scene: Scene,
+  id: string,
+  seen: ImageItem,
+  count: number
+): SplitProblem | null {
+  const item = find(scene.items, id)
+  if (item?.kind !== 'image' || item.status !== 'ready' || !item.img) {
+    return 'changed'
+  }
+  if (!sameLook(item, seen)) return 'changed'
+  if (lockedIn(scene, id)) return 'locked'
+  if (hiddenIn(scene, id)) return 'hidden'
+  const added = count + (autoOwner(scene, item) ? 1 : 0) - 1
+  return scene.items.length + added > MAX_ITEMS ? 'full' : null
+}
+
+const autoOwner = (scene: Items, item: Item) => {
+  const owner = find(scene.items, item.frameId)
+  return owner?.kind === 'frame' && owner.layoutMode === 'auto'
+}
+
+/**
+ * Where a box `b` standing where the picture shows sits in the place the
+ * picture takes in an auto frame (a cropped one's: layout.ts
+ * croppedPlace), as parts of that place.
+ */
+function slotOf(item: ImageItem, crop: Rect01, b: Box): Rect01 {
+  const place = croppedPlace({ ...item, crop })
+  const left = item.x - place.dx
+  const top = item.y - place.dy
+  const x = Math.min(1, Math.max(0, (b.x - left) / place.w))
+  const y = Math.min(1, Math.max(0, (b.y - top) / place.h))
+  return {
+    x,
+    y,
+    w: Math.min(1 - x, b.w / place.w),
+    h: Math.min(1 - y, b.h / place.h),
+  }
+}
+
+/**
+ * The picture `id` becomes its layers, the first lowest, in its place in
+ * the stacking order. Each layer is its part of the picture's box, turned
+ * with it about the picture's centre, and keeps the size it is given
+ * (sized), so that laid over each other they cover the picture. In an
+ * auto frame they go into a new group `groupId` whose first layer (the
+ * background) keeps the picture's place there (a cropped picture's whole
+ * file's: slot), so that the frame does not lay them out one by one,
+ * nothing else in it moves, and the other layers move freely. Nothing
+ * changes while splitProblem finds one.
+ */
+export function splitImage(
+  scene: Scene,
+  id: string,
+  seen: ImageItem,
+  parts: readonly SplitPart[],
+  groupId: string
+): Scene {
+  const item = find(scene.items, id)
+  if (item?.kind !== 'image' || !parts.length) return scene
+  if (splitProblem(scene, id, seen, parts.length)) return scene
+  const taken = new Set(scene.items.map((it) => it.id))
+  if ([groupId, ...parts.map((p) => p.id)].some((k) => taken.has(k))) {
+    return scene
+  }
+  const grouped = autoOwner(scene, item)
+  const frameId = grouped ? groupId : item.frameId
+  const rotation = turnOf(item.rotation)
+  const layers: ImageItem[] = parts.map((p) => {
+    const w = Math.max(1, p.part.w * item.w)
+    const h = Math.max(1, p.part.h * item.h)
+    // From the picture's centre to the part's, turned with the picture.
+    const v = rotateVector(
+      (p.part.x + p.part.w / 2 - 0.5) * item.w,
+      (p.part.y + p.part.h / 2 - 0.5) * item.h,
+      rotation
+    )
+    return {
+      kind: 'image',
+      id: p.id,
+      label: p.label,
+      status: 'ready',
+      img: p.img,
+      natural: { w: p.img.w, h: p.img.h },
+      sized: true,
+      x: item.x + item.w / 2 + v.x - w / 2,
+      y: item.y + item.h / 2 + v.y - h / 2,
+      w,
+      h,
+      meta: p.cutout ? { cutout: true } : {},
+      ...(rotation ? { rotation } : {}),
+      ...(frameId ? { frameId } : {}),
+    }
+  })
+  const group: GroupItem[] = []
+  const b = grouped ? bounds(layers) : null
+  const [back] = layers
+  if (b) {
+    const crop = item.crop ?? WHOLE
+    group.push({
+      kind: 'group',
+      id: groupId,
+      x: b.left,
+      y: b.top,
+      w: b.w,
+      h: b.h,
+      ...(item.frameId ? { frameId: item.frameId } : {}),
+      slot: { id: back.id, ...slotOf(item, crop, rotatedBox(back)) },
+    })
+  }
+  const d: Draft = scene.items.flatMap((it) =>
+    it === item ? [...group, ...layers] : [it]
+  )
+  refresh(d, frameId)
+  return finish(scene, d)
+}
+
+/** Why the selection cannot be merged into one picture. */
+export type MergeProblem = 'few' | 'frame' | 'not-drawn' | 'locked'
+
+/** What 合并图层 makes of a selection (mergePlan). */
+export type MergePlan = {
+  /** The objects selected that nothing else selected holds. */
+  roots: readonly string[]
+  /** What gives way: those and everything in them, as they are now. */
+  gone: readonly Item[]
+  /** What is drawn into the picture: the visible ones, in stacking order. */
+  drawn: readonly Item[]
+  /** The nearest frame or group holding all of them, where it goes. */
+  frameId?: string
+}
+
+/** The frames and groups around `it`, the nearest first. */
+function holders(byId: ReadonlyMap<string, Item>, it: Item): string[] {
+  const out: string[] = []
+  for (
+    let up = it.frameId === undefined ? undefined : byId.get(it.frameId);
+    up && !out.includes(up.id);
+    up = up.frameId === undefined ? undefined : byId.get(up.frameId)
+  ) {
+    out.push(up.id)
+  }
+  return out
+}
+
+/**
+ * 合并图层 of the selection, the one place that decides it: the objects
+ * selected, a group counting once with all it holds (also when some of
+ * its members are selected too). Not when that holds a frame, fewer than
+ * two visible objects, a picture not drawn yet, or anything locked (also
+ * hidden ones: they would go with it).
+ */
+export function mergePlan(
+  scene: Scene,
+  selection: Selection
+): MergePlan | MergeProblem {
+  const roots = selectionRoots(scene, selection)
+  const gone = withDescendants(
+    scene,
+    roots.map((it) => it.id)
+  )
+  if (gone.some((it) => it.kind === 'frame')) return 'frame'
+  const visible = new Set(visibleItems(scene))
+  const drawn = gone.filter((it) => it.kind !== 'group' && visible.has(it))
+  if (drawn.length < 2) return 'few'
+  const ready = (it: Item) =>
+    it.kind !== 'image' || (it.status === 'ready' && !!it.img)
+  if (!drawn.every(ready)) return 'not-drawn'
+  if (gone.some((it) => lockedIn(scene, it.id))) return 'locked'
+  const byId = new Map(scene.items.map((it) => [it.id, it]))
+  const [first, ...rest] = roots.map((it) => holders(byId, it))
+  const frameId = first?.find((k) => rest.every((up) => up.includes(k)))
+  return {
+    roots: roots.map((it) => it.id),
+    gone,
+    drawn,
+    ...(frameId ? { frameId } : {}),
+  }
+}
+
+/**
+ * 合并图层: what `plan` found gives way to `merged`, put where the
+ * highest of it was in the stacking order, in plan.frameId. A group it
+ * leaves empty goes; one it leaves holding one object lets it out
+ * (ungroup). Nothing changes when any of it changed or went since, or
+ * the selection merges otherwise now.
+ */
+export function mergeItems(
+  scene: Scene,
+  plan: MergePlan,
+  merged: ImageItem
+): Scene {
+  if (find(scene.items, merged.id)) return scene
+  const now = mergePlan(scene, plan.roots)
+  if (
+    typeof now === 'string' ||
+    now.frameId !== plan.frameId ||
+    now.gone.length !== plan.gone.length ||
+    now.gone.some((it, i) => it !== plan.gone[i])
+  ) {
+    return scene
+  }
+  const gone = new Set(plan.gone)
+  const top = plan.gone.at(-1)
+  const placed: Item = {
+    ...merged,
+    ...(plan.frameId ? { frameId: plan.frameId } : {}),
+  }
+  const d: Draft = scene.items.flatMap((it) => {
+    if (it === top) return [placed]
+    return gone.has(it) ? [] : [it]
+  })
+  // The frames and groups around what went, the innermost first.
+  const byId = new Map(scene.items.map((it) => [it.id, it]))
+  const depth = (id: string) => {
+    const it = byId.get(id)
+    return it ? holders(byId, it).length : 0
+  }
+  const around = [
+    ...new Set(
+      plan.roots.flatMap((id) => {
+        const it = byId.get(id)
+        return it ? holders(byId, it) : []
+      })
+    ),
+  ].sort((a, b) => depth(b) - depth(a))
+  for (const id of around) {
+    const g = find(d, id)
+    if (g?.kind !== 'group') continue
+    const kids = d.filter((it) => it.frameId === id)
+    if (kids.length > 1) continue
+    d.splice(d.indexOf(g), 1)
+    for (const k of kids) put(d, k.id, { frameId: g.frameId })
+  }
+  for (const id of around) refresh(d, id)
+  refresh(d, plan.frameId)
+  return finish(scene, d)
 }

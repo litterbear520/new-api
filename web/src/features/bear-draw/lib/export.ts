@@ -26,6 +26,7 @@ import {
 import type { SavePicture } from '../components/canvas/save-sheet-state'
 import type { ImageItem, Project } from '../types'
 import { frame, imagesIn } from './canvas-model'
+import type { Limits } from './picture-raster'
 import { isEdited, pictureLook } from './scene/look'
 import { rotatedBox } from './scene/rotation'
 import { makeZip, type ZipFile } from './zip'
@@ -245,15 +246,19 @@ function pictureExt(blob: Blob): string {
  * The picture as it looks on the canvas: its own bytes (also when kept only
  * in memory, storage being full), or a PNG drawn from them when it was
  * cropped, adjusted, mirrored or turned there. The one way 下载, 导出这一组
- * and the long-press sheet get a picture, and the one the 图像生成器 sends.
+ * and the long-press sheet get a picture, and the one the 图像生成器, 快捷编辑
+ * and 改文字 send. With `limits`, always a PNG at most that big.
  */
-export async function pictureBlob(it: ImageItem): Promise<Blob | null> {
+export async function pictureBlob(
+  it: ImageItem,
+  limits?: Limits
+): Promise<Blob | null> {
   if (!it.img) return null
   const file = await fullImageBlob(it.img.id)
   const look = pictureLook(it)
-  if (!file || !isEdited(look)) return file
+  if (!file || (!limits && !isEdited(look))) return file
   const { drawPicture } = await import('./picture-raster')
-  return drawPicture(file, look)
+  return drawPicture(file, look, limits)
 }
 
 /**

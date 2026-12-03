@@ -20,7 +20,7 @@ import type { Item, TextItem } from '../../types'
 import { MAX_ITEMS } from '../scene/layout'
 import { adjustItem, insertItem, lockedIn, removeItem } from '../scene/ops'
 import type { Ctx, TextEdit } from './context'
-import { h, placeAt, translate } from './dom'
+import { composingKey, h, placeAt, translate } from './dom'
 import { sRect } from './query'
 import type { MakeTool, Point } from './types'
 
@@ -181,8 +181,7 @@ export function createMaking(c: Ctx) {
     // The canvas's own keys stay out of the text.
     e.stopPropagation()
     const edit = c.editing
-    // Enter picks a candidate and Esc drops it while an input method is composing
-    if (!edit || e.isComposing || e.keyCode === 229) return
+    if (!edit || composingKey(e)) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       commitText()

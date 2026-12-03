@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { FrameItem, ImageItem, Item, Rect01 } from '../../types'
+import type { FrameItem, GroupItem, ImageItem, Item, Rect01 } from '../../types'
 import { type Box, rotatedBox, rotateVector } from './rotation'
 
 /*
@@ -152,28 +152,66 @@ export function croppedPlace(
 }
 
 /**
+ * The box a child takes in an auto frame, and where it sits in that box.
+ * `near`: the child is where it goes when it is this close (in world
+ * units), as the group a layer keeps lands a float step away from it.
+ */
+type Place = { w: number; h: number; dx: number; dy: number; near?: number }
+
+/**
+ * The place a split picture's group keeps (GroupItem.slot): the place
+ * the picture took, found from its background layer's turned box, which
+ * is the part `slot` of it; dx, dy are the group's box from the place's
+ * top-left. None when that layer is gone from the group.
+ */
+function keptPlace(
+  group: GroupItem,
+  find: (id: string) => Item | undefined
+): Place | null {
+  const { slot } = group
+  const back = slot && find(slot.id)
+  if (!slot || back?.frameId !== group.id) return null
+  const b = rotatedBox(back)
+  const p = croppedPlace({ w: b.w, h: b.h, crop: slot })
+  return {
+    w: p.w,
+    h: p.h,
+    dx: p.dx + group.x - b.x,
+    dy: p.dy + group.y - b.y,
+    near: 1e-6,
+  }
+}
+
+/**
  * The frame's children placed in rows from the frame's top-left corner, in
  * the order given, and the frame sized to hold them. A turned child is
  * placed by the upright box around it, a cropped picture by its whole
- * file's (croppedPlace). Fixed sides keep their size. Unchanged objects
- * come back as the same objects.
+ * file's (croppedPlace), a group with a slot by the place its background
+ * layer keeps (`find` looks that layer up), whatever its other layers do.
+ * Fixed sides keep their size. Unchanged objects come back as the same
+ * objects.
  */
 export function layoutFrame(
   frame: FrameItem,
-  children: readonly Item[]
+  children: readonly Item[],
+  find: (id: string) => Item | undefined = () => undefined
 ): { frame: FrameItem; children: Item[] } {
-  const places = children.map((child) => {
+  const places = children.map((child): Place => {
     if (child.kind === 'image' && child.crop) {
       return croppedPlace({ ...child, crop: child.crop })
     }
+    const kept = child.kind === 'group' ? keptPlace(child, find) : null
+    if (kept) return kept
     const b = rotatedBox(child)
     return { w: b.w, h: b.h, dx: child.x - b.x, dy: child.y - b.y }
   })
   const rows = flow(places)
   const placed = children.map((child, i) => {
-    const x = frame.x + rows.pos[i].x + places[i].dx
-    const y = frame.y + rows.pos[i].y + places[i].dy
-    return x === child.x && y === child.y ? child : { ...child, x, y }
+    const { dx, dy, near = 0 } = places[i]
+    const x = frame.x + rows.pos[i].x + dx
+    const y = frame.y + rows.pos[i].y + dy
+    const there = Math.abs(x - child.x) <= near && Math.abs(y - child.y) <= near
+    return there ? child : { ...child, x, y }
   })
   const w = frame.fixedWidth ? frame.w : rows.w
   const h = frame.fixedHeight ? frame.h : rows.h

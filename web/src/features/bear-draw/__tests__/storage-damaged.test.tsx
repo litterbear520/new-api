@@ -113,6 +113,21 @@ const damaged: Array<
     { frameId: undefined },
   ],
   [
+    'a group whose place (拆分图层) reaches past its edge',
+    { kind: 'group', ...box, slot: { id: 'b', x: 0.5, y: 0, w: 0.8, h: 1 } },
+    { slot: undefined },
+  ],
+  [
+    'a group whose place is a string',
+    { kind: 'group', ...box, slot: 'wide' },
+    { slot: undefined },
+  ],
+  [
+    'a group whose place names no layer keeping it',
+    { kind: 'group', ...box, slot: { x: 0, y: 0, w: 1, h: 1 } },
+    { slot: undefined },
+  ],
+  [
     'a picture with strings for crop and turn',
     { kind: 'image', ...box, crop: 'x', rotation: 'y' },
     { crop: undefined, rotation: undefined, label: '' },
@@ -220,6 +235,13 @@ describe('a stored object with a damaged field', () => {
       flipX: true,
       rotation: 90,
     })
+  })
+
+  test('a group’s place in its set (拆分图层) is kept', async () => {
+    const slot = { id: 'b', x: 0.25, y: 0, w: 0.5, h: 1 }
+    expect(
+      (await read({ id: 'o', kind: 'group', ...box, slot })).items[0]
+    ).toMatchObject({ slot })
   })
 
   test('a picture’s 调色 is kept as stored', async () => {

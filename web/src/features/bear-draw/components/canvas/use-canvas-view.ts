@@ -47,7 +47,13 @@ import type {
   ReadOnly,
   SceneEdit,
 } from '../../lib/canvas/types'
-import { progressOf, sentPromptOf } from '../../lib/pictures'
+import { projectImageModel } from '../../lib/image-model'
+import {
+  estimateDirect,
+  picturesEnv,
+  progressOf,
+  sentPromptOf,
+} from '../../lib/pictures'
 import { editCanvas } from '../../lib/project-edit'
 import { settleScene } from '../../lib/scene/settle'
 import type { CanvasCamera, Project } from '../../types'
@@ -228,7 +234,7 @@ export function connectCanvas(host: HTMLElement, page: CanvasPage) {
     edit: SceneEdit,
     selection: readonly string[],
     burst?: CommitBurst
-  ) {
+  ): boolean {
     const id = project().id
     const before = findProject(id)?.scene
     const selBefore = cv.getSelection()
@@ -241,17 +247,53 @@ export function connectCanvas(host: HTMLElement, page: CanvasPage) {
       recordStep(id, step, burst)
     }
     link?.catchUp()
+    return !!after && after !== before
   }
 
   const cv: CanvasApi = createCanvas(host, {
     labels: page.labels,
     readOnly: page.props().readOnly ?? false,
     formatCost: page.formatCost,
+    // As 直接画一张 estimates its picture drawn from one picture.
+    estimateEdit: (ratio) => {
+      const ids = picturesEnv()?.imageModels ?? []
+      if (!ids.length) return null
+      return estimateDirect(projectImageModel(project().id, ids), 1, ratio)
+    },
     ...pictureFiles,
     renderPending: (slot, it) => halftones.mount(slot, it.id),
     failedNote: (it) => failedNote(project(), page.t(), it.id),
     sentPrompt: (it) => sentPromptOf(project(), it.id) != null,
     revealer: (media, img, _old, it) => halftones.reveal(it.id, img, media),
+    // Loaded with 快捷编辑's first picture, as the 图像生成器's code is.
+    quickEdit: async (request) => {
+      const id = project().id
+      const { quickEdit } = await import('../../lib/image-generator')
+      const result = await quickEdit(id, request)
+      link?.catchUp()
+      return result
+    },
+    // 改文字, loaded when its panel first opens.
+    readText: async (it, signal) => {
+      const id = project().id
+      const { readPictureText } = await import('../../lib/picture-text')
+      return readPictureText(id, it, signal)
+    },
+    editText: async (request) => {
+      const id = project().id
+      const { editPictureText, waitingWidth } =
+        await import('../../lib/image-generator')
+      const width = waitingWidth(cv.el.clientWidth, cv.getCamera().s)
+      const result = await editPictureText(id, request, cv.viewCenter(), width)
+      link?.catchUp()
+      return result
+    },
+    // 拆分图层's layers and 合并图层's picture, stored as uploads are.
+    storePicture: async (png) => {
+      const { storePicture } = await import('../../lib/attachments')
+      const { id, w, h, clear } = await storePicture(png)
+      return { id, w, h, ...(clear ? { clear } : {}) }
+    },
     onRendered: (_el, it, status) => halftones.settle(it.id, status),
     // On release: into the newest project, then shown at once.
     onCommit: (edit, selection, burst) => commitEdit(edit, selection, burst),

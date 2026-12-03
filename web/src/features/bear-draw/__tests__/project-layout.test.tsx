@@ -142,6 +142,34 @@ describe('wide card: the project remembers chat, canvas or both', () => {
     expect(layout()).toBe('split')
   })
 
+  test('a picture tool: 接着改, then its sentence after what is typed', () => {
+    const a = actions(false, 'canvas')
+    act(() =>
+      a.act.current.onEdit(['n1'], '把这张图变清晰，构图、文字和主体保持不变。')
+    )
+    expect(a.composer.addRefs).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'i1', nodeId: 'n1' }),
+    ])
+    expect(a.composer.appendText).toHaveBeenCalledWith(
+      '把这张图变清晰，构图、文字和主体保持不变。'
+    )
+    expect(a.composer.focus).toHaveBeenCalled()
+    expect(layout()).toBe('split')
+  })
+
+  test('a picture tool with no room for the picture: its sentence stays out too', () => {
+    const a = actions(false, 'split')
+    vi.mocked(a.composer.addRefs).mockReturnValue(false)
+    act(() => a.act.current.onEdit(['n1'], '把这张图变清晰'))
+    expect(a.composer.appendText).not.toHaveBeenCalled()
+  })
+
+  test('接着改 alone adds no text', () => {
+    const a = actions(false, 'split')
+    act(() => a.act.current.onEdit(['n1']))
+    expect(a.composer.appendText).not.toHaveBeenCalled()
+  })
+
   test('editing from both sides leaves the layout as it is', () => {
     const a = actions(false, 'split')
     act(() => a.act.current.onEdit(['n1']))
@@ -169,5 +197,12 @@ describe('narrow card: the canvas is a sheet over the chat', () => {
     act(() => a.act.current.onEdit(['n1']))
     expect(a.setSheet).toHaveBeenLastCalledWith(false)
     expect(a.composer.addRefs).toHaveBeenCalled()
+  })
+
+  test('a picture tool on a phone: the sheet closes on the box with the picture and the sentence', () => {
+    const a = actions(true)
+    act(() => a.act.current.onEdit(['n1'], '去掉这张图的背景'))
+    expect(a.setSheet).toHaveBeenLastCalledWith(false)
+    expect(a.composer.appendText).toHaveBeenCalledWith('去掉这张图的背景')
   })
 })

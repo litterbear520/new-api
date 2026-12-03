@@ -118,7 +118,9 @@ export function createReconcile(c: Ctx) {
       // one may lift above its neighbours (canvas.css) without covering
       // what the scene stacks above it.
       const auto = c.frames.get(it.frameId ?? '')?.it.layoutMode === 'auto'
-      c.nodes.get(it.id)?.el.classList.toggle('is-laid', auto)
+      const el = c.nodes.get(it.id)?.el
+      el?.classList.toggle('is-laid', auto)
+      el?.classList.toggle('is-cutout', it.meta.cutout === true)
       if (!it.frameId || !c.frames.has(it.frameId)) continue
       const list = kids.get(it.frameId)
       if (list) list.push(it.id)
@@ -226,14 +228,15 @@ export function createReconcile(c: Ctx) {
 
   function reset(scene: Scene, camera: Camera | null, marks?: MarkStore) {
     c.fx.endGesture('cancel')
+    // What was asked for the last project is dropped when it comes; a
+    // picture tool ending now already sees the next one (it says nothing).
+    c.epoch += 1
     // A picture tool belongs to the last project's picture.
     c.fx.endPicture()
     // A camera move not reported yet belongs to the last project.
     c.fx.flushCamera()
     window.clearTimeout(c.timers.mov)
     c.d.el.classList.remove('is-moving')
-    // What was asked for the last project is dropped when it comes.
-    c.epoch += 1
     c.fx.closeCompare(true)
     c.fx.closeMenu()
     c.renaming = null
@@ -279,9 +282,8 @@ export function createReconcile(c: Ctx) {
     edit: SceneEdit,
     select?: readonly string[],
     burst?: CommitBurst
-  ) {
-    if (c.readOnly) return
-    send(edit, select, burst)
+  ): boolean {
+    return !c.readOnly && send(edit, select, burst)
   }
 
   function commitPicture(edit: SceneEdit) {
@@ -292,17 +294,23 @@ export function createReconcile(c: Ctx) {
     edit: SceneEdit,
     select?: readonly string[],
     burst?: CommitBurst
-  ) {
-    if (!c.alive) return
+  ): boolean {
+    if (!c.alive) return false
     committing = true
     const after = select ?? [...c.sel]
+    let changed: boolean | void
     try {
       // Every edit leaves the values the scene works out settled.
-      c.o.onCommit?.((scene) => settleScene(edit(scene)), after, burst)
+      changed = c.o.onCommit?.(
+        (scene) => settleScene(edit(scene)),
+        after,
+        burst
+      )
     } finally {
       committing = false
     }
     if (select) c.fx.setSel([...select])
+    return !!c.o.onCommit && changed !== false
   }
 
   return { setScene, show, reset, commit, commitPicture }

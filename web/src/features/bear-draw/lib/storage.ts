@@ -330,7 +330,17 @@ const RULES = new Map<unknown, Record<string, Rule>>([
       strokeColor: [isText],
     },
   ],
-  ['group', {}],
+  [
+    'group',
+    {
+      // Not a part of the place with some area, or no layer keeping it:
+      // the group takes its box.
+      slot: [
+        (v) =>
+          isFields(v) && isText(v.id) && isRect(v) && validCrop(v as Rect01),
+      ],
+    },
+  ],
   [
     'text',
     {

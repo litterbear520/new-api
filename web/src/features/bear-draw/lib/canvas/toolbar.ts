@@ -32,6 +32,7 @@ import {
   firstOf,
   gRect,
   hasSentPrompt,
+  mergeable,
   pictureBarGap,
   selNode,
   sRect,
@@ -88,13 +89,20 @@ function failedActions(L: CanvasLabels, sent: boolean): ActionSpec[] {
 }
 
 /**
- * Several selected (C-60): 自动整理 and 编组 when they can hold them, the
- * pictures' 对比 and 引用到对话, then copies, 下载 and 删除.
+ * Several selected (C-60): 自动整理 and 编组 when they can hold them,
+ * 合并图层 when it can draw them, the pictures' 对比 and 引用到对话, then
+ * copies, 下载 and 删除.
  */
 function multiActions(L: CanvasLabels): ActionSpec[] {
   return [
     { id: 'arrange', label: L.arrange, icon: ICONS.arrange },
     { id: 'group', label: L.group, icon: ICONS.group },
+    {
+      id: 'merge',
+      label: L.mergeLayers,
+      title: L.mergeTip,
+      icon: ICONS.layers,
+    },
     {
       id: 'compare',
       label: L.compare,
@@ -160,6 +168,7 @@ function allActions(c: Ctx, kind: SelectionKind): ActionSpec[] {
         (!a.upTo || (ids.length <= a.upTo && allReady)) &&
         (a.id !== 'compare' || allReady) &&
         ((a.id !== 'arrange' && a.id !== 'group') || contain) &&
+        (a.id !== 'merge' || mergeable(c)) &&
         (a.id !== 'download' || anyReady)
     )
   }
@@ -292,13 +301,15 @@ export function placeToolbar(
   const tb = c.d.tb
   const offScreen =
     !bb || bb.x >= c.W || bb.y >= c.H || bb.x + bb.w <= 0 || bb.y + bb.h <= 0
+  // 快捷编辑's panel takes the picture bar's place (as on the original site).
   const quiet =
     busy(c) ||
     settling ||
     c.tool === 'mark' ||
     !!c.cmp ||
     !!c.pick ||
-    !!c.editing
+    !!c.editing ||
+    c.picture?.kind === 'quick'
   if (!kind || !bb || offScreen || quiet) {
     hideToolbar(c)
     if (!quiet) c.tbFocus = null

@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { onFile, pictureLook } from '../scene/look'
 import { burnMarks, type Burned } from './burn'
 import type { Ctx, MarkRec, NodeRec } from './context'
-import { closest, elOf, esc, report } from './dom'
+import { closest, composingKey, elOf, esc, report } from './dom'
 import { ICONS } from './icons'
 import { markNode, ticket } from './query'
 import type { MarkInfo } from './types'
@@ -183,9 +183,7 @@ export function createMarkPanel(c: Ctx) {
   })
 
   panel.addEventListener('keydown', (e) => {
-    // Enter picks a candidate and Esc drops it while an input method is composing
-    // oxlint-disable-next-line unicorn/prefer-keyboard-event-key -- Safari's composing Enter is keyCode 229
-    if (e.isComposing || e.keyCode === 229) return
+    if (composingKey(e)) return
     const t = elOf(e.target)
     if (e.key === 'Enter' && t instanceof HTMLInputElement && t.dataset.mk) {
       e.preventDefault()

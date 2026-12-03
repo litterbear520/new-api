@@ -160,7 +160,109 @@ export function canvasLabels(t: TFunction): CanvasLabels {
       moveObject: t('Move an element'),
       mockup: t('Real-object mockup'),
     },
-    comingSoon: t('Coming soon'),
+    toolPrompts: {
+      upscale: t(
+        'Make this picture sharper; keep the composition, text and subject as they are.'
+      ),
+      removeBg: t(
+        'Remove the background of this picture; keep only the subject, with the details of its edges, on a transparent background.'
+      ),
+      expand: t(
+        'Expand this picture to a new ratio; keep the subject and let the background go on naturally. New ratio:'
+      ),
+      erase: t(
+        'Remove these things from the picture and fill in the background to match what is around them. To remove:'
+      ),
+      angles: t(
+        'Keep the subject’s design, colors and details, and show it from another angle. New angle:'
+      ),
+      moveObject: t(
+        'Move this thing in the picture to a new place; keep the rest as it is and fill in the background where it was. What to move, and where:'
+      ),
+      mockup: t(
+        'Put this design on a real object; keep the details of the pattern, and match the object’s perspective, material and light. The object:'
+      ),
+    },
+    editTextTip: t(
+      'Change text in picture · reads the text first (small chat fee), then draws a new picture'
+    ),
+    splitLayersTip: t(
+      'Split into layers · plain background only, done on this device, free'
+    ),
+    promptToolTip: (name) =>
+      t('{{name}} · fills the chat box for you to send', { name }),
+    quickEditHint: t('Describe how to change it…'),
+    quickPresets: [
+      {
+        name: t('Color palette'),
+        words: [
+          t('Warm tones'),
+          t('Cool tones'),
+          t('Black and white'),
+          t('Soft pastels'),
+        ],
+      },
+      {
+        name: t('Backdrop'),
+        words: [
+          t('Plain white background'),
+          t('Indoors in natural light'),
+          t('Outdoor street'),
+          t('Gradient background'),
+        ],
+      },
+      {
+        name: t('Art style'),
+        words: [
+          t('Watercolor'),
+          t('Flat illustration'),
+          t('Film photo'),
+          t('Line art'),
+        ],
+      },
+    ],
+    quickJoin: t('，'),
+    quickRun: t('Generate 1 picture'),
+    quickRunCost: (cost) => t('Generate · ≈{{cost}}', { cost }),
+    pictureTextReading: t('Reading the text in the picture…'),
+    pictureTextNone: t('No text was found in this picture'),
+    pictureTextLine: (n) => t('Text {{n}}', { n }),
+    pictureTextNote: t(
+      'Drawing a new picture leaves the original as it is; clear a line to remove that text.'
+    ),
+    pictureTextEmpty: t('Leave empty to remove this text'),
+    pictureTextReadAgain: t('Read again'),
+    pictureTextApply: t('Draw new picture'),
+    pictureTextApplyCost: (cost) => t('Draw new picture · ≈{{cost}}', { cost }),
+    pictureTextTooLong: t(
+      'That is too much text to change at once; change it in a few goes'
+    ),
+    splitting: t('Splitting into layers…'),
+    splitDone: (count) =>
+      t('Split into {{count}} layers; drag to move them', { count }),
+    splitFailed: {
+      'too-big': t('The picture is too big to split'),
+      'not-flat': t(
+        'The background of this picture is not one plain color. You can remove the background first, then split it into layers'
+      ),
+      'no-subject': t('Nothing in this picture can be split off'),
+      'too-many': t('More than 12 parts; too many to split'),
+      error: t('Could not split this picture; it is as it was'),
+    },
+    splitStopped: {
+      changed: t(
+        'The picture or the selection changed while it was being split; nothing was split'
+      ),
+      readOnly: t('The canvas can only be viewed now; nothing was split'),
+    },
+    layerBackground: t('Background layer'),
+    layerSubject: (n) => t('Subject {{n}}', { n }),
+    mergeLayers: t('Merge layers'),
+    mergeTip: t('Merge layers · flatten into one picture, free'),
+    merging: t('Merging layers…'),
+    merged: t('Merged into one picture'),
+    mergeLocked: t('Some of the selection is locked; unlock it to merge'),
+    mergeFailed: t('Could not merge these; the canvas is as it was'),
     moreObjectActions: t('More object actions'),
     moreTools: t('More image tools'),
     customizeTools: t('Customize toolbar'),

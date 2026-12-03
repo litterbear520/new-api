@@ -200,8 +200,10 @@ export function showScene(
       (it.img && files.get(`${it.img.id}:${size}`)) || null,
     onCommit: (edit) => {
       edits.push(edit)
+      const was = current
       current = edit(current)
       cv.setScene(current)
+      return current !== was
     },
     ...opts,
   })

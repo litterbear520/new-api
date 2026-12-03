@@ -74,7 +74,8 @@ export function createPointer(c: Ctx) {
   /**
    * A press on an object: shift toggles it, then it may be dragged.
    * Pictures alone drag as pictures (frames make room); any other
-   * selection moves as it is.
+   * selection, a picture inside a group too (it stays in the group),
+   * moves as it is.
    */
   function press(e: PointerEvent, hit: string, pt: Point) {
     const { id, child } = target(hit)
@@ -90,7 +91,8 @@ export function createPointer(c: Ctx) {
     const n = c.nodes.get(id)
     const pictures = [...c.sel].every((x) => {
       const m = c.nodes.get(x)
-      return m && !lockedIn(c.scene, x)
+      const owner = m && c.scene.items.find((it) => it.id === m.it.frameId)
+      return m && owner?.kind !== 'group' && !lockedIn(c.scene, x)
     })
     if (n && pictures) c.fx.startDrag(n, pt, collapse)
     else c.fx.startMove(id, pt, collapse)

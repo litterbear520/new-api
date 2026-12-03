@@ -371,11 +371,20 @@ export type Clip = {
 }
 
 /** The picture tools that open on one picture (image-bar.ts). */
-export type PictureToolKind = 'transform' | 'crop' | 'adjust' | 'vectorize'
+export type PictureToolKind =
+  | 'transform'
+  | 'crop'
+  | 'adjust'
+  | 'vectorize'
+  | 'quick'
+  | 'text'
+  | 'split'
 
 /**
  * The one picture tool open, on one picture (image-bar.ts): 翻转与旋转 or
- * 裁剪 on its toolbar, 调色's panel beside it, 矢量化's dialog. Opening
+ * 裁剪 on its toolbar, 调色's and 改文字's panel beside it, 矢量化's
+ * dialog, 快捷编辑's panel in the toolbar's place, 拆分图层 while it
+ * works. Opening
  * one ends the one before. Whenever the scene, the selection, read-only,
  * the tool or the project changes, checkPicture decides whether it still
  * fits, and endPicture is the one way it ends. The session itself is the
@@ -421,6 +430,8 @@ export type PictureTool = {
   sync?: (it: ImageItem) => void
   /** Keeps the box's lines and handles their screen size (each frame). */
   place?: () => void
+  /** Esc: what was typed is dropped (the tool then ends). */
+  cancel?: () => void
   /** Takes the tool away; what was not saved is dropped. Called once, by endPicture. */
   close: () => void
 }
@@ -489,13 +500,14 @@ export type Fx = {
   reset: (scene: Scene, camera: Camera | null, marks?: MarkStore) => void
   /**
    * Sends the user's change to the page (once, on release); `select`: what
-   * is selected once it shows (default: the selection now).
+   * is selected once it shows (default: the selection now). False when it
+   * was not sent (only looking) or the page found it changed nothing.
    */
   commit: (
     edit: SceneEdit,
     select?: readonly string[],
     burst?: CommitBurst
-  ) => void
+  ) => boolean
   /**
    * A picture tool's edit (裁剪, 调色, 翻转与旋转): sent also while only
    * the pictures' tools may change the canvas (narrow cards).

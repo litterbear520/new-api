@@ -62,6 +62,7 @@ export const CHANGES_CANVAS = new Set([
   'lock',
   'duplicate',
   'paste',
+  'merge',
 ])
 
 /**

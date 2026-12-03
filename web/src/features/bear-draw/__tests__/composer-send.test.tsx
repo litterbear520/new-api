@@ -18,11 +18,14 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { TFunction } from 'i18next'
 import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import zh from '@/i18n/locales/zh.json'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { canvasLabels } from '../components/canvas/canvas-labels'
 import { Composer, type ComposerHandle } from '../components/composer/composer'
 import { DEFAULT_PREFS } from '../constants'
 import type { GalleryItem } from '../data/gallery'
@@ -103,6 +106,35 @@ describe('Composer sending', () => {
     // the same notes again (圈选 done twice) are not repeated
     act(() => ref.current?.appendText('①杯身换成白色'))
     expect(box).toHaveValue('整体再亮一点\n①杯身换成白色')
+  })
+
+  it('puts a picture tool’s sentence after what is typed, once, with the caret at its end', async () => {
+    const { ref, box, user } = setup()
+    await user.type(box, '保留文字')
+    const line = '把这张图扩到新的比例，主体不变，背景自然延伸。新的比例：'
+    act(() => ref.current?.appendText(line))
+    expect(box).toHaveValue(`保留文字\n${line}`)
+    const el = box as HTMLTextAreaElement
+    expect(el.selectionStart).toBe(el.value.length)
+    expect(el.selectionEnd).toBe(el.value.length)
+    // The same tool again adds nothing.
+    act(() => ref.current?.appendText(line))
+    expect(box).toHaveValue(`保留文字\n${line}`)
+  })
+
+  it('each of the seven sentences as worded now goes in once, its tool pressed again', async () => {
+    const { ref, box, user } = setup()
+    await user.type(box, '保留文字')
+    const zhT = ((k: string) =>
+      (zh.translation as Record<string, string>)[k] ??
+      k) as unknown as TFunction
+    const lines = Object.values(canvasLabels(zhT).toolPrompts)
+    expect(lines).toHaveLength(7)
+    for (const line of lines) {
+      act(() => ref.current?.appendText(line))
+      act(() => ref.current?.appendText(line))
+    }
+    expect(box).toHaveValue(['保留文字', ...lines].join('\n'))
   })
 
   it('swaps the notes when the same picture is circled again', async () => {

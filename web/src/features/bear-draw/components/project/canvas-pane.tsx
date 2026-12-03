@@ -157,13 +157,14 @@ export function CanvasPane(props: {
   hidden: boolean
   /**
    * Narrow cards: the canvas is looked at, and a finished picture changed
-   * only with its own tools (裁剪, 调色, 翻转与旋转, 矢量化).
+   * only with its own tools (裁剪, 调色, 翻转与旋转, 矢量化, 快捷编辑, and
+   * those that fill the chat's box).
    */
   narrow: boolean
   chatHidden: boolean
   canvasRef: (handle: CanvasHandle | null) => void
   onShowChat: () => void
-  onEdit: (nodeIds: string[]) => void
+  onEdit: (nodeIds: string[], text?: string) => void
   onMarked: (nodeId: string, png: Blob, marks?: MarkInfo[]) => void
   onUpload: (files: File[]) => void
   onExport: (groupId: string) => void

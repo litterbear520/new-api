@@ -25,8 +25,8 @@ import { findProject, newId, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { failureLines } from '../components/parts/failure-text'
 import { NoteLines } from '../components/parts/note-line'
-import { ratioSize } from '../constants'
-import type { ImageRef, PictureJob, Ratio } from '../types'
+import { nearestRatio, ratioSize } from '../constants'
+import type { ImageItem, ImageRef, PictureJob, Ratio } from '../types'
 import { composePrompt } from './agent/plan'
 import {
   addImageAt,
@@ -35,7 +35,14 @@ import {
   updateImage,
   updateImageCentred,
 } from './canvas-model'
+import type {
+  NoteLine,
+  QuickEditRequest,
+  QuickEditResult,
+  TextEditRequest,
+} from './canvas/types'
 import { pictureBlob } from './export'
+import { projectImageModel } from './image-model'
 import type { PictureError } from './picture-failure'
 import {
   acquireSlot,
@@ -44,12 +51,14 @@ import {
   errorOf,
   inputImages,
   releaseSlot,
+  picturesEnv,
   sendPicture,
   type SentPicture,
   sentOf,
 } from './pictures'
 import { edit, editScene } from './project-edit'
 import { MAX_ITEMS } from './scene/layout'
+import { rotatedBox } from './scene/rotation'
 
 /*
  * The canvas's 图像生成器 (G-01 to G-15): one picture from the user's words
@@ -61,8 +70,20 @@ import { MAX_ITEMS } from './scene/layout'
  */
 
 export type GeneratorRef =
-  /** A finished picture on the canvas: it goes out as it looks there. */
-  | { kind: 'canvas'; nodeId: string; label: string; img: ImageRef }
+  /**
+   * A finished picture on the canvas: it goes out as it looks there, as
+   * `seen` (快捷编辑: as it looked when 开始画 was pressed, whatever is
+   * done to it while the request waits its turn), or as `blob` (改文字:
+   * as it looked when its words were read).
+   */
+  | {
+      kind: 'canvas'
+      nodeId: string
+      label: string
+      img: ImageRef
+      seen?: ImageItem
+      blob?: Blob
+    }
   /** A picture uploaded in the panel: stored, not put on the canvas. */
   | { kind: 'upload'; img: ImageRef; label: string; file: string }
 
@@ -77,6 +98,16 @@ export type GenerateRequest = {
   at: { x: number; y: number }
   /** Its width on the canvas (waitingWidth); WAITING_PX when not given. */
   width?: number
+  /**
+   * 快捷编辑 and 改文字 (M-12, M-23): the one reference is the picture to
+   * edit, not one for a new picture; the new picture is that picture's
+   * edit (meta.parentId), and the 图像生成器's panel keeps its own draft
+   * and failures. `beside` (快捷编辑): the new picture keeps its top edge
+   * when it arrives, else its middle.
+   */
+  edit?: { beside: boolean }
+  /** Its name on the canvas; else the start of the words. */
+  label?: string
 }
 
 /** How wide the waiting picture shows, in px on screen (G-10). */
@@ -110,8 +141,10 @@ export const REFERENCE_USE =
 export function generatorPrompt(
   text: string,
   ratio: Ratio,
-  refs: readonly GeneratorRef[]
+  refs: readonly GeneratorRef[],
+  edit = false
 ): string {
+  if (edit) return composePrompt(text, ratio, false, ['the picture to edit'])
   let uploads = 0
   const roles = refs.map((r) =>
     r.kind === 'canvas'
@@ -203,10 +236,11 @@ export function watchGenerator(fn: () => void): () => void {
 /** The bytes a reference goes out with; null when it cannot be read now. */
 function refBlob(projectId: string, ref: GeneratorRef): Promise<Blob | null> {
   if (ref.kind === 'upload') return getImageBlob(ref.img.id, 'full')
+  if (ref.blob) return Promise.resolve(ref.blob)
   const p = findProject(projectId)
   const it = p && image(p.scene, ref.nodeId)
   if (!it?.img || it.status !== 'ready') return Promise.resolve(null)
-  return pictureBlob(it)
+  return pictureBlob(ref.seen ?? it)
 }
 
 /**
@@ -223,9 +257,12 @@ export async function generateOnCanvas(
   if (!p) return { status: 'cancelled' }
   if (p.scene.items.length >= MAX_ITEMS) return { status: 'full' }
   setRunning(true)
-  drafts.set(r.projectId, { text: r.text, ratio: r.ratio, refs: r.refs })
+  if (!r.edit) {
+    drafts.set(r.projectId, { text: r.text, ratio: r.ratio, refs: r.refs })
+  }
   try {
     const res = await drawingIn(r.projectId, () => drawOne(r))
+    if (r.edit) return res
     if (res.status === 'done') drafts.delete(r.projectId)
     if (res.status === 'failed') tell(r.projectId, res)
     return res
@@ -238,7 +275,8 @@ async function drawOne(r: GenerateRequest): Promise<GenerateResult> {
   const pid = r.projectId
   const nodeId = newId('n')
   const [w, h] = ratioSize(r.ratio)
-  const prompt = generatorPrompt(r.text, r.ratio, r.refs)
+  const prompt = generatorPrompt(r.text, r.ratio, r.refs, !!r.edit)
+  const source = r.edit ? r.refs[0] : undefined
   const job: PictureJob = {
     model: r.model,
     prompt,
@@ -246,7 +284,7 @@ async function drawOne(r: GenerateRequest): Promise<GenerateResult> {
     inputs: r.refs.map((x) => x.img.id),
     ratio: r.ratio,
   }
-  const label = labelOf(r.text)
+  const label = r.label ?? labelOf(r.text)
   const start = Date.now()
   editScene(pid, (s) =>
     addImageAt(
@@ -261,6 +299,7 @@ async function drawOne(r: GenerateRequest): Promise<GenerateResult> {
           prompt: r.text.trim(),
           model: r.model,
           startedAt: start,
+          ...(source?.kind === 'canvas' ? { parentId: source.nodeId } : {}),
         },
       },
       r.at,
@@ -305,8 +344,9 @@ async function drawOne(r: GenerateRequest): Promise<GenerateResult> {
     }
     if (!there()) return { status: 'cancelled' }
     const { img } = drawn
+    const arrive = r.edit?.beside ? updateImage : updateImageCentred
     editScene(pid, (s) =>
-      updateImageCentred(s, nodeId, (n) => ({
+      arrive(s, nodeId, (n) => ({
         ...n,
         status: 'ready',
         img,
@@ -336,4 +376,124 @@ async function drawOne(r: GenerateRequest): Promise<GenerateResult> {
   } finally {
     unwatch()
   }
+}
+
+/** One canvas picture changed by the image model (快捷编辑, 改文字). */
+type PictureEdit = {
+  it: ImageItem
+  /** What the model is told, after which picture is which. */
+  text: string
+  ratio: Ratio
+  /** Where the new picture waits: its middle and its width (world). */
+  at: { x: number; y: number }
+  width: number
+  beside: boolean
+  /** What goes out instead of the picture as it looks now. */
+  blob?: Blob
+  label?: string
+  /** The panel is still there to say why it failed. */
+  open: () => boolean
+}
+
+/**
+ * The change drawn as one picture, the way 直接画一张 draws (one request,
+ * the project's image model, nothing in the chat), the picture going out
+ * as it looks. A failure the panel can no longer show comes as a toast.
+ */
+async function editOnCanvas(
+  projectId: string,
+  e: PictureEdit
+): Promise<QuickEditResult> {
+  const failed = (lines: readonly NoteLine[]): QuickEditResult => {
+    if (!e.open()) toast.error(createElement(NoteLines, { lines }))
+    return { status: 'failed', lines }
+  }
+  const img = e.it.img
+  if (!img) return { status: 'cancelled' }
+  const ids = picturesEnv()?.imageModels ?? []
+  if (!ids.length) {
+    return failed([
+      t('This account has no image model, so nothing can be drawn here.'),
+    ])
+  }
+  const model = projectImageModel(projectId, ids)
+  const ref: GeneratorRef = {
+    kind: 'canvas',
+    nodeId: e.it.id,
+    label: e.it.label,
+    img,
+    seen: e.it,
+    ...(e.blob ? { blob: e.blob } : {}),
+  }
+  const res = await generateOnCanvas({
+    projectId,
+    text: e.text,
+    ratio: e.ratio,
+    model,
+    refs: [ref],
+    at: e.at,
+    width: e.width,
+    edit: { beside: e.beside },
+    ...(e.label ? { label: e.label } : {}),
+  })
+  switch (res.status) {
+    case 'done':
+      return { status: 'done', id: res.nodeId }
+    case 'failed':
+      return failed(failureNote(res))
+    case 'busy':
+      return failed([
+        t('Another picture is still drawing; try again once it is done.'),
+      ])
+    case 'full':
+      return failed([t('At most 1,000 objects')])
+    case 'cancelled':
+      return res
+  }
+}
+
+/**
+ * 快捷编辑 (M-20 … M-25): the new picture waits in `box` (quickEditBox),
+ * at its ratio.
+ */
+export function quickEdit(
+  projectId: string,
+  q: QuickEditRequest
+): Promise<QuickEditResult> {
+  return editOnCanvas(projectId, {
+    it: q.it,
+    text: q.text,
+    ratio: q.ratio,
+    // Its middle, so that its top edge is the picture's.
+    at: { x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 },
+    width: q.box.w,
+    beside: true,
+    open: q.open,
+  })
+}
+
+/**
+ * 改文字 (M-12): the picture with the lines changed, drawn from the PNG
+ * its words were read in, at the ratio nearest the picture's as it shows;
+ * the new picture waits in the middle of the view (`at`, `width`: as
+ * 直接画一张's), the picture itself stays.
+ */
+export function editPictureText(
+  projectId: string,
+  r: TextEditRequest,
+  at: { x: number; y: number },
+  width: number
+): Promise<QuickEditResult> {
+  const box = rotatedBox(r.it)
+  return editOnCanvas(projectId, {
+    it: r.it,
+    text: r.brief,
+    ratio: nearestRatio(box.w, box.h),
+    at,
+    width,
+    beside: false,
+    blob: r.png,
+    label: t('Change text in picture'),
+    open: r.open,
+  })
 }

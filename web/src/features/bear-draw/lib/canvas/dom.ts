@@ -22,6 +22,14 @@ import type { Rect } from './types'
 
 export const SVG_NS = 'http://www.w3.org/2000/svg'
 
+/**
+ * The key belongs to an input method still composing: its Enter picks a
+ * candidate and its Esc drops one, so the field's own keys leave it alone.
+ */
+export const composingKey = (e: KeyboardEvent): boolean =>
+  // oxlint-disable-next-line unicorn/prefer-keyboard-event-key -- Safari's composing keys are keyCode 229
+  e.isComposing || e.keyCode === 229
+
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   cls?: string,

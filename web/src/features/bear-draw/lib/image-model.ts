@@ -45,6 +45,20 @@ export function pickedImageModel(
   return pick && available.includes(pick) ? pick : null
 }
 
+/**
+ * What a picture drawn without the planner (直接画一张, 快捷编辑, 改文字)
+ * draws with in this project: its pick, else 自动.
+ */
+export function projectImageModel(
+  projectId: string,
+  available: readonly string[]
+): string {
+  return (
+    pickedImageModel(readImageModelPick(projectId), available) ??
+    autoImageModel(available)
+  )
+}
+
 /** The model's own name, e.g. GPT Image 2.6 Sunburst. */
 export function imageModelName(id: string): string {
   return IMAGE_MODEL_META[id]?.name ?? id

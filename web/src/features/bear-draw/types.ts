@@ -169,6 +169,12 @@ export type NodeMeta = {
    * cancel removes it, and no reload or other tab ever sees it waiting.
    */
   generator?: true
+  /**
+   * A cut-out with clear parts: a subject of 拆分图层 or what 合并图层
+   * made. The canvas draws it as its pixels are, without a picture's card,
+   * corners and shadow, so it shows what is under its clear parts.
+   */
+  cutout?: true
 }
 
 /** One request to the image model as the user may read it back. */
@@ -318,7 +324,17 @@ export type FrameItem = ItemBase & {
 }
 
 /** Objects that select and move as one. */
-export type GroupItem = ItemBase & { kind: 'group' }
+export type GroupItem = ItemBase & {
+  kind: 'group'
+  /**
+   * The layers of a picture split in an auto frame (拆分图层): the place
+   * the picture took there (a cropped one's: its whole file's, layout.ts
+   * croppedPlace) is kept by its background layer `id`, whose turned box
+   * is the part x, y, w, h (0..1) of it. The frame lays the group out by
+   * that place alone, so the other layers move freely.
+   */
+  slot?: Rect01 & { id: string }
+}
 
 export type TextItem = ItemBase & {
   kind: 'text'

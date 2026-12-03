@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { FrameItem, ImageItem, Scene } from '../../types'
+import type { FrameItem, ImageItem, ImageRef, Ratio, Scene } from '../../types'
+import type { TextLine } from '../text-edit'
 import type { CanvasLabels } from './labels'
 
 /*
@@ -120,6 +121,51 @@ export type ActionPayload = {
   title?: string
   /** save-svg: 矢量化's picture (image/svg+xml). */
   svg?: Blob
+  /** edit from a picture tool: its sentence for the chat's box (M-01 … M-07). */
+  prompt?: string
+}
+
+/** 快捷编辑's change of one picture, for the page to draw (M-20 … M-25). */
+export type QuickEditRequest = {
+  /** The picture as it is now; it goes out as it looks. */
+  it: ImageItem
+  /** What the user typed. */
+  text: string
+  /**
+   * Where the new picture waits (world), as big as it waits: right of the
+   * picture, top edges level, as wide, at `ratio` (quick-edit.ts
+   * quickEditBox).
+   */
+  box: Rect
+  /** The ratio of the list nearest the picture's: the new one's. */
+  ratio: Ratio
+  /** The panel is still there to say why it failed (else the page says it). */
+  open: () => boolean
+}
+
+export type QuickEditResult =
+  | { status: 'done'; id: string }
+  | { status: 'failed'; lines: readonly NoteLine[] }
+  /** Its waiting picture was deleted, or the project was. */
+  | { status: 'cancelled' }
+
+/** 改文字's reading of one picture (M-10, M-13). */
+export type ReadTextResult =
+  /** Its lines, and the picture as it looks as they were read in it (PNG). */
+  | { status: 'done'; lines: readonly TextLine[]; png: Blob }
+  | { status: 'failed'; lines: readonly NoteLine[] }
+  | { status: 'cancelled' }
+
+/** 改文字's changes of one picture, for the page to draw (M-12). */
+export type TextEditRequest = {
+  /** The picture as it was read. */
+  it: ImageItem
+  /** What the image model is told (text-edit.ts textEditBrief). */
+  brief: string
+  /** The picture as the words were read in it: what goes out. */
+  png: Blob
+  /** The panel is still there to say why it failed (else the page says it). */
+  open: () => boolean
 }
 
 /** See CanvasOptions.readOnly. */
@@ -148,6 +194,8 @@ export type MenuItem =
       sep?: false
       id?: ActionId
       label: string
+      /** Its tip, when it says more than the label. */
+      title?: string
       /** SVG markup. */
       icon?: string
       kbd?: string
@@ -175,13 +223,41 @@ export type CanvasOptions = {
    * Only looking: pan, zoom, select and the actions that leave the canvas
    * as it is (download, cite, compare, copy the prompt, export).
    * 'pictures' (narrow cards): that, and a finished picture's own tools
-   * (裁剪, 调色, 翻转与旋转, 矢量化) on its toolbar.
+   * (裁剪, 调色, 翻转与旋转, 矢量化, 快捷编辑, and those that fill the
+   * chat's box) on its toolbar.
    */
   readOnly?: ReadOnly
   imageActions?: ActionSpec[]
   frameActions?: ActionSpec[]
   multiActions?: ActionSpec[]
-  /** Money in the picture menu (default "$0.034"). */
+  /**
+   * 快捷编辑: draws the change as one picture, without the planner; it is
+   * on the canvas (shown) when this resolves done. Without it 快捷编辑 is
+   * off.
+   */
+  quickEdit?: (request: QuickEditRequest) => Promise<QuickEditResult>
+  /**
+   * 改文字: reads the lines of words in the picture as it looks (the
+   * signal: the panel closed). Without it, or editText, 改文字 is off.
+   */
+  readText?: (it: ImageItem, signal: AbortSignal) => Promise<ReadTextResult>
+  /**
+   * 改文字: draws the picture with its words changed, as one new picture
+   * in the middle of the view; it is on the canvas when this resolves done.
+   */
+  editText?: (request: TextEditRequest) => Promise<QuickEditResult>
+  /**
+   * Stores a picture made on the canvas (拆分图层's layers, 合并图层's
+   * picture). Without it those two are off.
+   */
+  storePicture?: (png: Blob) => Promise<ImageRef>
+  /**
+   * What one picture drawn from one picture at `ratio` is likely to cost
+   * (USD), as 直接画一张 estimates it: 快捷编辑 and 改文字 show it on their
+   * button. null, or none: not known.
+   */
+  estimateEdit?: (ratio: Ratio) => number | null
+  /** Money in the picture menu and on those buttons (default "$0.034"). */
   formatCost?: (usd: number) => string
   /** Runs before the built-in behaviour; returning false skips it. */
   onAction?: (id: ActionId, payload: ActionPayload) => boolean | void
@@ -190,13 +266,14 @@ export type CanvasOptions = {
    * show the result (setScene). Sent once, when the pointer is released.
    * `selection` is what is selected once the edit shows (a new object is).
    * `burst`: it joins the edit before it into one step of 撤销 (see
-   * CommitBurst).
+   * CommitBurst). False when the newest scene came out the same (the edit
+   * did not apply there).
    */
   onCommit?: (
     edit: SceneEdit,
     selection: readonly string[],
     burst?: CommitBurst
-  ) => void
+  ) => boolean | void
   /**
    * The camera came to rest (debounced): where it is, or null while it
    * only follows fits (the next visit fits again).

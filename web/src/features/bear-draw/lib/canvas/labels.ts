@@ -18,8 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import type { AdjustKey } from '../../types'
+import type { SplitFailure } from '../layer-split'
 import type { AdjustGroup } from '../scene/adjustments'
-import type { ImageToolId } from './image-tools'
+import type { ImageToolId, PromptToolId } from './image-tools'
 
 /**
  * Every piece of UI text the canvas shows. The page passes translated
@@ -153,8 +154,52 @@ export type CanvasLabels = {
   /** The picture toolbar (image-bar.ts) and its tools. */
   quickEdit: string
   toolNames: Record<ImageToolId, string>
-  /** After a tool's name: it does nothing yet (T-03). */
-  comingSoon: string
+  /** What each of these tools puts into the chat's box (M-01 … M-07). */
+  toolPrompts: Record<PromptToolId, string>
+  /**
+   * The tips of the tools that say more than their name: 改文字, 拆分图层,
+   * and those that fill the chat's box (given the tool's name).
+   */
+  editTextTip: string
+  splitLayersTip: string
+  promptToolTip: (name: string) => string
+  /** 快捷编辑 (M-20 … M-23): its box, its groups of words, its button. */
+  quickEditHint: string
+  quickPresets: ReadonlyArray<{ name: string; words: readonly string[] }>
+  /** Between what is typed and a word picked. */
+  quickJoin: string
+  quickRun: string
+  /** quickRun with what one picture is likely to cost. */
+  quickRunCost: (cost: string) => string
+  /** 改文字 (M-10 … M-13); its title is toolNames.editText. */
+  pictureTextReading: string
+  pictureTextNone: string
+  /** The field of line n. */
+  pictureTextLine: (n: number) => string
+  /** Above the fields, once the words are read. */
+  pictureTextNote: string
+  /** In an emptied field. */
+  pictureTextEmpty: string
+  pictureTextReadAgain: string
+  pictureTextApply: string
+  pictureTextApplyCost: (cost: string) => string
+  pictureTextTooLong: string
+  /** 拆分图层 (M-30, M-33): while it works, how it went, its layers' names. */
+  splitting: string
+  splitDone: (count: number) => string
+  /** Why the picture was kept as it is; error: anything else went wrong. */
+  splitFailed: Record<SplitFailure | 'error', string>
+  /** It stopped with nothing split: the picture or selection changed, or only looking. */
+  splitStopped: { changed: string; readOnly: string }
+  layerBackground: string
+  layerSubject: (n: number) => string
+  /** 合并图层 (M-34): the action, and the name of the picture it makes. */
+  mergeLayers: string
+  mergeTip: string
+  merging: string
+  merged: string
+  mergeLocked: string
+  mergeFailed: string
   moreObjectActions: string
   moreTools: string
   customizeTools: string
@@ -329,7 +374,84 @@ export const DEFAULT_LABELS: CanvasLabels = {
     moveObject: 'Move an element',
     mockup: 'Real-object mockup',
   },
-  comingSoon: 'Coming soon',
+  toolPrompts: {
+    upscale:
+      'Make this picture sharper; keep the composition, text and subject as they are.',
+    removeBg:
+      'Remove the background of this picture; keep only the subject, with the details of its edges, on a transparent background.',
+    expand:
+      'Expand this picture to a new ratio; keep the subject and let the background go on naturally. New ratio:',
+    erase:
+      'Remove these things from the picture and fill in the background to match what is around them. To remove:',
+    angles:
+      'Keep the subject’s design, colors and details, and show it from another angle. New angle:',
+    moveObject:
+      'Move this thing in the picture to a new place; keep the rest as it is and fill in the background where it was. What to move, and where:',
+    mockup:
+      'Put this design on a real object; keep the details of the pattern, and match the object’s perspective, material and light. The object:',
+  },
+  editTextTip:
+    'Change text in picture · reads the text first (small chat fee), then draws a new picture',
+  splitLayersTip:
+    'Split into layers · plain background only, done on this device, free',
+  promptToolTip: (name) => `${name} · fills the chat box for you to send`,
+  quickEditHint: 'Describe how to change it…',
+  quickPresets: [
+    {
+      name: 'Color palette',
+      words: ['Warm tones', 'Cool tones', 'Black and white', 'Soft pastels'],
+    },
+    {
+      name: 'Backdrop',
+      words: [
+        'Plain white background',
+        'Indoors in natural light',
+        'Outdoor street',
+        'Gradient background',
+      ],
+    },
+    {
+      name: 'Art style',
+      words: ['Watercolor', 'Flat illustration', 'Film photo', 'Line art'],
+    },
+  ],
+  quickJoin: ', ',
+  quickRun: 'Generate 1 picture',
+  quickRunCost: (cost) => `Generate · ≈${cost}`,
+  pictureTextReading: 'Reading the text in the picture…',
+  pictureTextNone: 'No text was found in this picture',
+  pictureTextLine: (n) => `Text ${n}`,
+  pictureTextNote:
+    'Drawing a new picture leaves the original as it is; clear a line to remove that text.',
+  pictureTextEmpty: 'Leave empty to remove this text',
+  pictureTextReadAgain: 'Read again',
+  pictureTextApply: 'Draw new picture',
+  pictureTextApplyCost: (cost) => `Draw new picture · ≈${cost}`,
+  pictureTextTooLong:
+    'That is too much text to change at once; change it in a few goes',
+  splitting: 'Splitting into layers…',
+  splitDone: (count) => `Split into ${count} layers; drag to move them`,
+  splitFailed: {
+    'too-big': 'The picture is too big to split',
+    'not-flat':
+      'The background of this picture is not one plain color. You can remove the background first, then split it into layers',
+    'no-subject': 'Nothing in this picture can be split off',
+    'too-many': 'More than 12 parts; too many to split',
+    error: 'Could not split this picture; it is as it was',
+  },
+  splitStopped: {
+    changed:
+      'The picture or the selection changed while it was being split; nothing was split',
+    readOnly: 'The canvas can only be viewed now; nothing was split',
+  },
+  layerBackground: 'Background layer',
+  layerSubject: (n) => `Subject ${n}`,
+  mergeLayers: 'Merge layers',
+  mergeTip: 'Merge layers · flatten into one picture, free',
+  merging: 'Merging layers…',
+  merged: 'Merged into one picture',
+  mergeLocked: 'Some of the selection is locked; unlock it to merge',
+  mergeFailed: 'Could not merge these; the canvas is as it was',
   moreObjectActions: 'More object actions',
   moreTools: 'More image tools',
   customizeTools: 'Customize toolbar',

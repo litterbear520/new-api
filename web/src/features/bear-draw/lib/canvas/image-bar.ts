@@ -19,7 +19,13 @@ For commercial licensing, please contact support@quantumnous.com
 import type { ImageItem } from '../../types'
 import { image } from '../canvas-model'
 import { type LookPart, PLACED, sameLook, turnOf } from '../scene/look'
-import { adjustImage, cropImage, lockedIn, turnImage } from '../scene/ops'
+import {
+  adjustImage,
+  cropImage,
+  hiddenIn,
+  lockedIn,
+  turnImage,
+} from '../scene/ops'
 import type {
   Ctx,
   NodeRec,
@@ -33,8 +39,9 @@ import { ICONS } from './icons'
 import {
   IMAGE_TOOLS,
   type ImageToolId,
+  isPromptTool,
+  NARROW_MORE,
   PICTURE_TOOLS,
-  READY_TOOLS,
   TOOL_ICONS,
   type ToolPrefs,
   writeToolPrefs,
@@ -46,15 +53,28 @@ import type { ActionSpec, MenuItem } from './types'
  * The toolbar of one finished picture while the canvas can be changed
  * (T-01 … T-03): 快捷编辑, the pinned tools, 更多 (the other tools and
  * 自定义工具栏), then the picture's own actions. On narrow cards, where
- * only the pictures' tools change the canvas (c.pictureTools), the four
- * that work instead, with no choice of tools. 翻转与旋转 (T-30, T-31) and
- * 裁剪 (T-10 … T-14, crop.ts) take the bar over while they are open, 调色
- * (T-20 … T-28, adjust-panel.ts) opens its panel beside it, 矢量化
- * (T-40 … T-43, vectorize.ts) is a dialog. Each is c.picture, one at a
- * time, and it ends as soon as it no longer fits (another selection, the
- * picture gone, waiting, locked, only looking, another project, or the
- * picture no longer showing what the tool works on: STILL).
+ * only the pictures' tools change the canvas (c.pictureTools), 快捷编辑,
+ * the four that change the picture and 更多 with those that fill the
+ * chat's box and 改文字, with no choice of tools. 翻转与旋转 (T-30, T-31)
+ * and 裁剪 (T-10 … T-14, crop.ts) take the bar over while they are open,
+ * 调色 (T-20 … T-28, adjust-panel.ts) and 改文字 (M-10 … M-13,
+ * edit-text.ts) open their panel beside it, 矢量化 (T-40 … T-43,
+ * vectorize.ts) is a dialog, 快捷编辑 (M-20 … M-25, quick-edit.ts) a panel
+ * in the bar's place. Each is c.picture, one at a time, and it ends as
+ * soon as it no longer fits (another selection, the picture gone,
+ * waiting, locked, only looking, another project, or the picture no
+ * longer showing what the tool works on: STILL). The seven that fill the
+ * chat's box (M-01 … M-07) are 接着改 with their sentence; 拆分图层
+ * (M-30, M-33, split-layers.ts) is a session too, while it works, and
+ * replaces the picture with its layers. A tool whose page hook is missing
+ * is off.
  */
+
+/** The tools whose session kind is not their own id. */
+const SESSION_KIND: Partial<Record<ImageToolId, PictureToolKind>> = {
+  editText: 'text',
+  splitLayers: 'split',
+}
 
 /**
  * What a tool's picture must still show as when it opened: 裁剪's box is
@@ -66,6 +86,12 @@ const STILL: Record<PictureToolKind, readonly LookPart[]> = {
   crop: PLACED,
   adjust: ['file', 'crop'],
   vectorize: ['file', 'crop', 'flip', 'turn', 'adjustments'],
+  // Sends the picture as it looks when 生成 is pressed.
+  quick: ['file'],
+  // The lines were read in the picture as it looked, and it goes out so.
+  text: ['file', 'crop', 'flip', 'turn', 'adjustments'],
+  // Its layers are the picture as it looked, turned as it was.
+  split: ['file', 'crop', 'flip', 'turn', 'adjustments'],
 }
 
 /** On narrow cards these stay in 更多操作, so that the bar fits a phone. */
@@ -135,9 +161,23 @@ export function createImageBar(c: Ctx) {
   /** The bar's width with all its tools when it was last filled. */
   let whole = 0
 
+  /** The page gave what the tool needs. */
+  function wired(id: ImageToolId): boolean {
+    if (id === 'editText') return !!(c.o.readText && c.o.editText)
+    if (id === 'splitLayers') return !!c.o.storePicture
+    return true
+  }
+
+  /** What the tool's tip says: its name, and for some what it does. */
+  function tipOf(id: ImageToolId): string {
+    const L = c.L
+    if (id === 'editText') return L.editTextTip
+    if (id === 'splitLayers') return L.splitLayersTip
+    return isPromptTool(id) ? L.promptToolTip(L.toolNames[id]) : L.toolNames[id]
+  }
+
   function toolButton(id: ImageToolId, locked: boolean, named: boolean) {
     const name = c.L.toolNames[id]
-    const ready = READY_TOOLS.has(id)
     // 调色 shows whether its panel is open.
     const open = id === 'adjust' ? c.picture?.kind === 'adjust' : null
     const pressed = open === null ? '' : ` aria-pressed="${open}"`
@@ -145,12 +185,16 @@ export function createImageBar(c: Ctx) {
       `data-pic="tool" data-ptool="${id}"${pressed}`,
       name,
       TOOL_ICONS[id],
-      {
-        named,
-        off: !ready || locked,
-        title: ready ? name : `${name} · ${c.L.comingSoon}`,
-      }
+      { named, off: !wired(id) || locked, title: tipOf(id) }
     )
+  }
+
+  function quickButton(locked: boolean, named: boolean) {
+    const L = c.L
+    return button('data-pic="quick"', L.quickEdit, TOOL_ICONS.quickEdit, {
+      named,
+      off: !c.o.quickEdit || locked,
+    })
   }
 
   const actionsHtml = (actions: ActionSpec[]) =>
@@ -164,23 +208,15 @@ export function createImageBar(c: Ctx) {
       .join('')
 
   function toolsHtml(n: NodeRec, actions: ActionSpec[]): string {
-    const L = c.L
     const locked = lockedIn(c.scene, n.id)
-    // Narrow cards: the four tools that work, as icons, and the actions.
+    // Narrow cards: 快捷编辑 and the four tools that change the picture, as
+    // icons; 更多 holds the ones that fill the chat's box.
     if (c.readOnly) {
       const tools = PICTURE_TOOLS.map((id) => toolButton(id, locked, false))
-      return `${tools.join('')}${SEP}${actionsHtml(actions)}`
+      const quick = quickButton(locked, false)
+      return `${quick}${tools.join('')}${moreHtml()}${SEP}${actionsHtml(actions)}`
     }
-    const quick = button(
-      'data-pic="quick"',
-      L.quickEdit,
-      TOOL_ICONS.quickEdit,
-      {
-        named: c.toolPrefs.names,
-        off: true,
-        title: `${L.quickEdit} · ${L.comingSoon}`,
-      }
-    )
+    const quick = quickButton(locked, c.toolPrefs.names)
     const pins = c.toolPrefs.pins
       .map((id) => toolButton(id, locked, c.toolPrefs.names))
       .join('')
@@ -200,8 +236,6 @@ export function createImageBar(c: Ctx) {
   /**
    * The tools that do not fit go into 更多 (T-02), the last first, so that
    * 更多 and the actions after it stay on the canvas, names shown or not.
-   * On narrow cards, where all four tools are on the bar, 更多 comes only
-   * for them.
    */
   function fitTools() {
     left = []
@@ -311,7 +345,8 @@ export function createImageBar(c: Ctx) {
       c.sel.size === 1 &&
       c.sel.has(s.id) &&
       n.status === 'ready' &&
-      !lockedIn(c.scene, s.id)
+      !lockedIn(c.scene, s.id) &&
+      !hiddenIn(c.scene, s.id)
     if (!fits) {
       endPicture()
     } else if (!s.tool) {
@@ -398,20 +433,64 @@ export function createImageBar(c: Ctx) {
     opener: HTMLElement | null
   ) {
     const tool = IMAGE_TOOLS.find((t) => t === id)
-    if (!tool || !READY_TOOLS.has(tool) || !hasPictureBar(c, n)) return
+    if (!tool || !wired(tool) || !hasPictureBar(c, n)) return
     // Still the one picture selected (a menu may have opened before).
     if (selNode(c) !== n || lockedIn(c.scene, n.id)) return
     const on = c.picture
-    // Already open (or loading) on this picture: no second session; the
-    // same button again closes 调色's panel.
-    if (on?.kind === tool && on.id === n.id) {
+    const kind = SESSION_KIND[tool] ?? tool
+    // Already open (or loading) on this picture: no second session (改文字
+    // would read the words again); the same button again closes 调色's
+    // panel.
+    if (on?.kind === kind && on.id === n.id) {
       if (tool === 'adjust') endPicture()
       return
     }
+    if (isPromptTool(tool)) {
+      // 接着改 with the tool's sentence (M-01 … M-07): the user sends it.
+      endPicture()
+      c.fx.act('edit', { prompt: c.L.toolPrompts[tool] })
+      return
+    }
     if (tool === 'transform') open(n, 'transform')
+    else if (tool === 'editText') startText(n)
+    else if (tool === 'splitLayers') startSplit(n)
     else if (tool === 'crop') startCrop(n)
     else if (tool === 'adjust') startAdjust(n)
     else if (tool === 'vectorize') openVectorize(n, opener)
+  }
+
+  function startQuick(n: NodeRec) {
+    if (!c.o.quickEdit || !hasPictureBar(c, n) || selNode(c) !== n) return
+    if (lockedIn(c.scene, n.id) || c.picture?.kind === 'quick') return
+    open(n, 'quick', () =>
+      import('./quick-edit').then(
+        ({ quickEditSession }) =>
+          (on, o) =>
+            quickEditSession(c, on, o)
+      )
+    )
+  }
+
+  function startText(n: NodeRec) {
+    open(n, 'text', () =>
+      import('./edit-text').then(
+        ({ textEditSession }) =>
+          (on, o) =>
+            textEditSession(c, on, o)
+      )
+    )
+  }
+
+  /** Not on narrow cards: there the layers could not be moved apart. */
+  function startSplit(n: NodeRec) {
+    if (c.readOnly) return
+    open(n, 'split', () =>
+      import('./split-layers').then(
+        ({ splitSession }) =>
+          (on, o) =>
+            splitSession(c, on, o)
+      )
+    )
   }
 
   function openCustomizer(opener: HTMLElement | null) {
@@ -432,7 +511,8 @@ export function createImageBar(c: Ctx) {
 
   /**
    * 更多 (T-02): the bar's tools that did not fit, in their order, then
-   * the tools not pinned and 自定义工具栏; on narrow cards only the first.
+   * the tools not pinned and 自定义工具栏; on narrow cards NARROW_MORE
+   * instead.
    */
   function toggleTools(btn: HTMLElement, n: NodeRec) {
     if (c.menuEl?.dataset.k === 'tools') {
@@ -441,19 +521,19 @@ export function createImageBar(c: Ctx) {
     }
     const L = c.L
     const locked = lockedIn(c.scene, n.id)
-    const item = (id: ImageToolId): MenuItem => {
-      const ready = READY_TOOLS.has(id)
-      return {
-        label: L.toolNames[id],
-        icon: TOOL_ICONS[id],
-        kbd: ready ? undefined : L.comingSoon,
-        disabled: !ready || locked,
-        run: () => runTool(id, n, btn.isConnected ? btn : null),
-      }
-    }
+    const item = (id: ImageToolId): MenuItem => ({
+      label: L.toolNames[id],
+      // Only a tip that says more than the item's own name.
+      ...(tipOf(id) === L.toolNames[id] ? {} : { title: tipOf(id) }),
+      icon: TOOL_ICONS[id],
+      disabled: !wired(id) || locked,
+      run: () => runTool(id, n, btn.isConnected ? btn : null),
+    })
     const items: MenuItem[] = left.map(item)
-    if (!c.readOnly) {
-      if (items.length) items.push({ sep: true })
+    if (items.length) items.push({ sep: true })
+    if (c.readOnly) {
+      items.push(...NARROW_MORE.map(item))
+    } else {
       items.push(
         ...IMAGE_TOOLS.filter((id) => !c.toolPrefs.pins.includes(id)).map(item),
         { sep: true },
@@ -511,6 +591,9 @@ export function createImageBar(c: Ctx) {
     switch (b.dataset.pic) {
       case 'tool':
         runTool(b.dataset.ptool, n, b)
+        break
+      case 'quick':
+        startQuick(n)
         break
       case 'tools':
         toggleTools(b, n)

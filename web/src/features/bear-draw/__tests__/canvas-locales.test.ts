@@ -114,9 +114,16 @@ const SAME: Record<string, Record<string, string>> = {
     Vibrance: 'French photo editors say vibrance',
     Saturation: 'French spells it so',
     Grain: 'French says grain',
+    '，': 'a comma is written so in French',
   },
-  ru: { Zoom: 'kept as in the rest of the Russian interface' },
-  vi: { Zoom: 'kept as in the rest of the Vietnamese interface' },
+  ru: {
+    Zoom: 'kept as in the rest of the Russian interface',
+    '，': 'a comma is written so in Russian',
+  },
+  vi: {
+    Zoom: 'kept as in the rest of the Vietnamese interface',
+    '，': 'a comma is written so in Vietnamese',
+  },
 }
 
 const LOCALES = { fr, ja, ru, vi, 'zh-TW': zhTW } as const
@@ -268,5 +275,96 @@ describe('the drawing words as picked (12-02)', () => {
     expect(english['The drawing token had expired; try again']).toMatch(
       /renewed/
     )
+  })
+})
+
+/*
+ * The picture tools' words as picked (12-03), after another model went
+ * over them: 画, not 生成; the old keys whose meaning changed are gone.
+ */
+describe('the picture tools’ words as picked (12-03)', () => {
+  const PICKED: Record<string, string> = {
+    'Remove the background of this picture; keep only the subject, with the details of its edges, on a transparent background.':
+      '去掉这张图的背景，只留主体，边缘保留细节，做成透明背景。',
+    'Remove these things from the picture and fill in the background to match what is around them. To remove:':
+      '去掉图里不需要的东西，按周围画面自然补好背景。要去掉：',
+    'Keep the subject’s design, colors and details, and show it from another angle. New angle:':
+      '保留主体的样子、颜色和细节，换个角度来画。新的角度：',
+    'Move this thing in the picture to a new place; keep the rest as it is and fill in the background where it was. What to move, and where:':
+      '把图里的物体移到新位置，其余保持不变，原来的位置按周围画面补好。移动什么、移到哪里：',
+    'Put this design on a real object; keep the details of the pattern, and match the object’s perspective, material and light. The object:':
+      '把这张图放到实物上，保留图案细节，贴合实物的角度、材质和光线。实物是：',
+    'Describe how to change it…': '说说想怎么改…',
+    'Soft pastels': '柔和浅色',
+    'Gradient background': '渐变背景',
+    'Another picture is still drawing; try again once it is done.':
+      '另一张图还在画，画好后再试',
+    'No text was found in this picture': '没有识别到图里的文字',
+    'Draw new picture': '开始画新图',
+    'Split into {{count}} layers; drag to move them':
+      '已拆成 {{count}} 个图层，可直接拖动',
+    'The background of this picture is not one plain color. You can remove the background first, then split it into layers':
+      '背景不是纯色，可以先用「去背景」再拆分图层',
+    'More than 12 parts; too many to split': '可拆分的部分超过 12 块，拆不了',
+    'Some of the selection is locked; unlock it to merge':
+      '选中的元素里有锁定的，解锁后才能合并',
+    'Could not read the text this time; try again': '这次没识别成功，再试一次',
+    'Drawing a new picture leaves the original as it is; clear a line to remove that text.':
+      '改好后重画一张新图，原图不动；清空某行可删掉这处字。',
+    'Leave empty to remove this text': '留空则删掉这处文字',
+    'Change text in picture · reads the text first (small chat fee), then draws a new picture':
+      '改文字 · 先识字（扣少量对话费），再按修改画新图',
+    'Split into layers · plain background only, done on this device, free':
+      '拆分图层 · 仅限纯色背景，本地拆分不扣钱',
+    '{{name}} · fills the chat box for you to send':
+      '{{name}} · 填入对话，由你发送',
+    'Merge layers · flatten into one picture, free':
+      '合并图层 · 合成一张图，不扣钱',
+    'Merging layers…': '正在合并图层…',
+    'Merged into one picture': '已合并成一张图',
+    'Generate · ≈{{cost}}': '开始画 · ≈{{cost}}',
+    'Draw new picture · ≈{{cost}}': '开始画新图 · ≈{{cost}}',
+    'Read again': '重新识别',
+    'Generate 1 picture': '开始画 1 张',
+  }
+  const chinese = zh.translation as Record<string, string>
+
+  test('Chinese says them as picked', () => {
+    const shown = Object.fromEntries(
+      Object.keys(PICKED).map((k) => [k, chinese[k]])
+    )
+    expect(shown).toEqual(PICKED)
+  })
+
+  test('every language has each of them; Traditional Chinese neither English nor Simplified', () => {
+    const tw = zhTW.translation as Record<string, string>
+    for (const k of Object.keys(PICKED)) {
+      for (const file of [en, ...Object.values(LOCALES)]) {
+        expect((file.translation as Record<string, string>)[k], k).toBeTruthy()
+      }
+      expect(tw[k], k).not.toBe(english[k])
+      if (/[这图对画发识钱删层体择]/.test(PICKED[k])) {
+        expect(tw[k], k).not.toBe(PICKED[k])
+      }
+    }
+    expect(tw['Draw new picture']).toBe('開始畫新圖')
+  })
+
+  test('the keys renamed with their meaning are gone in all 7', () => {
+    for (const file of [en, zh, ...Object.values(LOCALES)]) {
+      for (const old of [
+        'Another picture is being drawn directly; try again once it is there.',
+        'No text to change was found in this picture',
+        'Apply text changes',
+        'Layers made: {{count}}',
+        'The reply about the text could not be read; try again',
+      ]) {
+        expect(file.translation).not.toHaveProperty([old])
+      }
+    }
+  })
+
+  test('none of them says 生成', () => {
+    expect(Object.values(PICKED).filter((w) => /生成/.test(w))).toEqual([])
   })
 })

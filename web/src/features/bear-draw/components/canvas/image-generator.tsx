@@ -58,7 +58,7 @@ import {
   watchImageModelPicks,
   writeImageModelPick,
 } from '../../lib/image-model'
-import { estimatePicture } from '../../lib/pictures'
+import { estimateDirect } from '../../lib/pictures'
 import { MAX_ITEMS } from '../../lib/scene/layout'
 import type { Ratio } from '../../types'
 import { LowBalance } from '../composer/composer-bar'
@@ -193,12 +193,7 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
   const ids = env.imageModels.map((m) => m.id)
   const picked = pickedImageModel(pick, ids)
   const model = picked ?? autoImageModel(ids)
-  const usd = estimatePicture(model, {
-    edit: refs.length > 0,
-    refs: refs.length,
-    transparent: false,
-    ratio,
-  })
+  const usd = estimateDirect(model, refs.length, ratio)
   const sentLine = useSentLine()
   const noModel = ids.length === 0
   const ready =

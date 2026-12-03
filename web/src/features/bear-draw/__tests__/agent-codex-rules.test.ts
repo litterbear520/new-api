@@ -101,6 +101,43 @@ describe('the picture a plan item edits', () => {
   })
 })
 
+describe('a canvas picture attached as it looks (cropped, mirrored, turned, adjusted)', () => {
+  /** The copy of n_a as it showed, put in the composer with its node. */
+  const seen: Attachment = {
+    id: 'seen-n_a',
+    w: 768,
+    h: 1024,
+    nodeId: 'n_a',
+    label: 'n_a',
+  }
+
+  it('goes out as that copy when it is the picture to edit', () => {
+    const p = project([node('n_a')])
+    expect(itemInputs(p, item({ base: 'n_a' }), [seen]).ids).toEqual([
+      'seen-n_a',
+    ])
+    const roled = item({ inputs: [{ node: 'n_a', role: 'edit_target' }] })
+    expect(itemInputs(p, roled, [seen]).ids).toEqual(['seen-n_a'])
+  })
+
+  it('and as that copy when it is a reference', () => {
+    const p = project([node('n_a'), node('n_b')])
+    const roled = item({
+      inputs: [
+        { node: 'n_b', role: 'edit_target' },
+        { node: 'n_a', role: 'style_ref' },
+      ],
+    })
+    expect(itemInputs(p, roled, [seen]).ids).toEqual(['img-n_b', 'seen-n_a'])
+  })
+
+  it('circled too: its own file with its red-circle copy, as the circles are on that file', () => {
+    const p = project([node('n_a')])
+    const got = itemInputs(p, item({ base: 'n_a' }), [seen, circled('n_a')])
+    expect(got.ids).toEqual(['img-n_a', 'mark-n_a'])
+  })
+})
+
 describe('the circles that belong to a request', () => {
   const user = (id: string, refs: Attachment[], reply = false) => ({
     id,

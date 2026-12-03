@@ -141,6 +141,12 @@ export function settleScene(scene: Scene): Scene {
     }
   }
 
+  const at = new Map(d.map((it, i) => [it.id, i]))
+  const find = (id: string) => {
+    const k = at.get(id)
+    return k === undefined ? undefined : d[k]
+  }
+
   for (const { i } of containers) {
     const box = d[i]
     const own = members.get(box.id) ?? []
@@ -151,7 +157,7 @@ export function settleScene(scene: Scene): Scene {
       continue
     }
     if (!isAuto(box)) continue
-    const laid = layoutFrame(box, kids)
+    const laid = layoutFrame(box, kids, find)
     laid.children.forEach((c, j) => {
       const was = kids[j]
       if (c === was) return
@@ -197,6 +203,11 @@ export function blankDerived(scene: Scene): Scene {
     }
     return isAuto(up) ? top : undefined
   }
+  /** The layer that keeps a group's place in its frame (GroupItem.slot). */
+  const keeperOf = (g: Item): Item | undefined => {
+    const k = g.kind === 'group' && g.slot ? byId.get(g.slot.id) : undefined
+    return k?.frameId === g.id ? k : undefined
+  }
   let same = true
   const items = scene.items.map((it) => {
     const blank: Record<string, unknown> = {}
@@ -209,9 +220,11 @@ export function blankDerived(scene: Scene): Scene {
       blank.y = 0
     } else if (group) {
       // Where the frame put the group is worked out; where each member sits
-      // in the group is the user's.
-      blank.x = it.x - group.x
-      blank.y = it.y - group.y
+      // in the group is the user's: from the layer that keeps the group's
+      // place (拆分图层), else from the group's box.
+      const keeper = keeperOf(group)
+      blank.x = it.x - (keeper ?? group).x
+      blank.y = it.y - (keeper ?? group).y
     }
     if (it.kind === 'image' && !it.crop) {
       if (!it.sized) blank.w = 0

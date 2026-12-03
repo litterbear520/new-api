@@ -269,6 +269,22 @@ const ROLE_TEXT: Record<InputRole, string> = {
   insert: 'a subject to place into the result',
 }
 
+/**
+ * The file a canvas picture goes out as: the copy of it as it looked that
+ * the user attached this turn (one cropped, mirrored, turned or adjusted
+ * on the canvas, use-project-actions.ts), else its own. Not when it was
+ * circled: the circles are drawn on its own file.
+ */
+function fileOf(
+  nodeId: string,
+  own: string,
+  refs: Attachment[],
+  marks: Attachment[]
+): string {
+  if (marks.some((r) => r.nodeId === nodeId)) return own
+  return refs.find((r) => !r.marked && r.nodeId === nodeId)?.id ?? own
+}
+
 /** The inputs of an item that names each one's role, in order. */
 function roledInputs(
   p: Project,
@@ -282,8 +298,9 @@ function roledInputs(
   for (const x of item.inputs ?? []) {
     if (x.node) {
       const node = image(p.scene, x.node)
-      if (!node?.img || ids.includes(node.img.id)) continue
-      ids.push(node.img.id)
+      const file = node?.img && fileOf(node.id, node.img.id, refs, marks)
+      if (!node || !file || ids.includes(file)) continue
+      ids.push(file)
       roles.push(
         x.role === 'edit_target'
           ? ROLE_TEXT.edit_target
@@ -331,7 +348,7 @@ export function itemInputs(
   if (!roled && item.base) {
     const node = image(p.scene, item.base)
     if (node?.img) {
-      ids.push(node.img.id)
+      ids.push(fileOf(node.id, node.img.id, refs, marks))
       roles.push('the picture to edit')
       const marked = marks.find((r) => r.nodeId === node.id)
       if (marked) {

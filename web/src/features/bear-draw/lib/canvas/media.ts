@@ -48,7 +48,7 @@ import type { FileSize, NodeStatus, NoteLine } from './types'
  */
 
 /** A failed card's line; its link opens in a new tab, not over the canvas. */
-function noteHtml(line: NoteLine): string {
+export function noteHtml(line: NoteLine): string {
   if (typeof line === 'string') return esc(line)
   const a = `<a href="${esc(line.href)}" target="_blank" rel="noopener" draggable="false">${esc(line.link)}</a>`
   return `${esc(line.before)}${a}${esc(line.after)}`

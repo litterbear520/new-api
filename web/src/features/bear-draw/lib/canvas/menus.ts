@@ -94,6 +94,7 @@ export function createMenus(c: Ctx) {
     const b = h('button', cls, `${icon}<span>${esc(it.label)}</span>${kbd}`)
     b.type = 'button'
     b.setAttribute('role', 'menuitem')
+    if (it.title) b.title = it.title
     if (it.disabled) b.disabled = true
     b.addEventListener('click', (e) => {
       // detail 0: Enter or Space, which keeps the focus ring.

@@ -45,8 +45,10 @@ import { fakeCanvas } from './canvas-pixels.fixture'
 /*
  * Narrow cards (phones, a narrow window): the canvas is looked at and
  * zoomed, and a finished picture keeps its own tools (用户的决定第 10 条):
- * a tap selects it and its bar has 裁剪, 调色, 旋转翻转 and 转矢量图 by
- * finger, then 更多操作, 下载 and 接着改. The editor stays on
+ * a tap selects it and its bar has 快捷编辑, 裁剪, 调色, 旋转翻转 and
+ * 转矢量图 by finger, 更多 with the tools that fill the chat's box and
+ * 改文字, then
+ * 更多操作, 下载 and 接着改. The editor stays on
  * wide cards: no moving, resizing, turning by handle, making or deleting,
  * no choice of tools. Read-only for another reason (a failed save) still
  * changes nothing.
@@ -104,6 +106,9 @@ function phone(
       camera: { x: 0, y: 0, s: 0.5 },
       size: [390, 700],
       readOnly: 'pictures',
+      quickEdit: async () => ({ status: 'cancelled' }),
+      readText: async () => ({ status: 'cancelled' }),
+      editText: async () => ({ status: 'cancelled' }),
       ...opts,
     }
   )
@@ -123,25 +128,42 @@ async function tap(cv: CanvasApi) {
 }
 
 const NARROW_BAR = [
+  'Quick edit',
   'Crop',
   'Adjust colors',
   'Flip and rotate',
   'Vectorize',
+  MORE_TOOLS,
   'More object actions',
   'Download',
   'Keep editing',
 ]
 
+/**
+ * What 更多 holds there: the tools that fill the chat's box (M-01 …
+ * M-07), and 改文字 (M-10); 拆分图层 is not there.
+ */
+const PROMPT_TOOL_NAMES = [
+  'Make sharper',
+  'Remove background',
+  'Expand and change ratio',
+  'Smart erase',
+  'Multiple angles',
+  'Change text in picture',
+  'Move an element',
+  'Real-object mockup',
+]
+
 describe('a picture’s tools on narrow cards', () => {
-  test('a tap selects the picture; its bar has the four tools, then 更多操作, 下载, 接着改', async () => {
+  test('a tap selects the picture; its bar has 快捷编辑, the four tools, 更多, then 更多操作, 下载, 接着改', async () => {
     const v = phone()
     await tap(v.cv)
     expect(v.cv.getSelection()).toEqual(['a'])
     expect(controls(v.cv)).toEqual(NARROW_BAR)
-    // No tool to choose: no 更多 of tools, 自定义工具栏 or 快捷编辑.
-    expect(
-      v.cv.el.querySelector('[data-pic="tools"], [data-pic="quick"]')
-    ).toBeNull()
+    // 更多 holds the tools that fill the chat's box and 改文字; no tool to
+    // choose.
+    control(v.cv, MORE_TOOLS).click()
+    expect(menuItems(v.cv)).toEqual(PROMPT_TOOL_NAMES)
   })
 
   test('裁剪 by finger: the lower-right handle dragged to the middle, then 应用 (iphone_canvas_crop.py)', async () => {
@@ -173,13 +195,22 @@ describe('a picture’s tools on narrow cards', () => {
   test('a canvas too narrow for the four tools: the last ones go into 更多; the actions stay', async () => {
     const undo = layOutBar()
     try {
-      const v = phone({ size: [220, 700] })
+      const v = phone({ size: [260, 700] })
       await tap(v.cv)
       const shown = controls(v.cv)
-      expect(shown).toEqual(['Crop', MORE_TOOLS, ...NARROW_BAR.slice(4)])
-      expect(barWidth(v.cv)).toBeLessThanOrEqual(220 - 16)
+      expect(shown).toEqual([
+        'Quick edit',
+        'Crop',
+        'Adjust colors',
+        ...NARROW_BAR.slice(5),
+      ])
+      expect(barWidth(v.cv)).toBeLessThanOrEqual(260 - 16)
       control(v.cv, MORE_TOOLS).click()
-      expect(menuItems(v.cv)).toEqual(NARROW_BAR.slice(1, 4))
+      expect(menuItems(v.cv)).toEqual([
+        'Flip and rotate',
+        'Vectorize',
+        ...PROMPT_TOOL_NAMES,
+      ])
       // A tool from there works as from the bar.
       ;[...v.cv.el.querySelectorAll<HTMLButtonElement>('.bd-cv-menu-item')]
         .find((b) => b.textContent === 'Flip and rotate')
@@ -307,7 +338,7 @@ describe('a picture’s tools on narrow cards', () => {
     const v = phone({}, { locked: true })
     await tap(v.cv)
     const off = controls(v.cv).filter((x) => x.endsWith('(off)'))
-    expect(off).toEqual(NARROW_BAR.slice(0, 4).map((x) => `${x} (off)`))
+    expect(off).toEqual(NARROW_BAR.slice(0, 5).map((x) => `${x} (off)`))
   })
 })
 
@@ -317,7 +348,7 @@ describe('only looking (a failed save): nothing changes', () => {
     await tap(v.cv)
     expect(v.cv.getSelection()).toEqual(['a'])
     expect(v.cv.el.querySelector('.bd-cv-tb [data-pic]')).toBeNull()
-    for (const name of NARROW_BAR.slice(0, 4)) {
+    for (const name of NARROW_BAR.slice(0, 6)) {
       expect(controls(v.cv)).not.toContain(name)
     }
     expect(v.edits).toHaveLength(0)

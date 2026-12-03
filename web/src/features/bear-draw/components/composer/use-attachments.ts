@@ -46,7 +46,10 @@ export function useAttachments() {
     toast(t('Up to {{count}} pictures per message', { count: MAX_REFS }))
   }, [t])
 
-  /** Adds pictures; ones already attached are skipped. False when none fit. */
+  /**
+   * Adds pictures; ones already attached are skipped (they are there, so
+   * that counts as added). False, with a toast, when none fit.
+   */
   const add = useCallback(
     (list: Attachment[]): boolean => {
       // a picture circled again: its new red-circle copy replaces the old one
@@ -57,10 +60,11 @@ export function useAttachments() {
         (r) => !(r.marked && again.has(r.nodeId))
       )
       const fresh = list.filter((a) => !cur.some((r) => r.id === a.id))
+      if (!fresh.length) return true
       const room = MAX_REFS - cur.length
       if (fresh.length > room) tooMany()
       if (room <= 0) return false
-      if (fresh.length) set([...cur, ...fresh.slice(0, room)])
+      set([...cur, ...fresh.slice(0, room)])
       return true
     },
     [set, tooMany]

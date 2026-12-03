@@ -29,10 +29,9 @@ import { WHOLE } from '../scene/look'
 import { keepPreview } from './adjusted'
 import type { Ctx, NodeRec, PictureOpen, PictureTool } from './context'
 import { esc, h, report } from './dom'
-import { BARS_BOTTOM } from './geometry'
 import { ICONS } from './icons'
 import { adjustedKey } from './media'
-import { cameraShowing, drawnRect, measure, sRect } from './query'
+import { cameraBeside } from './query'
 
 /*
  * 调色's panel (T-20 … T-27), loaded when it opens: at the canvas's top
@@ -366,40 +365,12 @@ export function adjustSession(
   panel.addEventListener('wheel', (e) => e.stopPropagation())
 
   /**
-   * The picture where the panel leaves it in view: on narrow cards (the
-   * panel a sheet along the bottom) above it, as large as fits; elsewhere
-   * beside the panel when the panel covers it. The tool moving the view
-   * to show its picture, not an edit: the rule that edits leave the
-   * camera alone (reconcile.ts) is not about this.
+   * The picture where the panel leaves it in view (cameraBeside). The tool
+   * moving the view to show its picture, not an edit: the rule that edits
+   * leave the camera alone (reconcile.ts) is not about this.
    */
   function reveal() {
-    measure(c)
-    const p = panel.getBoundingClientRect()
-    const left = p.left - c.rect.left
-    const top = p.top - c.rect.top
-    const sheet = c.pictureTools
-    const r = drawnRect(c, n.id)
-    if (!r || !c.W) return
-    const on = sRect(c, r.x, r.y, r.w, r.h)
-    const covered =
-      on.x < left + p.width &&
-      on.x + on.w > left &&
-      on.y < top + p.height &&
-      on.y + on.h > top
-    if (!sheet && !covered) return
-    // The picture's toolbar goes under it.
-    const bar = Math.max(c.tbH, 44) + 24 + 8
-    const to = cameraShowing(
-      c,
-      n.id,
-      {
-        x: 8,
-        y: BARS_BOTTOM + 8,
-        w: (sheet ? c.W : left) - 16,
-        h: (sheet ? top : c.H - 72) - BARS_BOTTOM - 8 - bar,
-      },
-      sheet
-    )
+    const to = cameraBeside(c, n.id, panel)
     if (!to) return
     c.fitTarget = null
     c.fx.animateCam(to)

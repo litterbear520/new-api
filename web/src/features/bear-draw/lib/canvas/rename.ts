@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { adjustItem, lockedIn } from '../scene/ops'
 import type { Ctx } from './context'
-import { report } from './dom'
+import { composingKey, report } from './dom'
 import { kidsOf } from './query'
 
 /* Renaming a frame in place: its title becomes editable text. */
@@ -49,8 +49,7 @@ export function createRename(c: Ctx) {
     e.stopPropagation()
     const r = c.renaming
     if (!r) return
-    // Enter picks a candidate and Esc drops it while an input method is composing
-    if (e.isComposing || e.keyCode === 229) return
+    if (composingKey(e)) return
     if (e.key === 'Enter') {
       e.preventDefault()
       commitRename()

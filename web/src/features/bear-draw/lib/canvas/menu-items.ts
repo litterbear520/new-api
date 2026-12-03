@@ -23,9 +23,11 @@ import { elOf, esc, h, isTyping } from './dom'
 import { ICONS } from './icons'
 import {
   containable,
+  costText,
   firstOf,
   hasSentPrompt,
   local,
+  mergeable,
   measure,
   selKind,
   selNode,
@@ -84,6 +86,14 @@ export function createMenuItems(c: Ctx) {
         label: L.group,
         icon: ICONS.group,
         kbd: keys('G'),
+      })
+    }
+    if (mergeable(c)) {
+      out.push({
+        id: 'merge',
+        label: L.mergeLayers,
+        title: L.mergeTip,
+        icon: ICONS.layers,
       })
     }
     if (list.some((it) => it.kind === 'group')) {
@@ -234,16 +244,13 @@ export function createMenuItems(c: Ctx) {
     )
   }
 
-  const costText = (usd: number) =>
-    c.o.formatCost ? c.o.formatCost(usd) : `$${usd.toFixed(usd < 0.1 ? 3 : 2)}`
-
   /** Model, cost, time and description on top of a picture's menu. */
   function metaHead(n: NodeRec | null): HTMLElement | null {
     if (!n) return null
     const m = n.it.meta
     const bits = [
       m.model ? c.L.modelName(m.model) : null,
-      m.cost != null ? costText(m.cost) : null,
+      m.cost != null ? costText(c, m.cost) : null,
       m.secs != null ? c.L.seconds(Math.round(m.secs)) : null,
     ].filter((b): b is string => !!b)
     if (!bits.length && !m.prompt) return null

@@ -19,7 +19,14 @@ For commercial licensing, please contact support@quantumnous.com
 import { visibleItems } from '../scene/ops'
 import { CLIP_TYPE } from './commands'
 import type { Ctx } from './context'
-import { elOf, isTyping, modalOpen, nothingFocused, takesText } from './dom'
+import {
+  composingKey,
+  elOf,
+  isTyping,
+  modalOpen,
+  nothingFocused,
+  takesText,
+} from './dom'
 import { local, measure, toWorld } from './query'
 
 /*
@@ -199,8 +206,9 @@ export function createInput(c: Ctx) {
 
   function onKey(e: KeyboardEvent) {
     // A hidden canvas (the page shows the chat only) leaves the keys alone,
-    // and so does a key a control already handled.
-    if (!c.alive || e.defaultPrevented || d.el.closest('[hidden]')) return
+    // and so does a key a control already handled or an input method's.
+    if (!c.alive || e.defaultPrevented || composingKey(e)) return
+    if (d.el.closest('[hidden]')) return
     const where = scope()
     if (!where) return
     // The comparison covers the canvas: Esc closes it; its slider and mode
@@ -218,10 +226,15 @@ export function createInput(c: Ctx) {
       return
     }
     // 裁剪 ends without cropping, also from its fields (T-14); 调色's
-    // panel closes (T-20).
+    // panel closes (T-20), 改文字's with its changes dropped (M-11), and
+    // 快捷编辑's once its words' menu is shut.
     const k = c.picture?.kind
-    if ((k === 'crop' || k === 'adjust') && e.key === 'Escape') {
+    if (
+      (k === 'crop' || k === 'adjust' || k === 'text' || k === 'quick') &&
+      e.key === 'Escape'
+    ) {
       e.preventDefault()
+      c.picture?.tool?.cancel?.()
       c.fx.endPicture()
       return
     }

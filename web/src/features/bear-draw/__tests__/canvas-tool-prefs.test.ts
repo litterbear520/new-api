@@ -181,26 +181,32 @@ describe('自定义工具栏', () => {
     expect(d?.querySelector('p')?.textContent).toBe(
       'Choose the tools to pin to the toolbar. Drag them in the preview below to reorder.'
     )
-    // Those that do nothing yet say so, and can still be pinned.
+    // Every tool works now: none says 即将上线.
     expect(grid(v.cv)).toEqual([
-      'Make sharper · Coming soon',
-      'Remove background · Coming soon',
-      'Split into layers · Coming soon',
-      'Expand and change ratio · Coming soon',
-      'Smart erase · Coming soon',
+      'Make sharper',
+      'Remove background',
+      'Split into layers',
+      'Expand and change ratio',
+      'Smart erase',
       'Crop ✓',
       'Adjust colors ✓',
-      'Multiple angles · Coming soon',
+      'Multiple angles',
       'Vectorize',
-      'Change text in picture · Coming soon',
+      'Change text in picture',
       'Flip and rotate ✓',
-      'Move an element · Coming soon',
-      'Real-object mockup · Coming soon',
+      'Move an element',
+      'Real-object mockup',
     ])
     expect(preview(v.cv)).toEqual(['crop', 'adjust', 'transform'])
-    tile(v.cv, 'Smart erase').click()
-    expect(grid(v.cv)[4]).toBe('Smart erase · Coming soon ✓')
-    expect(preview(v.cv)).toEqual(['crop', 'adjust', 'transform', 'erase'])
+    tile(v.cv, 'Split into layers').click()
+    expect(grid(v.cv)[2]).toBe('Split into layers ✓')
+    expect(d?.textContent).not.toContain('Coming soon')
+    expect(preview(v.cv)).toEqual([
+      'crop',
+      'adjust',
+      'transform',
+      'splitLayers',
+    ])
     // 快捷编辑 leads the preview, without a Tab sign (T-08 is not wired up).
     expect(d?.querySelector('.bd-cv-dlg-preview')?.textContent).toContain(
       'Quick edit'
@@ -258,7 +264,7 @@ describe('自定义工具栏', () => {
       'Adjust colors',
       'Vectorize',
       'Flip and rotate',
-      'Make sharper (off)',
+      'Make sharper',
     ])
     // Icons only now.
     expect(control(v.cv, 'Vectorize').textContent).toBe('')

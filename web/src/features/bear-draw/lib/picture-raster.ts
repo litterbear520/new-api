@@ -30,8 +30,8 @@ import { rotateVector } from './scene/rotation'
  * the pixels the canvas shows of an adjusted picture. Loaded only then.
  */
 
-/** How big a drawing may get: its longer side and its pixels. */
-type Limits = { side: number; pixels: number }
+/** How big a drawing may get: its longer side, and its pixels if they say more. */
+export type Limits = { side: number; pixels?: number }
 
 /** Browsers refuse bigger canvases (Safari: about 16.7 million pixels). */
 const FULL: Limits = { side: 8192, pixels: 16_000_000 }
@@ -75,7 +75,7 @@ export function rasterPlan(
     1,
     limits.side / turnedW,
     limits.side / turnedH,
-    Math.sqrt(limits.pixels / (turnedW * turnedH))
+    limits.pixels ? Math.sqrt(limits.pixels / (turnedW * turnedH)) : 1
   )
   const width = Math.max(1, Math.round(turnedW * scale))
   const height = Math.max(1, Math.round(turnedH * scale))
@@ -230,12 +230,13 @@ export async function drawLook(
   }
 }
 
-/** The picture as it looks, as a PNG at its file's pixels. */
+/** The picture as it looks, as a PNG at its file's pixels (at most `limits`). */
 export async function drawPicture(
   file: Blob,
-  look: PictureLook
+  look: PictureLook,
+  limits: Limits = FULL
 ): Promise<Blob> {
-  const canvas = await drawLook(file, look)
+  const canvas = await drawLook(file, look, limits)
   try {
     return await canvasBlob(canvas, 'image/png')
   } finally {

@@ -67,8 +67,11 @@ export function lastFinishedFrame(
 }
 
 export type CanvasCallbacks = {
-  /** 接着改: the page puts "@label" into the composer. */
-  onEdit: (nodeIds: string[]) => void
+  /**
+   * 接着改: the page puts "@label" into the composer, and after what is
+   * typed there `text` (a picture tool's sentence, M-01 … M-07).
+   */
+  onEdit: (nodeIds: string[], text?: string) => void
   /**
    * 完成圈选: the picture with the marks drawn on (PNG), and the
    * marks with their numbers and notes (for "① 换成红色").
@@ -220,7 +223,7 @@ export function runCanvasAction(
   const pid = x.project.id
   switch (id) {
     case 'edit':
-      if (p.image) x.cb.onEdit([p.image.id])
+      if (p.image) x.cb.onEdit([p.image.id], p.prompt)
       return false
     case 'cite':
       x.cb.onEdit(p.images.filter((n) => n.status === 'ready').map((n) => n.id))

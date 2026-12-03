@@ -197,6 +197,13 @@ export function estimatePicture(
   )
 }
 
+/**
+ * 直接画一张's estimate, which 快捷编辑 and 改文字 show too: one picture
+ * drawn as written from `refs` pictures.
+ */
+export const estimateDirect = (model: string, refs: number, ratio: Ratio) =>
+  estimatePicture(model, { edit: refs > 0, refs, transparent: false, ratio })
+
 /** What a picture's request sends, as 实际生图提示词 shows it. */
 export const sentOf = (job: PictureJob): SentPrompt => ({
   model: job.model,

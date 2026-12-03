@@ -45,7 +45,7 @@ const looksSame = (a: ObjRec['it'], b: ObjRec['it']) =>
   )
 
 /** Dark or light words, whichever reads on the fill `color` (#rrggbb). */
-function inkOn(color: string): string {
+export function inkOn(color: string): string {
   const m = /^#([0-9a-f]{6})$/i.exec(color)
   if (!m) return ''
   const n = Number.parseInt(m[1], 16)

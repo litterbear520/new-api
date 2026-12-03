@@ -25,6 +25,7 @@ import {
   duplicate,
   insertCopies,
   lockedIn,
+  mergePlan,
   moveItems,
   selectionRoots,
   sendBackward,
@@ -37,13 +38,23 @@ import {
 import { rotatedBox } from '../scene/rotation'
 import type { Ctx } from './context'
 import { newObjectId } from './create'
-import { containable, drawnRect, isShown, sRect, toWorld } from './query'
+import { report } from './dom'
+import {
+  containable,
+  drawnRect,
+  isShown,
+  mergeable,
+  sRect,
+  ticket,
+  toWorld,
+} from './query'
 import type { CommitBurst } from './types'
 
 /*
  * Commands on the selection, from the keys and the menus: group, ungroup,
- * restack, lock, duplicate, copy and paste, the arrow keys' nudges and
- * Tab. Each change is one edit sent to the page (one step of 撤销).
+ * restack, lock, duplicate, copy and paste, 合并图层, the arrow keys'
+ * nudges and Tab. Each change is one edit sent to the page (one step of
+ * 撤销).
  */
 
 const RESTACK: Record<string, (s: Scene, ids: readonly string[]) => Scene> = {
@@ -340,6 +351,17 @@ export function createCommands(c: Ctx) {
         return copyFromMenu()
       case 'paste':
         return paste()
+      case 'merge': {
+        if (!mergeable(c)) return false
+        // What is merged is decided as it is pressed: selecting something
+        // else while its code loads does not change it.
+        const plan = mergePlan(c.scene, [...c.sel])
+        const ok = ticket(c)
+        import('./merge-layers')
+          .then(({ mergeLayers }) => mergeLayers(c, plan, ok))
+          .catch(report)
+        return true
+      }
       default:
         return false
     }

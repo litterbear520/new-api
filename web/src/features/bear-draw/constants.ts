@@ -185,6 +185,23 @@ export function ratioSize(ratio: Ratio, long = 1024): [number, number] {
     : [Math.round((long * a) / b), long]
 }
 
+/** The ratio of the list nearest a box's (an edit of a picture keeps its shape). */
+export function nearestRatio(w: number, h: number): Ratio {
+  const k = Math.log(w / h)
+  let best: Ratio = '1:1'
+  let gap = Infinity
+  for (const ratio of RATIOS) {
+    if (ratio === 'auto') continue
+    const [a, b] = ratio.split(':').map(Number)
+    const d = Math.abs(Math.log(a / b) - k)
+    if (d < gap) {
+      gap = d
+      best = ratio
+    }
+  }
+  return best
+}
+
 /**
  * Seconds a picture usually takes on 小熊API (live logs, 2026-10-25):
  * p50 / p90. Drives the waiting words, never a fake percent.

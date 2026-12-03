@@ -20,7 +20,7 @@ import type { Rect01 } from '../../types'
 import { shownPixels } from '../scene/look'
 import { rotateVector } from '../scene/rotation'
 import type { Corner, Ctx, NodeRec, PictureOpen, PictureTool } from './context'
-import { h } from './dom'
+import { composingKey, h } from './dom'
 import { TOOL_ICONS } from './image-tools'
 import {
   cameraShowing,
@@ -373,7 +373,7 @@ export function cropSession(
     input.addEventListener('change', done)
     // Enter takes the number and the form stays; only 应用 crops.
     input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.isComposing) return
+      if (e.key !== 'Enter' || composingKey(e)) return
       e.preventDefault()
       done()
     })

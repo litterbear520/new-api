@@ -16,12 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { Item } from '../../types'
+import type { Item, Ratio } from '../../types'
 import { union } from '../scene/layout'
-import { lockedIn, selectionRoots, visibleItems } from '../scene/ops'
+import { lockedIn, mergePlan, selectionRoots, visibleItems } from '../scene/ops'
 import { rotatedBox } from '../scene/rotation'
 import type { Corner, Ctx, FrameRec, MarkRec, NodeRec } from './context'
-import { clamp, MAX_S, MIN_S, markAnchor } from './geometry'
+import { BARS_BOTTOM, clamp, MAX_S, MIN_S, markAnchor } from './geometry'
 import type { Camera, MarkState, Point, Rect, SelectionKind } from './types'
 
 /* Read-only questions about the canvas state (no side effects). */
@@ -69,6 +69,30 @@ export const viewWorld = (c: Ctx): Rect => ({
 export function ticket(c: Ctx, still?: () => boolean): () => boolean {
   const epoch = c.epoch
   return () => c.alive && c.epoch === epoch && (still?.() ?? true)
+}
+
+/** Money as the page writes it (CanvasOptions.formatCost). */
+export const costText = (c: Ctx, usd: number) =>
+  c.o.formatCost ? c.o.formatCost(usd) : `$${usd.toFixed(usd < 0.1 ? 3 : 2)}`
+
+/**
+ * What a picture drawn from one picture at `ratio` is likely to cost, as
+ * the page writes money; null when that is not known.
+ */
+export function editCost(c: Ctx, ratio: Ratio): string | null {
+  const usd = c.o.estimateEdit?.(ratio)
+  return usd == null ? null : costText(c, usd)
+}
+
+/**
+ * 合并图层 is offered: the selection merges (ops.ts mergePlan), and the
+ * page stores what it makes (merge-layers.ts). One with something locked
+ * is offered too: it then says why it does not merge.
+ */
+export function mergeable(c: Ctx): boolean {
+  if (c.readOnly || !c.o.storePicture || c.sel.size < 2) return false
+  const plan = mergePlan(c.scene, [...c.sel])
+  return typeof plan !== 'string' || plan === 'locked'
 }
 
 /** The pictures' own tools may change the canvas (also on narrow cards). */
@@ -209,17 +233,18 @@ export function containable(c: Ctx): string[] | null {
 
 /**
  * A picture tool's view of its picture: the camera that shows object `id`
- * whole and centred in `room` (screen px), at the zoom it has unless it
- * does not fit, or (`grow`) as large as fits up to 100%. Null when it is
- * in the room already (unless `grow`) or there is no room.
+ * (or a box of the world) whole and centred in `room` (screen px), at the
+ * zoom it has unless it does not fit, or (`grow`) as large as fits up to
+ * 100%. Null when it is in the room already (unless `grow`) or there is no
+ * room.
  */
 export function cameraShowing(
   c: Ctx,
-  id: string,
+  target: string | Rect,
   room: Rect,
   grow: boolean
 ): Camera | null {
-  const r = drawnRect(c, id)
+  const r = typeof target === 'string' ? drawnRect(c, target) : target
   if (!r || room.w < 40 || room.h < 40) return null
   const on = sRect(c, r.x, r.y, r.w, r.h)
   const within =
@@ -235,6 +260,46 @@ export function cameraShowing(
     x: room.x + room.w / 2 - (r.x + r.w / 2) * s,
     y: room.y + room.h / 2 - (r.y + r.h / 2) * s,
   }
+}
+
+/**
+ * A picture tool's panel (调色, 改文字) and its picture: the camera that
+ * puts the picture where the panel leaves it in view. On narrow cards (the
+ * panel a sheet along the bottom) above it, as large as fits; elsewhere
+ * beside the panel when the panel covers it. Null when it is in view.
+ */
+export function cameraBeside(
+  c: Ctx,
+  id: string,
+  panel: HTMLElement
+): Camera | null {
+  measure(c)
+  const p = panel.getBoundingClientRect()
+  const left = p.left - c.rect.left
+  const top = p.top - c.rect.top
+  const sheet = c.pictureTools
+  const r = drawnRect(c, id)
+  if (!r || !c.W) return null
+  const on = sRect(c, r.x, r.y, r.w, r.h)
+  const covered =
+    on.x < left + p.width &&
+    on.x + on.w > left &&
+    on.y < top + p.height &&
+    on.y + on.h > top
+  if (!sheet && !covered) return null
+  // The picture's toolbar goes under it.
+  const bar = Math.max(c.tbH, 44) + 24 + 8
+  return cameraShowing(
+    c,
+    id,
+    {
+      x: 8,
+      y: BARS_BOTTOM + 8,
+      w: (sheet ? c.W : left) - 16,
+      h: (sheet ? top : c.H - 72) - BARS_BOTTOM - 8 - bar,
+    },
+    sheet
+  )
 }
 
 /**

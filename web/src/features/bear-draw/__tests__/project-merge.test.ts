@@ -40,12 +40,15 @@ import {
 } from '../lib/project-merge'
 import { emptyHistory, push, undo } from '../lib/scene/history'
 import { layoutFrame } from '../lib/scene/layout'
+import { cropped } from '../lib/scene/look'
 import { sceneFromLegacy } from '../lib/scene/migrate'
 import {
   adjustItem,
   bringToFront,
   createContainer,
   insertItem,
+  type SplitPart,
+  splitImage,
 } from '../lib/scene/ops'
 import { settleScene } from '../lib/scene/settle'
 import type {
@@ -160,6 +163,64 @@ describe('merging two tabs’ changes to one project', () => {
       scene: canvas(node('n1', { adjustments: { exposure: -10 } }), n2),
     }
     expect(mergeProjects(base, mine, other)).toBeNull()
+  })
+
+  test('a cropped picture split in a set here, another picture moved there: the layers keep the picture’s place (拆分图层 D)', () => {
+    const start = settleScene(
+      canvas(
+        {
+          kind: 'frame',
+          id: 'f',
+          origin: 'set',
+          layoutMode: 'auto',
+          x: 0,
+          y: 0,
+          w: 1,
+          h: 1,
+        },
+        node('a', {
+          frameId: 'f',
+          img: { id: 'img-a', w: 400, h: 300 },
+          natural: { w: 400, h: 300 },
+          w: 400,
+          h: 300,
+        }),
+        node('b', {
+          frameId: 'f',
+          natural: { w: 400, h: 300 },
+          w: 400,
+          h: 300,
+        }),
+        node('c', { natural: { w: 400, h: 300 }, x: 5000 })
+      )
+    )
+    const was = settleScene(
+      updateImage(start, 'a', (it) => ({
+        ...it,
+        ...cropped(it, { x: 0.25, y: 0, w: 0.5, h: 1 }),
+      }))
+    )
+    expect(image(was, 'b')?.x).toBe(image(start, 'b')?.x)
+    const parts: SplitPart[] = [
+      {
+        id: 'bg',
+        label: '背景',
+        img: { id: 'f-bg', w: 200, h: 300 },
+        part: { x: 0, y: 0, w: 1, h: 1 },
+        cutout: false,
+      },
+    ]
+    const cut = image(was, 'a') as ImageItem
+    const mine = settleScene(splitImage(was, 'a', cut, parts, 'g'))
+    expect(mine).not.toBe(was)
+    const theirs = adjustItem(was, 'c', { x: 6000 })
+    const merged = mergeScenes(was, mine, theirs)
+    if (merged === CONFLICT) throw new Error('conflict')
+    const g = merged.items.find((it) => it.id === 'g')
+    expect(g).toMatchObject({ kind: 'group', slot: { x: 0.25, w: 0.5 } })
+    expect(image(merged, 'c')?.x).toBe(6000)
+    // b stays where the picture's whole file left it room.
+    expect(image(merged, 'b')?.x).toBe(image(was, 'b')?.x)
   })
 
   test('a background chosen here and a picture finished there both stay', () => {

@@ -75,8 +75,6 @@ const two = (opts: Parameters<typeof showScene>[1] = {}) =>
     { camera: { x: 0, y: 0, s: 0.5 }, ...opts }
   )
 
-const NOT_YET = 'Coming soon'
-
 /** Pins saved before the defaults changed: all coming soon, 裁剪 in 更多. */
 const oldPins = () =>
   writeToolPrefs({ pins: ['upscale', 'removeBg', 'splitLayers'], names: true })
@@ -98,22 +96,24 @@ describe('one finished picture', () => {
       'Download',
       'Keep editing',
     ])
-    expect(control(v.cv, 'Quick edit').title).toBe(`Quick edit · ${NOT_YET}`)
+    // Off for want of the page's drawing, and no tool says 即将上线.
+    expect(control(v.cv, 'Quick edit').title).toBe('Quick edit')
+    expect(tb(v.cv).textContent).not.toContain('Coming soon')
     // Names show by default (T-06).
     expect(control(v.cv, 'Crop').textContent).toBe('Crop')
   })
 
-  test('a tool not wired up, pinned, is off and says so', async () => {
-    writeToolPrefs({ pins: ['upscale', 'crop'], names: true })
+  test('a tool the page gave nothing for, pinned, is off under its own name', async () => {
+    writeToolPrefs({ pins: ['splitLayers', 'crop'], names: true })
     const v = two()
     await showing(v.cv, ['a'])
     expect(controls(v.cv).slice(0, 3)).toEqual([
       'Quick edit (off)',
-      'Make sharper (off)',
+      'Split into layers (off)',
       'Crop',
     ])
-    expect(control(v.cv, 'Make sharper').title).toBe(
-      `Make sharper · ${NOT_YET}`
+    expect(control(v.cv, 'Split into layers').title).toBe(
+      'Split into layers · plain background only, done on this device, free'
     )
   })
 
@@ -273,7 +273,7 @@ describe('one finished picture', () => {
 })
 
 describe('更多: the tools not pinned (T-02)', () => {
-  test('in the tools’ order, not wired up ones off, then 自定义工具栏', async () => {
+  test('in the tools’ order, those the page gave nothing for off, then 自定义工具栏', async () => {
     oldPins()
     const v = two()
     await showing(v.cv, ['a'])
@@ -284,21 +284,20 @@ describe('更多: the tools not pinned (T-02)', () => {
       v.cv.el.querySelector('.bd-cv-menu')?.getAttribute('aria-label')
     ).toBe('More image tools')
     expect(menuItems(v.cv)).toEqual([
-      'Expand and change ratio (off)',
-      'Smart erase (off)',
+      'Expand and change ratio',
+      'Smart erase',
       'Crop',
       'Adjust colors',
-      'Multiple angles (off)',
+      'Multiple angles',
       'Vectorize',
       'Change text in picture (off)',
       'Flip and rotate',
-      'Move an element (off)',
-      'Real-object mockup (off)',
+      'Move an element',
+      'Real-object mockup',
       'Customize toolbar',
     ])
-    // Not wired up: it says so next to the name.
-    const erase = [...v.cv.el.querySelectorAll('.bd-cv-menu-item')][1]
-    expect(erase.querySelector('kbd')?.textContent).toBe(NOT_YET)
+    // None of them says 即将上线 any more.
+    expect(v.cv.el.querySelector('.bd-cv-menu kbd')).toBeNull()
   })
 
   test('up, down, Home and End move between the tools that work', async () => {
@@ -307,21 +306,29 @@ describe('更多: the tools not pinned (T-02)', () => {
     await showing(v.cv, ['a'])
     control(v.cv, MORE_TOOLS).click()
     const name = () => focused()?.querySelector('span')?.textContent
-    expect(name()).toBe('Crop')
-    press('ArrowDown')
-    expect(name()).toBe('Adjust colors')
-    press('ArrowDown')
-    expect(name()).toBe('Vectorize')
-    press('ArrowDown')
-    expect(name()).toBe('Flip and rotate')
-    press('ArrowDown')
-    expect(name()).toBe('Customize toolbar')
-    press('ArrowDown')
-    expect(name()).toBe('Crop')
+    const walked = [name()]
+    for (let i = 0; i < 10; i++) {
+      press('ArrowDown')
+      walked.push(name())
+    }
+    // 改文字 is off: the keys pass over it.
+    expect(walked).toEqual([
+      'Expand and change ratio',
+      'Smart erase',
+      'Crop',
+      'Adjust colors',
+      'Multiple angles',
+      'Vectorize',
+      'Flip and rotate',
+      'Move an element',
+      'Real-object mockup',
+      'Customize toolbar',
+      'Expand and change ratio',
+    ])
     press('ArrowUp')
     expect(name()).toBe('Customize toolbar')
     press('Home')
-    expect(name()).toBe('Crop')
+    expect(name()).toBe('Expand and change ratio')
     press('End')
     expect(name()).toBe('Customize toolbar')
   })
@@ -498,9 +505,14 @@ describe('the keyboard on the bar', () => {
       (b) => b.tabIndex === 0
     )
     // The tools that are off are not Tab stops either.
-    expect(stops.map((b) => b.getAttribute('aria-label'))).toEqual([MORE_TOOLS])
+    expect(stops.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Make sharper',
+    ])
     stops[0].focus()
     press('ArrowRight')
-    expect(focused()?.getAttribute('aria-label')).toBe('Circle')
+    expect(focused()?.getAttribute('aria-label')).toBe('Remove background')
+    // 拆分图层 is off: the arrow passes over it.
+    press('ArrowRight')
+    expect(focused()?.getAttribute('aria-label')).toBe(MORE_TOOLS)
   })
 })
