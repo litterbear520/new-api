@@ -82,7 +82,6 @@ beforeEach(() => {
   useBearDrawStore.setState({
     uid: UID,
     projects: [],
-    draft: null,
     brandKit: null,
   })
   useDrawStore.getState().reset()

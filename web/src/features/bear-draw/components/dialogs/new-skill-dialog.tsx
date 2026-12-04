@@ -29,9 +29,18 @@ import { Textarea } from '@/components/ui/textarea'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { parseSkillMd } from '../../lib/skill-import'
-import { parseFrontmatter } from '../../lib/skill-text'
+import { parseFrontmatter, type SkillNoteKey } from '../../lib/skill-text'
 import type { NewSkillSeed } from './dialog-store'
 import { buildSkillMd } from './skill-md-text'
+
+type Notes = Record<SkillNoteKey, string>
+
+/** Marks the two fields a skill cannot be saved without (aria-required says it). */
+const Required = () => (
+  <span className='bd-req' aria-hidden='true'>
+    *
+  </span>
+)
 
 type NewSkillDialogProps = {
   open: boolean
@@ -56,9 +65,37 @@ function NewSkillForm(props: {
           '## Ask first\n- What the product is and who buys it\n\n## Which pictures\n1. Main picture 1:1\n2. Selling point picture 1:1\n\n## How to write each one\n- Background: …\n- Light: …\n- Text: copy the user’s words exactly\n'
         )
   )
+  const [notes, setNotes] = useState<Notes>(() => {
+    const fm = parseFrontmatter(props.seed?.text ?? '')
+    return {
+      scenario: fm.scenario ?? '',
+      usage: fm.usage ?? '',
+      output: fm.output ?? '',
+    }
+  })
   const [error, setError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
   const id = useId()
+  const noBody = !parseFrontmatter(instructions).body.trim()
+  const notesShown: Array<{ key: SkillNoteKey; label: string; hint: string }> =
+    [
+      {
+        key: 'scenario',
+        label: t('When to use it'),
+        hint: t('For example: new arrivals in my shop, before a sale'),
+      },
+      {
+        key: 'usage',
+        label: t('How to use it'),
+        hint: t('For example: send a product photo and the selling points'),
+      },
+      {
+        key: 'output',
+        label: t('What it makes'),
+        hint: t('For example: a main picture and three selling point pictures'),
+      },
+    ]
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -67,7 +104,12 @@ function NewSkillForm(props: {
       nameRef.current?.focus()
       return
     }
-    const text = buildSkillMd({ name, description, instructions })
+    if (noBody) {
+      setError(t('Write what the skill does first'))
+      bodyRef.current?.focus()
+      return
+    }
+    const text = buildSkillMd({ name, description, instructions, ...notes })
     let saved: boolean
     try {
       saved = putMySkill(parseSkillMd(text))
@@ -100,11 +142,15 @@ function NewSkillForm(props: {
   return (
     <form id={props.formId} className='bd-newsk' onSubmit={submit}>
       <div className='bd-field'>
-        <Label htmlFor={`${id}-name`}>{t('Skill name')}</Label>
+        <Label htmlFor={`${id}-name`}>
+          {t('Skill name')}
+          <Required />
+        </Label>
         <Input
           ref={nameRef}
           id={`${id}-name`}
           value={name}
+          aria-required
           placeholder={t('For example: new-arrival posters for my shop')}
           aria-invalid={error != null && !name.trim() ? true : undefined}
           onChange={(e) => {
@@ -122,14 +168,34 @@ function NewSkillForm(props: {
           onChange={(e) => setDescription(e.target.value)}
         />
       </div>
+      {notesShown.map((n) => (
+        <div key={n.key} className='bd-field'>
+          <Label htmlFor={`${id}-${n.key}`}>{n.label}</Label>
+          <Input
+            id={`${id}-${n.key}`}
+            value={notes[n.key]}
+            placeholder={n.hint}
+            onChange={(e) => setNotes({ ...notes, [n.key]: e.target.value })}
+          />
+        </div>
+      ))}
       <div className='bd-field'>
-        <Label htmlFor={`${id}-body`}>{t('How to do it (SKILL.md)')}</Label>
+        <Label htmlFor={`${id}-body`}>
+          {t('How to do it (SKILL.md)')}
+          <Required />
+        </Label>
         <Textarea
+          ref={bodyRef}
           id={`${id}-body`}
+          aria-required
           className='bd-newsk-ta'
           rows={12}
           value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
+          aria-invalid={error != null && noBody ? true : undefined}
+          onChange={(e) => {
+            setInstructions(e.target.value)
+            setError(null)
+          }}
         />
       </div>
       {error && (

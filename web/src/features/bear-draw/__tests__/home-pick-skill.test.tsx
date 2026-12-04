@@ -24,7 +24,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
@@ -64,7 +64,7 @@ function renderHome() {
     routeTree: root.addChildren([draw]),
     history: createMemoryHistory({ initialEntries: ['/draw'] }),
   })
-  return render(<RouterProvider router={router} />)
+  return { router, ...render(<RouterProvider router={router} />) }
 }
 
 test('a starter picked from down the page goes back up to the composer', async () => {
@@ -77,12 +77,31 @@ test('a starter picked from down the page goes back up to the composer', async (
   })
 
   await user.click(pill)
-  const starter = container.querySelector<HTMLElement>('.bd-starter')
-  if (!starter) throw new Error('no starter')
+  // the category's popover is in a portal
+  const starter = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('.bd-starter')
+    if (!el) throw new Error('no starter')
+    return el
+  })
   await user.click(starter)
 
   expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
   const composer = container.querySelector('textarea')
   expect(composer?.value).not.toBe('')
   expect(document.activeElement).toBe(composer)
+})
+
+test('a skill card opens the skill’s page in the skills library (H-13)', async () => {
+  const user = userEvent.setup()
+  const { router } = renderHome()
+  await user.click(await screen.findByRole('tab', { name: 'Skills' }))
+  const [card] = await screen.findAllByRole('button', { name: '淘宝主图套图' })
+  await user.click(card)
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({
+      view: 'skills',
+      skill: 'taobao-main-set',
+    })
+  )
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

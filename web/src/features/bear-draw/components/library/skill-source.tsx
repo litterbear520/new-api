@@ -22,7 +22,6 @@ import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
-import { Dialog } from '@/components/dialog'
 import { LoadingState } from '@/components/loading-state'
 import { Button } from '@/components/ui/button'
 import { toIntlLocale } from '@/i18n/languages'
@@ -30,7 +29,7 @@ import { formatCompactNumber } from '@/lib/format'
 
 import { loadSkillText, parseFrontmatter } from '../../lib/skill-text'
 import type { Skill } from '../../types'
-import { NewSkillDialog } from '../dialogs/new-skill-dialog'
+import { openDialog } from '../dialogs/dialog-bus'
 import { Segmented } from '../dialogs/segmented'
 
 const Markdown = lazy(() =>
@@ -65,22 +64,19 @@ function Sources(props: { skill: Skill }) {
   )
 }
 
-type SkillSourceProps = {
-  skill: Skill
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}
-
-/** 查看原文: the SKILL.md as a page or as source, with its sources and licences. */
-export function SkillSourceDialog(props: SkillSourceProps) {
+/**
+ * 技能原文和来源: the SKILL.md as a page or as source, with its sources
+ * and licences; it can be copied or saved as one of the user's own. A
+ * built-in skill's text loads when this is first shown.
+ */
+export function SkillSourceBody(props: { skill: Skill }) {
   const { t } = useTranslation()
   const s = props.skill
   const [view, setView] = useState('page')
-  const [saveOpen, setSaveOpen] = useState(false)
   const query = useQuery({
     queryKey: ['bear-draw', 'skill-text', s.id],
     queryFn: () => loadSkillText(s.id),
-    enabled: props.open && !s.text,
+    enabled: !s.text,
     staleTime: Infinity,
   })
   const text = s.text ?? query.data ?? null
@@ -101,37 +97,12 @@ export function SkillSourceDialog(props: SkillSourceProps) {
   }
 
   return (
-    <Dialog
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title={t('{{name}} · source', { name: s.name })}
-      description={t(
-        'SKILL.md, the same format as Claude Code and Codex skills: you can take it and use it.'
-      )}
-      contentClassName='bd-pop bd-dlg bd-dlg-lg'
-      titleClassName='bd-dlg-t'
-      footer={
-        <>
-          <CopyButton
-            value={text ?? ''}
-            variant='outline'
-            size='default'
-            aria-label={t('Copy the text')}
-          >
-            {t('Copy the text')}
-          </CopyButton>
-          <Button
-            type='button'
-            className='bd-btn-ink'
-            disabled={!text}
-            onClick={() => setSaveOpen(true)}
-          >
-            <Pencil aria-hidden='true' />
-            {t('Save as my own skill')}
-          </Button>
-        </>
-      }
-    >
+    <div className='bd-src-body'>
+      <p className='bd-muted'>
+        {t(
+          'SKILL.md, the same format as Claude Code and Codex skills: you can take it and use it.'
+        )}
+      </p>
       <Sources skill={s} />
       <Segmented
         value={view}
@@ -144,15 +115,31 @@ export function SkillSourceDialog(props: SkillSourceProps) {
         className='bd-src-seg'
       />
       <div className='bd-src'>{content}</div>
-      <NewSkillDialog
-        open={saveOpen}
-        onOpenChange={setSaveOpen}
-        seed={{
-          name: t('{{name}} (my version)', { name: s.name }),
-          description: s.tagline,
-          text: text ?? '',
-        }}
-      />
-    </Dialog>
+      <div className='bd-src-acts'>
+        <CopyButton
+          value={text ?? ''}
+          variant='outline'
+          size='default'
+          aria-label={t('Copy the text')}
+        >
+          {t('Copy the text')}
+        </CopyButton>
+        <Button
+          type='button'
+          className='bd-btn-ink'
+          disabled={!text}
+          onClick={() =>
+            openDialog('new-skill', {
+              name: t('{{name}} (my version)', { name: s.name }),
+              description: s.tagline,
+              text: text ?? '',
+            })
+          }
+        >
+          <Pencil aria-hidden='true' />
+          {t('Save as my own skill')}
+        </Button>
+      </div>
+    </div>
   )
 }

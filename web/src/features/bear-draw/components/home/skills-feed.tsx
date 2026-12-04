@@ -21,7 +21,6 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { SKILL_CATEGORIES, SKILLS } from '../../data/skills'
 import type { Skill } from '../../types'
@@ -29,20 +28,18 @@ import { SkillCard } from '../library/skill-card'
 
 type FeedProps = {
   onOpen: (skill: Skill) => void
-  onAdd: (skill: Skill) => void
+  onTry: (skill: Skill) => void
 }
 
 function Grid(props: FeedProps & { skills: readonly Skill[] }) {
-  const favorites = useBearDrawStore((s) => s.favorites)
   return (
     <div className='bd-grid'>
       {props.skills.map((s) => (
         <SkillCard
           key={s.id}
           skill={s}
-          favorite={favorites.includes(s.id)}
           onOpen={props.onOpen}
-          onAdd={props.onAdd}
+          onTry={props.onTry}
         />
       ))}
     </div>
@@ -56,7 +53,7 @@ function ForYou(props: FeedProps & { onCategory: (id: string) => void }) {
       <Grid
         skills={SKILLS.slice(0, 8)}
         onOpen={props.onOpen}
-        onAdd={props.onAdd}
+        onTry={props.onTry}
       />
       {SKILL_CATEGORIES.map((c) => {
         const list = SKILLS.filter((s) => s.category === c.id).slice(0, 4)
@@ -71,7 +68,7 @@ function ForYou(props: FeedProps & { onCategory: (id: string) => void }) {
               {c.name}
               <ChevronRight aria-hidden='true' />
             </button>
-            <Grid skills={list} onOpen={props.onOpen} onAdd={props.onAdd} />
+            <Grid skills={list} onOpen={props.onOpen} onTry={props.onTry} />
           </div>
         )
       })}
@@ -108,14 +105,14 @@ export function SkillsPanel(props: FeedProps) {
         {tab === 'all' ? (
           <ForYou
             onOpen={props.onOpen}
-            onAdd={props.onAdd}
+            onTry={props.onTry}
             onCategory={setTab}
           />
         ) : (
           <Grid
             skills={SKILLS.filter((s) => s.category === tab)}
             onOpen={props.onOpen}
-            onAdd={props.onAdd}
+            onTry={props.onTry}
           />
         )}
       </TabsContent>

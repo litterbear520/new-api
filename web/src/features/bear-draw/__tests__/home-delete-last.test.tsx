@@ -24,15 +24,19 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 
 import { ThemeProvider } from '@/context/theme-provider'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { HomeView } from '../components/home/home-view'
 import type { Project } from '../types'
+import { fakeIdb } from './fake-idb'
+
+// deleting a project removes its stored record
+vi.stubGlobal('indexedDB', fakeIdb().indexedDB)
 
 const only: Project = {
   id: 'p1',
@@ -72,24 +76,19 @@ afterEach(() => {
   useBearDrawStore.setState({ projects: [] })
 })
 
-test('deleting the last project from 「全部」 puts the focus back in the composer', async () => {
+test('deleting the last project from the strip puts the focus back in the composer', async () => {
   const user = userEvent.setup()
   const { container } = renderHome()
-  const all = await screen.findByRole('button', { name: 'All 1' })
-
-  // keyboard only: open the menu, go to the trash button, press it twice
-  all.focus()
-  await user.keyboard('{Enter}')
-  await waitFor(() =>
-    expect(screen.getAllByRole('menuitem', { name: /项目 1/ })[0]).toBeTruthy()
+  await user.click(
+    await screen.findByRole('button', { name: 'Actions for “项目 1”' })
   )
-  await user.keyboard('{Home}{ArrowDown}')
-  expect(document.activeElement).toBe(
-    screen.getByRole('menuitem', { name: 'Delete project “项目 1”' })
-  )
-  await user.keyboard('{Enter}{Enter}')
+  await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+  const ask = await screen.findByRole('alertdialog', {
+    name: 'Delete “项目 1”?',
+  })
+  await user.click(within(ask).getByRole('button', { name: 'Delete' }))
 
-  expect(useBearDrawStore.getState().projects).toEqual([])
+  await waitFor(() => expect(useBearDrawStore.getState().projects).toEqual([]))
   expect(
     screen.queryByRole('navigation', { name: 'Recent projects' })
   ).toBeNull()

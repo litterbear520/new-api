@@ -18,38 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 
-import { useBearDrawStore } from '@/stores/bear-draw-store'
-
-import type { ComposerHandle } from '../composer/composer'
-import { loadGallery } from '../gallery/use-gallery'
 import { warmProject } from '../lazy-views'
-
-/**
- * A draft left for the home page (「试用此技能」 on the skills page, a 玩法
- * from elsewhere) goes into the composer once, then is cleared.
- */
-export function useHomeDraft(composer: RefObject<ComposerHandle | null>) {
-  const draft = useBearDrawStore((s) => s.draft)
-  useEffect(() => {
-    const c = composer.current
-    if (!draft || !c) return
-    const store = useBearDrawStore.getState()
-    store.setDraft(null)
-    if (draft.refs.length) c.addRefs(draft.refs)
-    if (draft.skillId) c.setSkill(draft.skillId)
-    if (draft.text) c.setText(draft.text)
-    const presetId = draft.presetId
-    if (presetId) {
-      loadGallery()
-        .then((g) => {
-          const item = g.GALLERY.find((it) => it.id === presetId)
-          if (item) composer.current?.applyPreset(item)
-        })
-        .catch(() => undefined)
-    }
-    c.focus()
-  }, [draft, composer])
-}
 
 /** The console's scroller, which the home and skills pages scroll in. */
 export function pageScroller(el: Element): HTMLElement | null {

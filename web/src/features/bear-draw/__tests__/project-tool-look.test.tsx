@@ -89,7 +89,6 @@ function actions(over: Partial<ImageItem> = {}) {
     setText: vi.fn(),
     appendText: vi.fn(),
     setSkill: vi.fn(),
-    applyPreset: vi.fn(),
     addRefs: vi.fn(() => true),
     addFiles: vi.fn(),
   }

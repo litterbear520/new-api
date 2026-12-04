@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate } from '@tanstack/react-router'
-import { CircleAlert, CircleCheck, FolderOpen } from 'lucide-react'
+import { CircleAlert, CircleCheck, Folder, FolderOpen } from 'lucide-react'
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -28,12 +28,92 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
-import { MAX_FILE_BYTES, parseSkillMd, TOO_LARGE } from '../../lib/skill-import'
+import {
+  BAD_ZIP,
+  MAX_FILE_BYTES,
+  NOT_ONE_SKILL,
+  parseSkillMd,
+  skillMdPath,
+  TOO_LARGE,
+  ZIP_METHOD,
+} from '../../lib/skill-import'
 import type { Skill } from '../../types'
+
+/** What reading a folder or a ZIP can say is wrong with it. */
+const FILE_ERRORS = new Set([TOO_LARGE, NOT_ONE_SKILL, BAD_ZIP, ZIP_METHOD])
+
+/** A folder's file and its path from the folder's name: demo/SKILL.md. */
+type FolderFile = { path: string; file: () => Promise<File> }
+
+/** Folders searched at most, so a dropped home folder does not run forever. */
+const MAX_ENTRIES = 5000
+
+const readBatch = (reader: FileSystemDirectoryReader) =>
+  new Promise<FileSystemEntry[]>((resolve, reject) =>
+    reader.readEntries(resolve, reject)
+  )
+
+/** The SKILL.md files in a dropped folder (nothing else is read). */
+async function droppedSkillFiles(
+  dir: FileSystemDirectoryEntry
+): Promise<FolderFile[]> {
+  const found: FolderFile[] = []
+  const queue = [dir]
+  let seen = 0
+  while (queue.length && seen < MAX_ENTRIES) {
+    const reader = queue.shift()?.createReader()
+    if (!reader) break
+    for (let batch = await readBatch(reader); batch.length;) {
+      for (const e of batch) {
+        seen++
+        if (e.isDirectory) {
+          if (e.name !== '__MACOSX') queue.push(e as FileSystemDirectoryEntry)
+        } else if (/^skill\.md$/i.test(e.name)) {
+          const entry = e as FileSystemFileEntry
+          found.push({
+            path: e.fullPath.replace(/^\//, ''),
+            file: () => new Promise((ok, fail) => entry.file(ok, fail)),
+          })
+        }
+      }
+      batch = await readBatch(reader)
+    }
+  }
+  return found
+}
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
 
 type Parsed = { ok: true; skill: Skill } | { ok: false; reason: string }
+
+/** A SKILL.md read from a file, and its path (demo/SKILL.md). */
+type Read = { text: string; path: string }
+
+async function readZip(zip: File): Promise<Read> {
+  const { readSkillZip } = await import('../../lib/skill-zip')
+  const { path, text } = await readSkillZip(zip)
+  // a SKILL.md at the top of the ZIP is named after the ZIP
+  const folder = zip.name.replace(/\.zip$/i, '')
+  return { text, path: path.includes('/') ? path : `${folder}/${path}` }
+}
+
+/** Null when there is no file; rejects with what is wrong with it. */
+async function readFile(
+  file: File | undefined,
+  path = file?.name
+): Promise<Read | null> {
+  if (!file || !path) return null
+  if (/\.zip$/i.test(file.name)) return readZip(file)
+  // too big to be a skill: not read into memory at all
+  if (file.size > MAX_FILE_BYTES) throw new Error(TOO_LARGE)
+  return { text: await file.text(), path }
+}
+
+async function readFolder(files: FolderFile[]): Promise<Read | null> {
+  const path = skillMdPath(files.map((f) => f.path))
+  const one = files.find((f) => f.path === path)
+  return readFile(await one?.file(), path)
+}
 
 function tryParse(text: string, fileName?: string): Parsed | null {
   if (!text.trim()) return null
@@ -55,7 +135,12 @@ function ImportForm(props: { formId: string; onDone: () => void }) {
   // not on every key while it is still being typed or pasted.
   const [checked, setChecked] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
+  // Each pick and each edit is a new read: what an older one finds is
+  // dropped, and 导入 waits while one is under way.
+  const reads = useRef(0)
+  const [reading, setReading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const folderRef = useRef<HTMLInputElement>(null)
   const dropRef = useRef<HTMLButtonElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
   const errorId = useId()
@@ -63,29 +148,54 @@ function ImportForm(props: { formId: string; onDone: () => void }) {
   const parseError = checked && parsed && !parsed.ok ? parsed.reason : null
   const error = fileError ?? parseError
 
-  const take = async (file: File | undefined) => {
-    if (!file) return
-    if (/\.zip$/i.test(file.name)) {
-      toast(t('ZIP files are not supported yet; pick the SKILL.md inside'))
+  /** A file's text in the box; `path` names its folder (demo/SKILL.md). */
+  const show = (text: string, path: string) => {
+    setText(text)
+    setFileName(path)
+    setFileError(null)
+    setChecked(true)
+  }
+
+  /** Errors of reading a folder or a ZIP show on the drop zone. */
+  const failed = (error: unknown) => {
+    const message = error instanceof Error ? error.message : ''
+    if (FILE_ERRORS.has(message)) setFileError(message)
+    else toast.error(t('This file could not be read'))
+  }
+
+  /** Shows what `job` reads, unless something newer came first. */
+  const take = (job: () => Promise<Read | null>) => {
+    const n = ++reads.current
+    setReading(true)
+    const latest = () => {
+      if (n !== reads.current) return false
+      setReading(false)
+      return true
+    }
+    job()
+      .then((read) => {
+        if (latest() && read) show(read.text, read.path)
+      })
+      .catch((error: unknown) => {
+        if (latest()) failed(error)
+      })
+  }
+
+  const onDrop = (data: DataTransfer) => {
+    const entry = data.items[0]?.webkitGetAsEntry?.()
+    if (entry?.isDirectory) {
+      take(() =>
+        droppedSkillFiles(entry as FileSystemDirectoryEntry).then(readFolder)
+      )
       return
     }
-    // too big to be a skill: not read into memory at all
-    if (file.size > MAX_FILE_BYTES) {
-      setFileError(TOO_LARGE)
-      return
-    }
-    try {
-      setText(await file.text())
-      setFileName(file.name)
-      setFileError(null)
-      setChecked(true)
-    } catch {
-      toast.error(t('This file could not be read'))
-    }
+    const file = data.files[0]
+    take(() => readFile(file))
   }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if (reading) return
     if (fileError) {
       dropRef.current?.focus()
       return
@@ -138,21 +248,55 @@ function ImportForm(props: { formId: string; onDone: () => void }) {
         onDrop={(e) => {
           e.preventDefault()
           setOver(false)
-          void take(e.dataTransfer.files[0])
+          onDrop(e.dataTransfer)
         }}
       >
         <FolderOpen aria-hidden='true' />
-        <b>{t('Drop a SKILL.md here, or click to pick one')}</b>
+        <b>
+          {t('Drop a SKILL.md, its folder or a ZIP here, or click to pick')}
+        </b>
         <span>{t('The same skill format as Claude Code and Codex')}</span>
+      </button>
+      <button
+        type='button'
+        className='bd-link bd-imp-folder'
+        onClick={() => folderRef.current?.click()}
+      >
+        <Folder aria-hidden='true' />
+        {t('Pick a skill folder')}
       </button>
       <input
         ref={fileRef}
         type='file'
-        accept='.md,.markdown,text/markdown,text/plain'
+        accept='.md,.markdown,text/markdown,text/plain,.zip,application/zip'
         hidden
+        aria-label={t('SKILL.md or ZIP file')}
         onChange={(e) => {
-          void take(e.target.files?.[0])
+          const file = e.target.files?.[0]
           e.target.value = ''
+          take(() => readFile(file))
+        }}
+      />
+      <input
+        ref={(el) => {
+          folderRef.current = el
+          // not in React's input props: the folder picker of every browser
+          el?.setAttribute('webkitdirectory', '')
+        }}
+        type='file'
+        hidden
+        aria-label={t('Skill folder')}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = ''
+          take(() =>
+            readFolder(
+              files.map((f) => ({
+                path: f.webkitRelativePath || f.name,
+                file: async () => f,
+              }))
+            )
+          )
         }}
       />
       <div className='bd-imp-or'>{t('Or paste it here')}</div>
@@ -168,6 +312,9 @@ function ImportForm(props: { formId: string; onDone: () => void }) {
           '---\nname: my-poster-skill\ndescription: when to use it\n---\n\n# How to do it\n…'
         )}
         onChange={(e) => {
+          // typed over: a file still being read is not wanted any more
+          reads.current++
+          setReading(false)
           setText(e.target.value)
           setFileName(undefined)
           setChecked(false)
@@ -191,7 +338,11 @@ function ImportForm(props: { formId: string; onDone: () => void }) {
         <div id={errorId} className='bd-imp-prev bd-bad' role='status'>
           <CircleAlert aria-hidden='true' />
           <div>
-            <b>{t('This does not read as a SKILL.md')}</b>
+            <b>
+              {fileError
+                ? t('Could not read the file')
+                : t('This does not read as a SKILL.md')}
+            </b>
             {/* parseSkillMd's messages are i18n keys */}
             <span>{t(error)}</span>
           </div>

@@ -25,6 +25,8 @@ import {
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 import { useDrawStore } from '@/stores/draw-store'
 
+import { unstoredDrafts } from './composer-draft'
+import { unstoredStartDrafts } from './start-draft'
 import { allProjectRecords } from './storage'
 
 /*
@@ -35,7 +37,9 @@ import { allProjectRecords } from './storage'
  * nothing mentions are deleted. A picture counts as used when its id
  * appears anywhere in a stored project or classic conversation (any
  * account), in this tab's unsaved state, or in localStorage or
- * sessionStorage (brand kits), and when it is a file of 我的素材. Pictures
+ * sessionStorage (brand kits, what is written in a project's box or a
+ * 开始制作 form), and
+ * when it is a file of 我的素材. Pictures
  * without a stored time, and everything when a read fails, are kept.
  */
 
@@ -90,9 +94,15 @@ export async function sweepImages(
   const { libraryFileIds } = await import('./assets/db')
   for (const id of await libraryFileIds()) ids.delete(id)
   // Read last, right before deleting: edits not stored yet, the new page's
-  // draft and brand kit, the classic page's draft and mark.
+  // brand kit and the boxes' and forms' drafts storage refused, the classic page's
+  // draft and mark.
   dropMentioned(
-    JSON.stringify([useBearDrawStore.getState(), useDrawStore.getState()]),
+    JSON.stringify([
+      useBearDrawStore.getState(),
+      unstoredDrafts(),
+      unstoredStartDrafts(),
+      useDrawStore.getState(),
+    ]),
     ids
   )
   dropMentioned(storageText(localStorage), ids)

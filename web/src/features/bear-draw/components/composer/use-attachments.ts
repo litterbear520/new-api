@@ -27,17 +27,20 @@ import type { Attachment } from '../../types'
 
 export const isImageFile = (f: File) => f.type.startsWith('image/')
 
+const NONE: Attachment[] = []
+
 /**
- * The pictures attached to the message being written: uploaded, pasted,
- * dropped or taken from the canvas. At most MAX_REFS; a toast says so.
+ * The pictures attached to the message being written (starting from
+ * `initial`): uploaded, pasted, dropped or taken from the canvas. At most
+ * MAX_REFS; a toast says so.
  */
-export function useAttachments() {
+export function useAttachments(initial: Attachment[] = NONE) {
   const { t } = useTranslation()
-  const [refs, setRefs] = useState<Attachment[]>([])
-  /** Pictures still being copied in: the message waits for them. */
+  const [refs, setRefs] = useState<Attachment[]>(initial)
+  /** Pictures still being stored or copied in: the message waits for them. */
   const [coming, setComing] = useState(0)
   // the latest list, also between a store call and its answer
-  const latest = useRef<Attachment[]>([])
+  const latest = useRef<Attachment[]>(initial)
 
   const set = useCallback((next: Attachment[]) => {
     latest.current = next
@@ -88,11 +91,14 @@ export function useAttachments() {
       if (pictures.length > room) tooMany()
       const tried = pictures.slice(0, room)
       let stored: Attachment[]
+      setComing((n) => n + tried.length)
       try {
         stored = await storeAttachments(tried)
       } catch (error) {
         toast.error(t(storeFailedText(error)))
         return
+      } finally {
+        setComing((n) => n - tried.length)
       }
       if (stored.length < tried.length) toast(t(SKIPPED_PICTURES_TEXT))
       add(stored)

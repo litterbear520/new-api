@@ -71,6 +71,11 @@ const timers = new Map<
 let unsubscribe: (() => void) | null = null
 /** Projects whose last save failed, by id. */
 const unsaved = new Set<string>()
+/**
+ * Projects started on purpose (persistNewProject) and not stored yet: they
+ * are written even with nothing made in them, by every try until one works.
+ */
+const started = new Set<string>()
 let warned = false
 /** This browser keeps nothing (no IndexedDB): projects last for the visit. */
 let storageOff = false
@@ -236,7 +241,7 @@ function toldLost(all = false) {
 async function write(uid: number, id: string): Promise<void> {
   const cur = findProject(id)
   const base = bases.get(id)
-  if (!cur || (!base && !madeSomething(cur))) return
+  if (!cur || (!base && !started.has(id) && !madeSomething(cur))) return
   if (base?.view === cur) return
   const mine = storedForm(base ? ownChanges(base.raw, base.view, cur) : cur)
   let record = mine
@@ -246,6 +251,7 @@ async function write(uid: number, id: string): Promise<void> {
   for (let round = 0; round < 3; round++) {
     const res = await saveProject(uid, record, expected)
     if (res.ok) {
+      started.delete(id)
       if (record === mine) {
         bases.set(id, { rev: res.rev, raw: record, view: cur })
       } else adoptMerged(id, cur, base, record, res.rev)
@@ -263,6 +269,7 @@ async function write(uid: number, id: string): Promise<void> {
     lost ||= merged.lost
     if (sameValue(merged.project, stored)) {
       // Already stored like this: nothing to write.
+      started.delete(id)
       adoptMerged(id, cur, base, merged.project, res.rev)
       if (lost) toldLost()
       return
@@ -344,6 +351,26 @@ export function saveNow(id: string) {
   timers.delete(id)
   if (timer || unsaved.has(id)) save(s.uid, id)
   told()
+}
+
+/**
+ * A project started on purpose (试用此技能, 开始制作) is written right away,
+ * with nothing made in it yet, so a reload a moment later still has it.
+ * Resolves once written, or once it could not be (it lasts for the visit).
+ */
+export async function persistNewProject(id: string): Promise<void> {
+  const s = useBearDrawStore.getState()
+  if (s.uid == null || storageOff) return
+  const timer = timers.get(id)
+  if (timer) clearTimeout(timer.t)
+  timers.delete(id)
+  started.add(id)
+  try {
+    await queueWrite(s.uid, id)
+    savedOk(s.uid, id)
+  } catch {
+    saveFailed(id)
+  }
 }
 
 /**

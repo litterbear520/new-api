@@ -21,7 +21,13 @@ import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { GalleryItem } from '../../data/gallery'
-import { cardBadge, COVER_SMALL_W, COVER_W, coverRatio } from './gallery-item'
+import {
+  cardBadge,
+  COVER_SMALL_W,
+  COVER_W,
+  coverRatio,
+  shownPrompt,
+} from './gallery-item'
 import { promptSnippet } from './prompt-template'
 
 type GalleryCardProps = {
@@ -33,13 +39,13 @@ type GalleryCardProps = {
   /** One of the first two covers of the top row. */
   lead?: boolean
   onTopLoaded?: () => void
+  /** The card or its 开始制作 was pressed: the idea's window opens. */
   onOpen: (item: GalleryItem) => void
-  onUse: (item: GalleryItem) => void
 }
 
-/** One picture on the 玩法 wall: click for the prompt, 「用这个」 to use it. */
+/** One picture on the 玩法 wall: it and its 「开始制作」 open the idea's window. */
 export const GalleryCard = memo(function GalleryCard(props: GalleryCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const it = props.item
   const badge = cardBadge(it)
   return (
@@ -48,7 +54,8 @@ export const GalleryCard = memo(function GalleryCard(props: GalleryCardProps) {
         <button
           type='button'
           className='bd-gc-open'
-          aria-label={t('See the prompt of “{{title}}”', { title: it.title })}
+          data-idea={it.id}
+          aria-label={t('Open the idea “{{title}}”', { title: it.title })}
           onClick={() => props.onOpen(it)}
         >
           <img
@@ -82,15 +89,17 @@ export const GalleryCard = memo(function GalleryCard(props: GalleryCardProps) {
           </span>
         )}
         <div className='bd-gc-hover'>
-          <p aria-hidden='true'>{promptSnippet(it.prompt)}</p>
+          <p aria-hidden='true'>
+            {promptSnippet(shownPrompt(it, i18n.language))}
+          </p>
           <button
             type='button'
             className='bd-gc-use'
-            aria-label={t('Use “{{title}}”', { title: it.title })}
-            onClick={() => props.onUse(it)}
+            aria-label={t('Start making “{{title}}”', { title: it.title })}
+            onClick={() => props.onOpen(it)}
           >
             <Sparkles aria-hidden='true' />
-            {t('Use this')}
+            {t('Start making')}
           </button>
         </div>
       </div>

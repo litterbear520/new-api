@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { render } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { z } from 'zod'
 
 import { Route } from '@/routes/_authenticated/draw'
 
@@ -43,4 +44,31 @@ test('the home and the skills scroll as pages, a project fits the screen', () =>
   expect(pageScrollFor({})).toBe(true)
   expect(pageScrollFor({ view: 'skills' })).toBe(true)
   expect(pageScrollFor({ p: 'a-project' })).toBe(false)
+})
+
+// The live build's schema (my-ui dd335ea97), for a link made by this one.
+const liveSchema = z.object({
+  p: z.string().optional().catch(undefined),
+  view: z.enum(['skills', 'assets']).optional().catch(undefined),
+  tab: z.string().optional().catch(undefined),
+  skill: z.string().optional().catch(undefined),
+  kit: z.string().optional().catch(undefined),
+})
+
+test('an idea’s window and a library search are kept in the address', () => {
+  const schema = Route.options.validateSearch as z.ZodType
+  expect(schema.parse({ idea: 'g1' })).toEqual({ idea: 'g1' })
+  expect(schema.parse({ view: 'skills', q: '主图' })).toEqual({
+    view: 'skills',
+    q: '主图',
+  })
+  // something else there reads as none, not as an error
+  expect(schema.parse({ idea: 3, q: ['x'] })).toEqual({})
+})
+
+test('the live build opens the same links as its plain home and library', () => {
+  expect(liveSchema.parse({ idea: 'g1' })).toEqual({})
+  expect(liveSchema.parse({ view: 'skills', q: '主图' })).toEqual({
+    view: 'skills',
+  })
 })

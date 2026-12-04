@@ -22,7 +22,12 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
-import { useBearDrawPersistence } from '../hooks/use-persistence'
+import {
+  persistNewProject,
+  saveNow,
+  saveState,
+  useBearDrawPersistence,
+} from '../hooks/use-persistence'
 import { loadProjectRecords, saveProject } from '../lib/storage'
 import type { Project } from '../types'
 
@@ -75,5 +80,42 @@ describe('saving projects', () => {
     const saved = vi.mocked(saveProject).mock.calls.map(([, p]) => p.id)
     expect(saved.slice(2)).toEqual(['y', 'x'])
     expect(toast.warning).toHaveBeenCalledTimes(1)
+  })
+
+  test('a project started on purpose is stored at once with no message; one only opened is not', async () => {
+    const { result } = renderHook(() => useBearDrawPersistence(1))
+    await waitFor(() => expect(result.current).toBe('ready'))
+    vi.useFakeTimers()
+    vi.mocked(saveProject).mockClear()
+    vi.mocked(saveProject).mockResolvedValue({ ok: true, rev: 1 })
+    const empty = (id: string): Project => ({ ...project(id), messages: [] })
+
+    act(() => useBearDrawStore.getState().putProject(empty('opened')))
+    await vi.advanceTimersByTimeAsync(600)
+    expect(saveProject).not.toHaveBeenCalled()
+
+    act(() => useBearDrawStore.getState().putProject(empty('started')))
+    await act(() => persistNewProject('started'))
+    expect(saveProject).toHaveBeenCalledTimes(1)
+    const [, saved] = vi.mocked(saveProject).mock.calls[0]
+    expect(saved.id).toBe('started')
+    expect(saved.messages).toEqual([])
+  })
+
+  test('a started project whose first save failed is stored by the retry, though still empty', async () => {
+    const { result } = renderHook(() => useBearDrawPersistence(918))
+    await waitFor(() => expect(result.current).toBe('ready'))
+    vi.useFakeTimers()
+    vi.mocked(saveProject).mockClear().mockRejectedValueOnce(full())
+    const id = 'review-empty'
+    act(() =>
+      useBearDrawStore.getState().putProject({ ...project(id), messages: [] })
+    )
+    await act(() => persistNewProject(id))
+    expect(saveState(id)).toBe('failed')
+    act(() => saveNow(id))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(saveState(id)).toBe('saved')
+    expect(saveProject).toHaveBeenCalledTimes(2)
   })
 })

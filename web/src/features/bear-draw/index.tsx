@@ -65,6 +65,10 @@ export type BearDrawSearch = {
   tab?: string
   skill?: string
   kit?: string
+  /** On the home page: the idea whose 开始制作 window is open. */
+  idea?: string
+  /** In the skills library: what is searched for. */
+  q?: string
 }
 
 const ProjectView = lazy(() =>
@@ -165,9 +169,15 @@ export function BearDraw(props: { search: BearDrawSearch }) {
   } else if (projectId && exists) {
     view = <ProjectView key={projectId} projectId={projectId} />
   } else if (props.search.view === 'skills') {
-    view = <LibraryView tab={props.search.tab} skillId={props.search.skill} />
+    view = (
+      <LibraryView
+        tab={props.search.tab}
+        skillId={props.search.skill}
+        q={props.search.q}
+      />
+    )
   } else {
-    view = <HomeView />
+    view = <HomeView idea={props.search.idea} />
   }
 
   return (

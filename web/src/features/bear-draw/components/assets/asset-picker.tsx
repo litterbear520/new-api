@@ -50,11 +50,13 @@ import '../../css/asset-picker.css'
  *   直接画一张 (G-04) and 从我的素材添加 (L-21): the library's files kit by
  *   kit, then the ones in no kit. Projects' pictures are not listed: the
  *   canvas and the composer reach them with 从画布选择 and @.
+ * - one: the same, for a single picture that is not a reference (你的照片,
+ *   a home tool's picture).
  *
  * It hands back library files; the caller copies them out (takeOut).
  */
 
-export type PickerUse = 'group' | 'canvas' | 'reference' | 'composer'
+export type PickerUse = 'group' | 'canvas' | 'reference' | 'composer' | 'one'
 
 /** 我的素材 in a new tab, so nothing here is left. */
 export const ASSETS_PAGE = '/draw?view=assets'
@@ -258,6 +260,7 @@ function PickerBody(props: AssetPickerProps & { uid: number }) {
     canvas: t('Put on the canvas'),
     reference: t('Use as references'),
     composer: t('Use as references'),
+    one: t('Use this picture'),
   }[use]
 
   return (

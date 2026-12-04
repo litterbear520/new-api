@@ -518,3 +518,55 @@ describe('the keyboard on the bar', () => {
     expect(focused()?.getAttribute('aria-label')).toBe(MORE_TOOLS)
   })
 })
+
+describe('openTool: a tool asked for from outside the canvas (H-30)', () => {
+  const cropOn = (v: ReturnType<typeof showScene>, id: string) =>
+    elOf(v.cv, id)?.querySelectorAll('.bd-cv-crop').length ?? 0
+
+  async function until(ok: () => boolean) {
+    for (let i = 0; i < 200 && !ok(); i++) await settleSoon()
+    return ok()
+  }
+  const settleSoon = () => new Promise((r) => setTimeout(r, 5))
+
+  test('waits while the picture is not read in, then selects it and opens the tool', async () => {
+    let read: (url: string) => void = () => {}
+    const file = new Promise<string>((r) => {
+      read = r
+    })
+    const v = showScene(scene([picture('a'), picture('b', { x: 1200 })]), {
+      camera: { x: 0, y: 0, s: 0.5 },
+      fileUrl: () => null,
+      loadFile: () => file,
+    })
+    expect(v.cv.openTool('a', 'crop')).toBe('wait')
+    expect(cropOn(v, 'a')).toBe(0)
+
+    read('blob:img-a')
+    expect(await until(() => v.cv.openTool('a', 'crop') === 'open')).toBe(true)
+    expect(v.cv.getSelection()).toEqual(['a'])
+    expect(await until(() => cropOn(v, 'a') === 1)).toBe(true)
+  })
+
+  test('a locked picture: no tool opens', async () => {
+    const v = showScene(setLocked(scene([picture('a')]), ['a'], true), {
+      camera: { x: 0, y: 0, s: 0.5 },
+    })
+    await settle()
+    expect(v.cv.openTool('a', 'crop')).toBe('no')
+    await settle()
+    expect(cropOn(v, 'a')).toBe(0)
+  })
+
+  test('narrow cards: 拆分图层 cannot open, 裁剪 can', async () => {
+    const v = showScene(scene([picture('a')]), {
+      camera: { x: 0, y: 0, s: 0.5 },
+      storePicture: vi.fn(async () => ({ id: 'layer', w: 1, h: 1 })),
+    })
+    v.cv.setReadOnly('pictures')
+    await settle()
+    expect(v.cv.openTool('a', 'splitLayers')).toBe('no')
+    expect(v.cv.openTool('a', 'crop')).toBe('open')
+    expect(await until(() => cropOn(v, 'a') === 1)).toBe(true)
+  })
+})

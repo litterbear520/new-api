@@ -113,7 +113,6 @@ function useShownCount(
 type GalleryWallProps = {
   items: readonly GalleryItem[]
   onOpen: (item: GalleryItem) => void
-  onUse: (item: GalleryItem) => void
 }
 
 export function GalleryWall(props: GalleryWallProps) {
@@ -149,7 +148,6 @@ export function GalleryWall(props: GalleryWallProps) {
                 lead={i === 0 && c < 2}
                 onTopLoaded={i === 0 ? onTopLoaded : undefined}
                 onOpen={props.onOpen}
-                onUse={props.onUse}
               />
             ))}
           </div>

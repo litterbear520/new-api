@@ -28,6 +28,25 @@ export function altPrompt(item: GalleryItem): string | null {
   return alt?.trim() ? alt : null
 }
 
+/**
+ * A Chinese interface starts on a prompt's Chinese version, when the
+ * collection has one and the prompt has no blanks to fill: its card shows
+ * it, and 开始制作 sends it until the other language is picked.
+ */
+export function startsInAlt(item: GalleryItem, uiLang: string): boolean {
+  return (
+    uiLang.startsWith('zh') &&
+    item.lang !== 'zh' &&
+    item.promptAlt?.lang === 'zh' &&
+    !item.template &&
+    altPrompt(item) != null
+  )
+}
+
+/** The prompt a card shows: the one 开始制作 sends at first. */
+export const shownPrompt = (item: GalleryItem, uiLang: string): string =>
+  (startsInAlt(item, uiLang) && altPrompt(item)) || item.prompt
+
 /** A prompt language's own name, for the 中/EN switch. */
 export function langName(code: string | undefined): string {
   if (code === 'en') return 'English'

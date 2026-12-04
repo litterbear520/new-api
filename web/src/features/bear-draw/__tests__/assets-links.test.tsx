@@ -112,9 +112,7 @@ const empty: Project = {
 describe('ways into 我的素材', () => {
   test('the home page’s third tab: what it is and 打开我的素材 (L-24)', async () => {
     const user = userEvent.setup()
-    onDraw(() => (
-      <HomeFeed onUse={vi.fn()} onOpenSkill={vi.fn()} onAddSkill={vi.fn()} />
-    ))
+    onDraw(() => <HomeFeed onOpenSkill={vi.fn()} onTrySkill={vi.fn()} />)
     const tabs = await screen.findAllByRole('tab')
     expect(tabs.map((t) => t.textContent)).toEqual([
       'Ideas',

@@ -16,10 +16,22 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { CreditsDialog } from './credits-dialog'
-import { closeDialog, useDialogStore } from './dialog-store'
-import { ImportSkillDialog } from './import-skill-dialog'
-import { NewSkillDialog } from './new-skill-dialog'
+import { lazy, Suspense, useState } from 'react'
+
+import { closeDialog, type DialogKind, useDialogStore } from './dialog-store'
+
+// each loads the first time it is opened, not with the page
+const ImportSkillDialog = lazy(() =>
+  import('./import-skill-dialog').then((m) => ({
+    default: m.ImportSkillDialog,
+  }))
+)
+const NewSkillDialog = lazy(() =>
+  import('./new-skill-dialog').then((m) => ({ default: m.NewSkillDialog }))
+)
+const CreditsDialog = lazy(() =>
+  import('./credits-dialog').then((m) => ({ default: m.CreditsDialog }))
+)
 
 const onOpenChange = (open: boolean) => {
   if (!open) closeDialog()
@@ -30,19 +42,37 @@ export function DialogHost() {
   const kind = useDialogStore((s) => s.kind)
   const seed = useDialogStore((s) => s.seed)
   const serial = useDialogStore((s) => s.serial)
+  // once opened, a dialog stays mounted, so it can fade out when closed
+  const [used, setUsed] = useState<readonly DialogKind[]>([])
+  if (kind && !used.includes(kind)) setUsed([...used, kind])
   return (
     <>
-      <ImportSkillDialog
-        open={kind === 'import-skill'}
-        onOpenChange={onOpenChange}
-      />
-      <NewSkillDialog
-        key={serial}
-        open={kind === 'new-skill'}
-        seed={seed}
-        onOpenChange={onOpenChange}
-      />
-      <CreditsDialog open={kind === 'credits'} onOpenChange={onOpenChange} />
+      {used.includes('import-skill') && (
+        <Suspense fallback={null}>
+          <ImportSkillDialog
+            open={kind === 'import-skill'}
+            onOpenChange={onOpenChange}
+          />
+        </Suspense>
+      )}
+      {used.includes('new-skill') && (
+        <Suspense fallback={null}>
+          <NewSkillDialog
+            key={serial}
+            open={kind === 'new-skill'}
+            seed={seed}
+            onOpenChange={onOpenChange}
+          />
+        </Suspense>
+      )}
+      {used.includes('credits') && (
+        <Suspense fallback={null}>
+          <CreditsDialog
+            open={kind === 'credits'}
+            onOpenChange={onOpenChange}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

@@ -102,6 +102,16 @@ export const IMAGE_TOOLS = [
 
 export type ImageToolId = (typeof IMAGE_TOOLS)[number]
 
+/** A tool the page can open on a picture: one of these, or 快捷编辑. */
+export type HomeToolId = ImageToolId | 'quick'
+
+/**
+ * Opening a tool from outside the canvas (CanvasApi.openTool): open, not
+ * yet (the picture is not read in), or never here (locked, a narrow card's
+ * 拆分图层, a tool the page gave nothing for).
+ */
+export type ToolOpening = 'open' | 'wait' | 'no'
+
 /**
  * The tools that change the picture here, in this order on narrow cards'
  * toolbar.

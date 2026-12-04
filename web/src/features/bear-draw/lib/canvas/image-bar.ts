@@ -38,12 +38,14 @@ import type {
 import { closest, esc, report } from './dom'
 import { ICONS } from './icons'
 import {
+  type HomeToolId,
   IMAGE_TOOLS,
   type ImageToolId,
   isPromptTool,
   NARROW_MORE,
   PICTURE_TOOLS,
   TOOL_ICONS,
+  type ToolOpening,
   type ToolPrefs,
   writeToolPrefs,
 } from './image-tools'
@@ -474,6 +476,25 @@ export function createImageBar(c: Ctx) {
     )
   }
 
+  /**
+   * A tool asked for from outside the canvas (the home page's tools, H-30):
+   * the picture is selected and the tool starts as from its button.
+   */
+  function openTool(id: string, tool: HomeToolId): ToolOpening {
+    const n = c.nodes.get(id)
+    if (!n || n.status === 'pending') return 'wait'
+    if (!hasPictureBar(c, n) || lockedIn(c.scene, id)) return 'no'
+    if (tool === 'quick' ? !c.o.quickEdit : !wired(tool)) return 'no'
+    // Narrow cards: the layers could not be moved apart (startSplit).
+    if (tool === 'splitLayers' && c.readOnly) return 'no'
+    if (c.tool !== 'select') c.fx.setTool('select')
+    c.fx.setSel([id])
+    if (tool === 'quick') startQuick(n)
+    else runTool(tool, n, null)
+    if (tool !== 'quick' && isPromptTool(tool)) return 'open'
+    return c.picture?.id === id ? 'open' : 'no'
+  }
+
   function startText(n: NodeRec) {
     open(n, 'text', () =>
       import('./edit-text').then(
@@ -641,5 +662,6 @@ export function createImageBar(c: Ctx) {
     pictureKey,
     endPicture,
     checkPicture,
+    openTool,
   }
 }

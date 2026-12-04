@@ -17,11 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { t } from 'i18next'
+import { toast } from 'sonner'
 
 import { copyImage } from '@/features/draw/lib/storage'
-import { newId } from '@/stores/bear-draw-store'
+import { newId, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import type { Attachment, ImageRef, KitKind, Project, Scene } from '../../types'
+import { storeFailedText } from '../attachments'
 import { addFrame, addImageAt, type NewImage } from '../canvas-model'
 import { createProject } from '../engine'
 import { adoptedId, shownName } from './derive'
@@ -192,6 +194,27 @@ export async function adoptRefs(
     }
   }
   return { refs: out, lost }
+}
+
+/**
+ * adoptRefs for this account, telling the user about pictures that are
+ * gone. Null, told, when they could not be copied (full storage).
+ */
+export async function ownRefs(
+  refs: readonly Attachment[],
+  projectId: string
+): Promise<Attachment[] | null> {
+  if (!refs.some((r) => r.library)) return [...refs]
+  const uid = useBearDrawStore.getState().uid
+  if (uid == null) return refs.filter((r) => !r.library)
+  try {
+    const own = await adoptRefs(uid, refs, projectId)
+    if (own.lost) toast(t('Some pictures are no longer in this browser'))
+    return own.refs
+  } catch (error) {
+    toast.error(t(storeFailedText(error)))
+    return null
+  }
 }
 
 /** Files copied out (adoptFiles) as new pictures, named after their files. */

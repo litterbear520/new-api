@@ -31,6 +31,10 @@ const drawSearchSchema = z.object({
   tab: z.string().optional().catch(undefined),
   skill: z.string().optional().catch(undefined),
   kit: z.string().optional().catch(undefined),
+  // on the home page, the idea whose 开始制作 window is open
+  idea: z.string().optional().catch(undefined),
+  // in the skills library, what is searched for
+  q: z.string().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/draw/')({

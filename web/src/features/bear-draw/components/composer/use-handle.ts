@@ -16,20 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  useImperativeHandle,
-  type Dispatch,
-  type ForwardedRef,
-  type RefObject,
-  type SetStateAction,
-} from 'react'
+import i18next from 'i18next'
+import { useImperativeHandle, type ForwardedRef, type RefObject } from 'react'
 
-import { RATIOS } from '../../constants'
 import type { GalleryItem } from '../../data/gallery'
-import type { Attachment, Ratio } from '../../types'
+import type { Attachment } from '../../types'
 import type { Preset } from './composer-chips'
 
-/** What the page can do to the composer: starters, 玩法, canvas edits. */
+/** What the page can do to the composer: starters, skills, canvas edits. */
 export type ComposerHandle = {
   focus(): void
   setText(text: string): void
@@ -39,14 +33,11 @@ export type ComposerHandle = {
    */
   appendText(text: string, replaces?: string): void
   setSkill(skillId: string | null): void
-  applyPreset(item: GalleryItem): void
   /** False when the message already holds as many pictures as it can. */
   addRefs(refs: Attachment[]): boolean
   /** Picture files dropped on the page: stored, then attached. */
   addFiles(files: File[]): void
 }
-
-const isRatio = (r: unknown): r is Ratio => RATIOS.includes(r as Ratio)
 
 /** The 玩法's photo hint without markdown and its 「输入：」 lead. */
 const cleanHint = (hint: unknown) =>
@@ -55,13 +46,31 @@ const cleanHint = (hint: unknown) =>
     .replace(/^(Input|输入)[:：]\s*/i, '')
     .trim()
 
+/**
+ * The photo hint is in the language of the item's prompt; in another
+ * language than the page's it is left out, and the page says it its own way.
+ */
+const hintOf = (item: GalleryItem): string => {
+  const hint = cleanHint(item.inputHint)
+  const page = i18next.language?.toLowerCase()
+  if (!hint || !item.lang || !page) return hint
+  return page.startsWith(item.lang.toLowerCase()) ? hint : ''
+}
+
+/** A gallery item as the 玩法 of a message. */
+export const presetOf = (item: GalleryItem): Preset => ({
+  id: item.id,
+  title: item.title,
+  needsPhoto: Boolean(item.needsPhoto),
+  hint: hintOf(item),
+  prompt: item.prompt,
+})
+
 export function useComposerHandle(
   ref: ForwardedRef<ComposerHandle>,
   taRef: RefObject<HTMLTextAreaElement | null>,
   write: (value: string, caret: number) => void,
   setSkillId: (id: string | null) => void,
-  setPreset: Dispatch<SetStateAction<Preset | null>>,
-  setRatio: (ratio: Ratio) => void,
   leavePreset: () => void,
   addRefs: (list: Attachment[]) => boolean,
   addFiles: (files: File[]) => Promise<unknown>
@@ -89,24 +98,6 @@ export function useComposerHandle(
         if (id) leavePreset()
         taRef.current?.focus({ preventScroll: true })
       },
-      // a 玩法: its ratio, its prompt; maybe a photo first
-      applyPreset: (item) => {
-        setRatio(isRatio(item.ratio) ? item.ratio : 'auto')
-        setSkillId(null)
-        setPreset({
-          id: item.id,
-          title: item.title,
-          needsPhoto: Boolean(item.needsPhoto),
-          hint: cleanHint(item.inputHint),
-          prompt: item.prompt,
-        })
-        write(item.prompt, 0)
-        const ta = taRef.current
-        if (ta) {
-          ta.focus({ preventScroll: true })
-          ta.scrollTop = 0
-        }
-      },
       addRefs: (list) => {
         const added = addRefs(list)
         taRef.current?.focus({ preventScroll: true })
@@ -117,15 +108,6 @@ export function useComposerHandle(
         taRef.current?.focus({ preventScroll: true })
       },
     }),
-    [
-      taRef,
-      write,
-      setSkillId,
-      setPreset,
-      setRatio,
-      leavePreset,
-      addRefs,
-      addFiles,
-    ]
+    [taRef, write, setSkillId, leavePreset, addRefs, addFiles]
   )
 }

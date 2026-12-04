@@ -69,7 +69,7 @@ const cards = () => screen.getAllByRole('figure')
 
 describe('GalleryWall', () => {
   it('renders two rows first and adds rows as its end nears the screen', () => {
-    render(<GalleryWall items={items} onOpen={vi.fn()} onUse={vi.fn()} />)
+    render(<GalleryWall items={items} onOpen={vi.fn()} />)
     // jsdom has no layout: the wall counts 4 columns for its fallback width
     expect(cards()).toHaveLength(8)
 
@@ -84,7 +84,7 @@ describe('GalleryWall', () => {
     render(
       <div data-testid='scroll-box' style={{ overflowY: 'auto' }}>
         <div style={{ overflow: 'visible' }}>
-          <GalleryWall items={items} onOpen={vi.fn()} onUse={vi.fn()} />
+          <GalleryWall items={items} onOpen={vi.fn()} />
         </div>
       </div>
     )
@@ -93,13 +93,13 @@ describe('GalleryWall', () => {
   })
 
   it('reaches ahead from the screen when nothing but the page scrolls it', () => {
-    render(<GalleryWall items={items} onOpen={vi.fn()} onUse={vi.fn()} />)
+    render(<GalleryWall items={items} onOpen={vi.fn()} />)
 
     expect(observerOptions?.root ?? null).toBeNull()
   })
 
   it('loads the top row at once and the rest lazily, at the size the screen needs', () => {
-    render(<GalleryWall items={items} onOpen={vi.fn()} onUse={vi.fn()} />)
+    render(<GalleryWall items={items} onOpen={vi.fn()} />)
     const imgs = screen
       .getAllByRole('figure')
       .map((f) => f.querySelector('img') as HTMLImageElement)

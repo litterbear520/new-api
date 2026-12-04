@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 /*
- * The skills page (/draw?view=skills), the skill detail dialog and the
+ * The skills page (/draw?view=skills), a skill's page over it and the
  * SKILL.md viewer.
  */
 
@@ -86,10 +86,110 @@ For commercial licensing, please contact support@quantumnous.com
   margin: 0;
   border: 0;
 }
+.bd-lib-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.bd-lib-tool {
+  height: 34px;
+  gap: 6px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: var(--bd-ink2);
+}
+.bd-lib-tool.is-on {
+  color: var(--bd-ink);
+}
+.bd-lib-tool svg {
+  width: 16px;
+  height: 16px;
+}
+.bd-lib-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--bd-s1);
+  background: var(--bd-ink);
+}
+.bd-lib-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.bd-lib-search > svg {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--bd-ink3);
+  pointer-events: none;
+}
 .bd-lib-q {
   width: 240px;
   height: 34px;
-  margin-bottom: 6px;
+  padding-left: 32px;
+  padding-right: 30px;
+}
+.bd-lib-search-x {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--bd-ink3);
+}
+.bd-lib-search-x:hover {
+  color: var(--bd-ink);
+  background: var(--bd-hov);
+}
+.bd-lib-search-x svg {
+  width: 14px;
+  height: 14px;
+}
+/* 创建 and its arrow: one button in two parts */
+.bd-lib-create {
+  display: flex;
+}
+.bd-lib-create > button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.bd-lib-act .bd-lib-more {
+  padding: 0 8px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in oklab, var(--bd-s1) 30%, transparent);
+}
+/* 筛选 */
+.bd-lf {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+}
+.bd-lf-group {
+  display: grid;
+  gap: 8px;
+}
+.bd-lf-l {
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+}
+.bd-lf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bd-lf-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 .bd-cats {
   display: flex;
@@ -152,36 +252,102 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--bd-ink3);
 }
 
-/* ---------- skill detail ---------- */
-.bd-dlg-skill {
-  padding: 26px 30px 30px;
-}
-.bd-sd {
+/* ---------- skill page (over the list) ---------- */
+.bd-sp {
+  position: relative;
   display: grid;
   gap: 20px;
+  max-width: 1080px;
+  margin: 0 auto;
   min-width: 0;
 }
-.bd-sd-hd {
+.bd-sp-x {
+  justify-self: start;
+  margin-left: -8px;
+}
+.bd-sp-x svg {
+  width: 20px;
+  height: 20px;
+}
+.bd-sp-hd {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 24px;
+  gap: 20px;
 }
-.bd-sd-info {
-  min-width: 0;
-}
-.bd-sd-title {
-  margin: 0 0 8px;
-  font-size: 22px;
+.bd-sp-hd h1 {
+  margin: 0;
+  font-size: 26px;
   font-weight: 600;
   line-height: 1.3;
+  outline: none;
 }
-.bd-sd-desc {
-  margin: 0;
-  max-width: 680px;
+/* the page focuses its title to be read out; it is not a control to ring */
+.bd .bd-sp-hd h1:focus-visible {
+  outline: none;
+}
+.bd-sp-act {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.bd-sp-act svg {
+  width: 17px;
+  height: 17px;
+}
+.bd-sp-fav[aria-pressed='true'] {
+  color: var(--bd-ink);
+}
+.bd-sp-desc {
+  margin: -8px 0 0;
+  max-width: 720px;
   font-size: 14px;
   line-height: 1.7;
   color: var(--bd-ink2);
+}
+.bd-sp-sec {
+  display: grid;
+  gap: 10px;
+}
+.bd-sp-sec h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bd-sp-note {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--bd-ink2);
+  white-space: pre-wrap;
+}
+.bd-sp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bd-sp-src {
+  border-top: 1px solid var(--bd-bd);
+  padding-top: 14px;
+}
+.bd-sp-src > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+.bd-sp-src[open] > summary {
+  margin-bottom: 14px;
+}
+.bd-sp-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
 }
 .bd-sd-meta {
   display: flex;
@@ -201,118 +367,6 @@ For commercial licensing, please contact support@quantumnous.com
   font-weight: 500;
   color: var(--bd-ink2);
 }
-.bd-sd-act {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-}
-.bd-sd-act svg {
-  width: 17px;
-  height: 17px;
-}
-.bd-sd-fav[aria-pressed='true'] {
-  color: #e6a700;
-}
-.bd-sd-fav[aria-pressed='true'] svg {
-  fill: currentColor;
-}
-.bd-sd-gal {
-  min-width: 0;
-}
-.bd-sd-slide {
-  flex: 0 0 min(560px, 78%);
-}
-.bd-sd-slide figure {
-  margin: 0;
-  aspect-ratio: 3 / 2;
-  border-radius: 16px;
-  overflow: hidden;
-  background: var(--bd-bubble);
-}
-.bd-sd-slide img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.bd-sd-nav {
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--bd-s2) 92%, transparent);
-  box-shadow: var(--bd-shadow);
-  transition: opacity 0.15s;
-}
-.bd-sd-nav.bd-sd-prev {
-  left: 10px;
-}
-.bd-sd-nav.bd-sd-next {
-  right: 10px;
-}
-.bd-sd-nav:disabled {
-  opacity: 0;
-}
-.bd-sd-art {
-  position: relative;
-  aspect-ratio: 16 / 6;
-  border-radius: 16px;
-  overflow: hidden;
-}
-.bd-sd-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 28px;
-}
-.bd-sd-cols h3 {
-  margin: 4px 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.bd-sd-cols h3:not(:first-child) {
-  margin-top: 18px;
-}
-.bd-sd-del,
-.bd-sd-q {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-}
-.bd-sd-del li {
-  display: grid;
-  grid-template-columns: 22px auto 1fr;
-  align-items: baseline;
-  gap: 2px 10px;
-  font-size: 13.5px;
-}
-.bd-sd-del li > span:not(.bd-sd-n) {
-  font-size: 12.5px;
-  color: var(--bd-ink3);
-}
-.bd-sd-del em {
-  grid-column: 2 / -1;
-  font-size: 12.5px;
-  font-style: normal;
-  color: var(--bd-ink3);
-}
-.bd-sd-n {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  font-size: 11.5px;
-  color: var(--bd-ink2);
-  background: var(--bd-bubble);
-}
-.bd-sd-q li {
-  display: grid;
-  gap: 2px;
-  font-size: 13.5px;
-}
-.bd-sd-q li span {
-  font-size: 12.5px;
-  color: var(--bd-ink3);
-}
 .bd-sd-st {
   display: grid;
   justify-items: start;
@@ -328,7 +382,10 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--bd-ink2);
   text-align: left;
 }
-.bd-sd-st button:hover {
+.bd-sd-st button:disabled {
+  opacity: 0.5;
+}
+.bd-sd-st button:hover:not(:disabled) {
   background: var(--bd-hov);
   color: var(--bd-ink);
 }
@@ -339,6 +396,16 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 /* ---------- SKILL.md viewer ---------- */
+.bd-src-body > p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+}
+.bd-src-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
 .bd-src-from {
   display: grid;
   gap: 8px;
@@ -396,17 +463,31 @@ For commercial licensing, please contact support@quantumnous.com
   .bd-lib-q {
     width: 140px;
   }
-  .bd-sd-cols {
-    grid-template-columns: 1fr;
+  .bd-sp-hd h1 {
+    font-size: 22px;
   }
-  .bd-sd-hd {
-    flex-direction: column;
+  /* 试用此技能 stays at the bottom of the screen instead (P-08) */
+  .bd-sp-try {
+    display: none;
   }
-  .bd-sd-act {
-    flex-wrap: wrap;
+  .bd-sp {
+    padding-bottom: 40px;
   }
-  .bd-dlg-skill {
-    padding: 18px 16px 22px;
+  .bd-sp-go {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: grid;
+    gap: 6px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--bd-s1);
+    border-top: 1px solid var(--bd-bd);
+  }
+  .bd-sp-go button {
+    height: 42px;
+    border-radius: 12px;
   }
 }
 .bd-lib-link {

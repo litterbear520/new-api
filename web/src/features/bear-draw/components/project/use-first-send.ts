@@ -18,25 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect } from 'react'
 
-import { useBearDrawStore } from '@/stores/bear-draw-store'
-
-import { send } from '../../lib/engine'
-
 /**
- * Opening a project: a message written on the home page (the store's
- * draft) is sent once, into this project if it is still empty; otherwise
- * the composer gets the focus.
+ * Opening a project: the composer gets the focus. (A message from the home
+ * page is sent before the project opens; one left by startProject waits
+ * in the box.)
  */
 export function useFirstSend(projectId: string, focus: () => void): void {
   useEffect(() => {
-    const store = useBearDrawStore.getState()
-    const draft = store.draft
-    const project = store.projects.find((p) => p.id === projectId)
-    if (draft && project && project.messages.length === 0) {
-      store.setDraft(null)
-      send(projectId, draft)
-      return
-    }
     const timer = window.setTimeout(focus, 60)
     return () => window.clearTimeout(timer)
   }, [projectId, focus])

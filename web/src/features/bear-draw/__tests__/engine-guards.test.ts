@@ -105,7 +105,7 @@ beforeEach(() => {
     projects: [],
     live: {},
     mySkills: [],
-    draft: null,
+    arrival: null,
   })
   setAgentModels(['gpt-6-luna'])
   login(1)

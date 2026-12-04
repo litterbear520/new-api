@@ -19,8 +19,6 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link, useNavigate } from '@tanstack/react-router'
 import { t as translate } from 'i18next'
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -38,31 +36,21 @@ import {
   useSighting,
 } from '@/features/bear-chat/lib/meteor-sky'
 import { cn } from '@/lib/utils'
-import { newId, useBearDrawStore } from '@/stores/bear-draw-store'
+import { newId } from '@/stores/bear-draw-store'
 import { useNightSeaStore } from '@/stores/night-sea-store'
 
-import type { GalleryItem } from '../../data/gallery'
 import { storeFailedText } from '../../lib/attachments'
+import { HOME_DRAFT, writeComposerDraft } from '../../lib/composer-draft'
 import { createProject, send, type SendInput } from '../../lib/engine'
 import { writeImageModelPick } from '../../lib/image-model'
 import type { Skill } from '../../types'
 import { Composer, type ComposerHandle } from '../composer/composer'
 import { warmProject } from '../lazy-views'
-import { useKept, useSkill } from '../library/use-skills'
+import { useTrySkill } from '../library/use-skills'
 import { Hero } from './hero'
 import { HomeSky, MiniComposer } from './home-chrome'
 import { HomeFeed } from './home-feed'
-import {
-  pageScroller,
-  useHomeDraft,
-  useScrolledAway,
-  useWarmOnUse,
-} from './use-home'
-
-// opened from a skill card: its module (sample carousel…) loads the first time
-const SkillDetail = lazy(() =>
-  import('../library/skill-detail').then((m) => ({ default: m.SkillDetail }))
-)
+import { pageScroller, useScrolledAway, useWarmOnUse } from './use-home'
 
 /**
  * The message with the files of 我的素材 it holds (by their library ids)
@@ -73,15 +61,10 @@ async function ownRefs(
   input: SendInput,
   projectId: string
 ): Promise<SendInput | null> {
-  const uid = useBearDrawStore.getState().uid
-  if (uid == null) {
-    return { ...input, refs: input.refs.filter((r) => !r.library) }
-  }
   try {
-    const { adoptRefs } = await import('../../lib/assets/start')
-    const { refs, lost } = await adoptRefs(uid, input.refs, projectId)
-    if (lost) toast(translate('Some pictures are no longer in this browser'))
-    return { ...input, refs }
+    const start = await import('../../lib/assets/start')
+    const refs = await start.ownRefs(input.refs, projectId)
+    return refs && { ...input, refs }
   } catch (error) {
     toast.error(translate(storeFailedText(error)))
     return null
@@ -91,8 +74,11 @@ async function ownRefs(
 /** Long enough for the smooth scroll to the top and a dialog to close. */
 const FOCUS_AFTER_MS = 350
 
-/** /draw without a project: greeting, composer, 玩法 and skills. */
-export function HomeView() {
+/**
+ * /draw without a project: greeting, composer, 玩法 and skills. `idea`:
+ * the idea whose 开始制作 window is open.
+ */
+export function HomeView(props: { idea?: string }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { resolvedTheme, setTheme } = useTheme()
@@ -108,14 +94,10 @@ export function HomeView() {
   const composer = useRef<ComposerHandle>(null)
   const flightsRef = useRef<HTMLDivElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
-  const [detailId, setDetailId] = useState<string | null>(null)
-  const detail = useSkill(detailId)
-  const shownDetail = useKept(detail)
   const away = useScrolledAway(slotRef)
   // a message's files of 我的素材 are being copied into its project
   const copying = useRef(false)
 
-  useHomeDraft(composer)
   useWarmOnUse(slotRef)
 
   useEffect(() => {
@@ -143,6 +125,8 @@ export function HomeView() {
         // the model picked here stays picked in the project it starts
         writeImageModelPick(project.id, input.imageModel ?? null)
         send(project.id, sent)
+        // sent: the home page's box starts empty next time
+        writeComposerDraft(HOME_DRAFT, null)
         void navigate({ to: '/draw', search: { p: project.id } })
       }
       if (!input.refs.some((r) => r.library)) {
@@ -167,15 +151,6 @@ export function HomeView() {
     [navigate]
   )
 
-  const applyPreset = useCallback(
-    (item: GalleryItem) => {
-      warmProject()
-      composer.current?.applyPreset(item)
-      toComposer()
-    },
-    [toComposer]
-  )
-
   const pickSkill = useCallback(
     (skill: Skill, text: string) => {
       warmProject()
@@ -187,30 +162,17 @@ export function HomeView() {
     [scrollToComposer]
   )
 
-  const addSkill = useCallback(
-    (skill: Skill) => {
-      composer.current?.setSkill(skill.id)
-      toComposer()
-      toast(
-        t('Added “{{name}}”; now tell the bear about your product', {
-          name: skill.name,
-        })
-      )
-    },
-    [t, toComposer]
-  )
+  const trySkill = useTrySkill()
 
-  const trySkill = useCallback(
-    (skill: Skill, text: string) => {
-      setDetailId(null)
-      composer.current?.setSkill(skill.id)
-      if (text) composer.current?.setText(text)
-      toComposer()
-    },
-    [toComposer]
+  // a skill opens on its page in the skills library; closing it comes back
+  const openSkill = useCallback(
+    (skill: Skill) =>
+      void navigate({
+        to: '/draw',
+        search: { view: 'skills', skill: skill.id },
+      }),
+    [navigate]
   )
-
-  const openSkill = useCallback((skill: Skill) => setDetailId(skill.id), [])
   const focusComposer = useCallback(() => composer.current?.focus(), [])
 
   // meteors stay above the composer while it is in view
@@ -289,9 +251,9 @@ export function HomeView() {
           onProjectsGone={focusComposer}
         />
         <HomeFeed
-          onUse={applyPreset}
+          idea={props.idea}
           onOpenSkill={openSkill}
-          onAddSkill={addSkill}
+          onTrySkill={trySkill}
         />
         <footer className='bd-home-foot'>
           <Link to='/draw/classic' className='bd-home-classic'>
@@ -302,18 +264,6 @@ export function HomeView() {
       <div className='bd-mini-slot'>
         <MiniComposer on={away} onClick={toComposer} />
       </div>
-      {shownDetail && (
-        <Suspense fallback={null}>
-          <SkillDetail
-            skill={shownDetail}
-            open={detail != null}
-            onOpenChange={(open) => {
-              if (!open) setDetailId(null)
-            }}
-            onTry={trySkill}
-          />
-        </Suspense>
-      )}
     </div>
   )
 }

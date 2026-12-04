@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -30,9 +31,15 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { useBearDrawStore } from '@/stores/bear-draw-store'
+import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { useBearDrawEnv } from '../../hooks/use-env'
+import {
+  goneRefs,
+  HOME_DRAFT,
+  readComposerDraft,
+  writeComposerDraft,
+} from '../../lib/composer-draft'
 import { isBusy, type SendInput } from '../../lib/engine'
 import {
   autoImageModel,
@@ -70,6 +77,10 @@ const MAX_HEIGHT = { home: 200, dock: 180 }
 const touchFirst = () =>
   window.matchMedia?.('(pointer: coarse)').matches ?? false
 
+/** A mouse or trackpad: Tab in the empty home box takes the example (H-03). */
+const finePointer = () =>
+  window.matchMedia?.('(pointer: fine)').matches ?? false
+
 /**
  * What the composer holds and does: the text, skill, 玩法 and pictures of
  * the message being written, the pickers, sending, and the handle the page
@@ -86,12 +97,17 @@ export function useComposer(
   const live = useBearDrawStore((s) =>
     props.projectId ? s.live[props.projectId] : null
   )
-  const [text, setText] = useState('')
-  const [skillId, setSkillId] = useState<string | null>(null)
-  const [preset, setPreset] = useState<Preset | null>(null)
+  // A box starts from what was left in it (lib/composer-draft.ts): its
+  // project's, or the home page's.
+  const draftId =
+    props.projectId ?? (props.variant === 'home' ? HOME_DRAFT : null)
+  const [saved] = useState(() => (draftId ? readComposerDraft(draftId) : null))
+  const [text, setText] = useState(saved?.text ?? '')
+  const [skillId, setSkillId] = useState<string | null>(saved?.skillId ?? null)
+  const [preset, setPreset] = useState<Preset | null>(saved?.preset ?? null)
   // The ratio belongs to the message being written: it goes back to 自动
   // once that message is sent.
-  const [ratio, setRatio] = useState<Ratio>('auto')
+  const [ratio, setRatio] = useState<Ratio>(saved?.ratio ?? 'auto')
   // The image model stays picked for the next messages too: per project in
   // this tab (the canvas's 图像生成器 shares it); on the home page until the
   // project it starts.
@@ -108,7 +124,8 @@ export function useComposer(
   const taRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const caret = useRef<number | null>(null)
-  const att = useAttachments()
+  const att = useAttachments(saved?.refs)
+  const removeRef = att.remove
 
   const busy = props.busy ?? (props.projectId ? isBusy(props.projectId) : false)
   const skill = findSkill(skillId, mySkills)
@@ -162,6 +179,34 @@ export function useComposer(
       write(next.value, next.caret)
     },
   })
+
+  // every change is kept; a sent message empties the box
+  useEffect(() => {
+    if (!draftId) return
+    writeComposerDraft(draftId, {
+      v: 1,
+      text,
+      refs,
+      ...(skillId ? { skillId } : {}),
+      ...(preset ? { preset } : {}),
+      ...(ratio !== 'auto' ? { ratio } : {}),
+    })
+  }, [draftId, text, refs, skillId, preset, ratio])
+
+  // the draft's pictures deleted since, or gone from the canvas: out, told once
+  useEffect(() => {
+    if (!saved?.refs.length) return
+    let on = true
+    const scene = findProject(props.projectId)?.scene ?? null
+    void goneRefs(saved.refs, scene).then((gone) => {
+      if (!on || !gone.length) return
+      for (const id of gone) removeRef(id)
+      toast(t('Some pictures are no longer in this browser'))
+    })
+    return () => {
+      on = false
+    }
+  }, [props.projectId, saved, removeRef, t])
 
   // grow with the text; put the caret where an edit left it
   useLayoutEffect(() => {
@@ -231,6 +276,19 @@ export function useComposer(
     // the Enter that ends an IME composition is not a send
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (picker.onKey(e)) return
+    // The example in grey takes Tab, as in the replica; with text in the
+    // box, or on touch screens (「使用示例」 is for them), Tab moves on.
+    if (
+      e.key === 'Tab' &&
+      !e.shiftKey &&
+      example &&
+      text === '' &&
+      finePointer()
+    ) {
+      e.preventDefault()
+      fillExample()
+      return
+    }
     if (e.key === 'Enter' && !e.shiftKey && !touchFirst()) {
       e.preventDefault()
       send()
@@ -242,8 +300,6 @@ export function useComposer(
     taRef,
     write,
     setSkillId,
-    setPreset,
-    setRatio,
     leavePreset,
     att.add,
     att.addFiles

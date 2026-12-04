@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Pencil } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
@@ -30,14 +30,16 @@ import { hasSlots, parseTemplate, templateText } from './prompt-template'
 /** The prompt of a 玩法: 中/EN switch, copy, template slots highlighted. */
 export function GalleryPrompt(props: {
   item: GalleryItem
-  /** The other language is shown (its text), or the main one again (null). */
-  onAlt?: (text: string | null) => void
+  /** The other language's text while it is shown, else null. */
+  alt: string | null
+  /** The other language is picked (its text), or the main one again (null). */
+  onAlt: (text: string | null) => void
 }) {
   const { t } = useTranslation()
   const it = props.item
   const labelId = useId()
-  const [which, setWhich] = useState<'main' | 'alt'>('main')
   const alt = altPrompt(it)
+  const which = props.alt != null ? 'alt' : 'main'
   const parts = useMemo(
     () => (it.template ? parseTemplate(it.template) : null),
     [it.template]
@@ -61,10 +63,7 @@ export function GalleryPrompt(props: {
                 { value: 'main', label: main },
                 { value: 'alt', label: other },
               ]}
-              onChange={(v) => {
-                setWhich(v === 'alt' ? 'alt' : 'main')
-                props.onAlt?.(v === 'alt' ? alt : null)
-              }}
+              onChange={(v) => props.onAlt(v === 'alt' ? alt : null)}
               aria-label={t('Prompt language')}
             />
           )}

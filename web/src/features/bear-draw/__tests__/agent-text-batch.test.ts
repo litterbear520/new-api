@@ -136,7 +136,7 @@ beforeEach(() => {
     },
   })
   setAgentModels(['gpt-6-luna'])
-  useBearDrawStore.setState({ live: {}, mySkills: [], draft: null })
+  useBearDrawStore.setState({ live: {}, mySkills: [] })
   useBearDrawStore.getState().init(1, [project()])
   fakeStream()
 })

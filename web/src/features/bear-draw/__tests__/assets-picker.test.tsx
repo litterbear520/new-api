@@ -40,6 +40,7 @@ import { ThemeProvider } from '@/context/theme-provider'
 import { deleteImages } from '@/features/draw/lib/storage'
 import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { AssetPicker } from '../components/assets/asset-picker'
 import { historySteps } from '../components/canvas/canvas-history'
 import { CanvasView } from '../components/canvas/canvas-view'
 import { Composer } from '../components/composer/composer'
@@ -672,5 +673,37 @@ describe('a group’s 添加 on a kit’s page (L-13)', () => {
     expect(files.map((f) => f.name).sort()).toEqual(
       ['loose.png', 'new.png', '主图'].sort()
     )
+  })
+})
+
+describe('one picture that is not a reference (你的照片, a home tool)', () => {
+  test('its button says it uses this picture, and hands the file back', async () => {
+    const user = userEvent.setup()
+    start()
+    const { front } = await library()
+    const onPick = vi.fn()
+    render(
+      <AssetPicker
+        open
+        use='one'
+        max={1}
+        onOpenChange={vi.fn()}
+        onPick={onPick}
+      />
+    )
+    const dialog = await picker()
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'front.png' })
+    )
+    expect(
+      within(dialog).queryByRole('button', { name: 'Use as references' })
+    ).toBeNull()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Use this picture' })
+    )
+    await waitFor(() => expect(onPick).toHaveBeenCalledTimes(1))
+    expect(onPick.mock.calls[0][0].map((f: LibraryFile) => f.id)).toEqual([
+      front.id,
+    ])
   })
 })

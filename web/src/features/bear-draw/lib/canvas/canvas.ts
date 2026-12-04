@@ -331,6 +331,7 @@ export function createCanvas(
       fx.invalidate()
     },
     compare: (a, b) => fx.compare(a, b, true, true),
+    openTool: fx.openTool,
     closeCompare: () => fx.closeCompare(),
     pickPicture: () => fx.pickReference(),
     cancelPick: () => fx.cancelPick(),

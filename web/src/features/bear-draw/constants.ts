@@ -239,4 +239,15 @@ export const STORAGE_KEYS = {
   imageTools: 'bear-draw.imageTools',
   /** The image model picked in a project (sessionStorage, + `:<project id>`). */
   imageModel: 'bear-draw.imageModel',
+  /** What is written in a project's box (sessionStorage, + `:<project id>`). */
+  composer: 'bear-draw.composer',
+  /**
+   * The form of 开始制作 (sessionStorage, + `.<user id>:<idea|skill>:<id>`,
+   * lib/start-draft.ts).
+   */
+  start: 'bear-draw.start',
+  /** The ideas saved from the 创意 wall, newest first (+ `.<user id>`). */
+  ideaFavs: 'bear-draw.ideaFavs',
+  /** The projects this tab started (sessionStorage, lib/start-project.ts). */
+  started: 'bear-draw.started',
 } as const

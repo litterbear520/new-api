@@ -18,13 +18,20 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import type { CanvasViewHandle } from '../canvas/canvas-view'
+import type { HomeToolId } from '../../lib/canvas/image-tools'
+import type { CanvasViewHandle } from '../canvas/canvas-handle'
 
 export type CanvasHandle = CanvasViewHandle
 
-/** 对比 asked for from the chat waits this long for its pictures: 20 × 0.4 s. */
-const COMPARE_TRIES = 20
-const COMPARE_WAIT_MS = 400
+/**
+ * Something asked of the canvas that needs its pictures read in: true
+ * once done (or never to be), false to try again.
+ */
+type Job = (handle: CanvasHandle) => boolean
+
+/** A job waits this long for the pictures of a canvas just opened: 20 × 0.4 s. */
+const JOB_TRIES = 20
+const JOB_WAIT_MS = 400
 
 /** The canvas pane slides open in 0.32 s; centre on pictures after that. */
 const PANE_MS = 340
@@ -34,15 +41,16 @@ const reduced = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * Centring the canvas on pictures from the chat. The canvas mounts only
- * when its pane opens, so a request made while it is closed waits until
- * the canvas is there and the pane has finished sliding open.
+ * Centring the canvas on pictures from the chat, and what waits for its
+ * pictures (对比, a home tool). The canvas mounts only when its pane
+ * opens, so a request made while it is closed waits until the canvas is
+ * there and the pane has finished sliding open.
  */
 export function useCanvasFocus() {
   const [box] = useState(() => ({
     handle: null as CanvasHandle | null,
     pending: null as string[] | null,
-    compare: null as [string, string] | null,
+    job: null as Job | null,
     tries: 0,
     timer: 0,
     /** A hidden canvas is coming back: nothing centres before this time. */
@@ -54,17 +62,17 @@ export function useCanvasFocus() {
       window.clearTimeout(box.timer)
       const tick = () => {
         const ids = box.pending
-        const pair = box.compare
+        const job = box.job
         const handle = box.handle
         if (!handle) return
         box.pending = null
         if (ids) handle.focus(ids)
-        if (!pair) return
+        if (!job) return
         // Pictures of a canvas that just opened load from storage first.
-        if (handle.compare(pair[0], pair[1]) || ++box.tries > COMPARE_TRIES) {
-          box.compare = null
+        if (job(handle) || ++box.tries > JOB_TRIES) {
+          if (box.job === job) box.job = null
         } else {
-          box.timer = window.setTimeout(tick, COMPARE_WAIT_MS)
+          box.timer = window.setTimeout(tick, JOB_WAIT_MS)
         }
       }
       // a pane that is still opening has no final size to centre in
@@ -92,14 +100,34 @@ export function useCanvasFocus() {
     [box, flush]
   )
 
-  /** Open 对比 on two pictures now, or once the canvas is there. */
-  const compare = useCallback(
-    (a: string, b: string) => {
-      box.compare = [a, b]
+  /** Runs `job` once the canvas and its pictures are there; it replaces one waiting. */
+  const later = useCallback(
+    (job: Job) => {
+      box.job = job
       box.tries = 0
       if (box.handle) flush(0)
     },
     [box, flush]
+  )
+
+  /** Open 对比 on two pictures now, or once the canvas is there. */
+  const compare = useCallback(
+    (a: string, b: string) => later((h) => h.compare(a, b)),
+    [later]
+  )
+
+  /**
+   * Open a tool on a picture now, or once the canvas and the picture are
+   * there; `refused` when it cannot work on it here.
+   */
+  const openTool = useCallback(
+    (id: string, tool: HomeToolId, refused: () => void) =>
+      later((h) => {
+        const opening = h.openTool(id, tool)
+        if (opening === 'no') refused()
+        return opening !== 'wait'
+      }),
+    [later]
   )
 
   /** The canvas pane was closed and is opening again (it stays mounted). */
@@ -110,7 +138,7 @@ export function useCanvasFocus() {
   useEffect(() => () => window.clearTimeout(box.timer), [box])
 
   return useMemo(
-    () => ({ setHandle, request, compare, opening }),
-    [setHandle, request, compare, opening]
+    () => ({ setHandle, request, compare, openTool, opening }),
+    [setHandle, request, compare, openTool, opening]
   )
 }

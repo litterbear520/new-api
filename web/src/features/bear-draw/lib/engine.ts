@@ -32,6 +32,7 @@ import type {
   Project,
   QuestionAnswer,
   Ratio,
+  Scene,
   UserMessage,
 } from '../types'
 import { applyAdLawFixes, findPromptAdLaw } from './adlaw'
@@ -60,6 +61,7 @@ import {
   type NewImage,
 } from './canvas-model'
 import type { MarkInfo } from './canvas/types'
+import { writeComposerDraft } from './composer-draft'
 import { markSpots } from './mark-spots'
 import { drawPicture, estimatePicture as estimate } from './pictures'
 import { dropSpelling, planTexts, replacePlanText } from './plan-text'
@@ -708,6 +710,7 @@ export async function deleteProject(projectId: string): Promise<void> {
     toast.error(t('Delete failed'))
     return
   }
+  writeComposerDraft(projectId, null)
   // Pictures copied from the classic page still belong to its conversations.
   if (p.migrated) return
   const keep = new Set<string>()
@@ -722,6 +725,36 @@ export async function deleteProject(projectId: string): Promise<void> {
 }
 
 /**
+ * Stored pictures as new pictures of `scene`, in its 「你的图」 frame (made
+ * when there is none): the new scene and the pictures placed, in order.
+ */
+export function placeUploads(
+  scene: Scene,
+  stored: readonly Attachment[]
+): { scene: Scene; placed: NewImage[] } {
+  const placed = stored.map((a): NewImage => ({
+    id: newId('n'),
+    status: 'ready',
+    img: { id: a.id, w: a.w, h: a.h },
+    natural: { w: a.w, h: a.h },
+    label: (a.name ?? t('Picture')).replace(/\.\w+$/, '').slice(0, 14),
+    meta: { upload: true },
+  }))
+  if (!placed.length) return { scene, placed }
+  const uploads = frames(scene).find((f) => f.platform === '__uploads')
+  if (uploads) {
+    return { scene: appendImages(scene, uploads.id, placed), placed }
+  }
+  const frame = {
+    id: newId('g'),
+    title: t('Your pictures'),
+    subtitle: t('References and product photos'),
+    platform: '__uploads',
+  }
+  return { scene: addFrame(scene, frame, placed), placed }
+}
+
+/**
  * Puts uploaded pictures on the canvas, in the 「你的图」 frame; returns how
  * many were placed (files of other types are skipped).
  */
@@ -731,25 +764,7 @@ export async function uploadToCanvas(
 ): Promise<number> {
   const stored = await storeFiles(files)
   if (!stored.length) return 0
-  editScene(projectId, (s) => {
-    const pictures = stored.map((a): NewImage => ({
-      id: newId('n'),
-      status: 'ready',
-      img: { id: a.id, w: a.w, h: a.h },
-      natural: { w: a.w, h: a.h },
-      label: (a.name ?? t('Picture')).replace(/\.\w+$/, '').slice(0, 14),
-      meta: { upload: true },
-    }))
-    const uploads = frames(s).find((f) => f.platform === '__uploads')
-    if (uploads) return appendImages(s, uploads.id, pictures)
-    const frame = {
-      id: newId('g'),
-      title: t('Your pictures'),
-      subtitle: t('References and product photos'),
-      platform: '__uploads',
-    }
-    return addFrame(s, frame, pictures)
-  })
+  editScene(projectId, (s) => placeUploads(s, stored).scene)
   return stored.length
 }
 

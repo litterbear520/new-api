@@ -139,13 +139,45 @@ export function normalizeText(text: string): string {
   return text.replace(/^\uFEFF/, '').replaceAll(/\r\n?/g, '\n')
 }
 
+/** YAML's one-letter escapes in a "…" value (JSON's are among them). */
+const ESCAPES: Record<string, string> = {
+  '0': '\0',
+  a: '\x07',
+  b: '\b',
+  t: '\t',
+  '\t': '\t',
+  n: '\n',
+  v: '\v',
+  f: '\f',
+  r: '\r',
+  e: '\x1b',
+  ' ': ' ',
+  '"': '"',
+  '/': '/',
+  '\\': '\\',
+  N: '\x85',
+  _: '\xa0',
+  L: ' ',
+  P: ' ',
+}
+
+/**
+ * A "…" value's escapes, read once from left to right, so `\\n` stays a
+ * backslash and an n. One it does not know is kept as written.
+ */
+function unescape(text: string): string {
+  return text.replaceAll(
+    /\\(x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|U[\dA-Fa-f]{8}|[\s\S])/g,
+    (all, code: string) => {
+      if (code.length === 1) return ESCAPES[code] ?? all
+      const point = Number.parseInt(code.slice(1), 16)
+      return point <= 0x10ffff ? String.fromCodePoint(point) : all
+    }
+  )
+}
+
 function unquote(value: string): string {
-  if (/^"[\s\S]*"$/.test(value)) {
-    return value
-      .slice(1, -1)
-      .replaceAll(/\\(["\\])/g, '$1')
-      .replaceAll(String.raw`\n`, '\n')
-  }
+  if (/^"[\s\S]*"$/.test(value)) return unescape(value.slice(1, -1))
   if (/^'[\s\S]*'$/.test(value)) return value.slice(1, -1).replaceAll("''", "'")
   return value
 }
@@ -196,22 +228,30 @@ function yamlFields(yaml: string): Record<string, string> {
   return out
 }
 
+/** What a skill of the user's own says about itself (S-19, S-21). */
+export const SKILL_NOTE_KEYS = ['scenario', 'usage', 'output'] as const
+export type SkillNoteKey = (typeof SKILL_NOTE_KEYS)[number]
+
+export type Frontmatter = Partial<Record<SkillNoteKey, string>> & {
+  name?: string
+  description?: string
+  body: string
+}
+
 /**
  * Splits a SKILL.md into its `---` header fields and the text after it.
  * Without a (closed) header, the whole text is the body.
  */
-export function parseFrontmatter(text: string): {
-  name?: string
-  description?: string
-  body: string
-} {
+export function parseFrontmatter(text: string): Frontmatter {
   const src = normalizeText(text)
   const m = FRONTMATTER.exec(src)
   if (!m) return { body: src }
   const fields = yamlFields(m[1] ?? '')
-  return {
-    ...(fields.name ? { name: fields.name } : {}),
-    ...(fields.description ? { description: fields.description } : {}),
+  const out: Frontmatter = {
     body: src.slice(m[0].length).replace(/^\n+/, ''),
   }
+  for (const key of ['name', 'description', ...SKILL_NOTE_KEYS] as const) {
+    if (fields[key]) out[key] = fields[key]
+  }
+  return out
 }

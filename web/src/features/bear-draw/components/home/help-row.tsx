@@ -16,9 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { BookOpen, ChevronLeft, CornerDownRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { BookOpen, CornerDownRight, X } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 
 import { SKILL_CATEGORIES, SKILLS } from '../../data/skills'
 import type { Skill } from '../../types'
@@ -30,92 +37,94 @@ type HelpRowProps = {
   onPick: (skill: Skill, text: string) => void
 }
 
+/**
+ * A category pill and its popover (H-06, H-07, P-04): the category's name
+ * and ×, then three starter lines. It opens above the pill when there is
+ * no room below; Esc, a click outside or × close it and the focus goes
+ * back to the pill. A picked line goes into the composer, which keeps the
+ * focus.
+ */
+function CategoryPill(props: {
+  id: string
+  name: string
+  onPick: HelpRowProps['onPick']
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  // a line was picked: the composer has the focus, the pill must not take it
+  const picked = useRef(false)
+  const Icon = categoryIcon(props.id)
+  const lines = open ? categoryStarters(SKILLS, props.id) : []
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) picked.current = false
+        setOpen(next)
+      }}
+    >
+      <PopoverTrigger className='bd-pill'>
+        <Icon aria-hidden='true' />
+        {props.name}
+      </PopoverTrigger>
+      <PopoverContent
+        align='start'
+        className='bd-pop bd-cat-pop'
+        finalFocus={() => !picked.current}
+      >
+        <div className='bd-cat-hd'>
+          <PopoverTitle className='bd-cat-t'>{props.name}</PopoverTitle>
+          <button
+            type='button'
+            className='bd-cat-x'
+            aria-label={t('Close')}
+            onClick={() => setOpen(false)}
+          >
+            <X aria-hidden='true' />
+          </button>
+        </div>
+        <div className='bd-starters'>
+          {lines.map((line) => (
+            <button
+              key={line.skill.id}
+              type='button'
+              className='bd-starter'
+              onClick={() => {
+                picked.current = true
+                setOpen(false)
+                props.onPick(line.skill, line.text)
+              }}
+            >
+              <CornerDownRight className='bd-starter-ar' aria-hidden='true' />
+              <span>{t('Use')}</span>
+              <span className='bd-starter-chip'>
+                <BookOpen aria-hidden='true' />
+                {line.skill.name}
+              </span>
+              <span>{line.text}</span>
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** 「小熊帮你做：」 category pills; a pill opens three starter lines. */
 export function HelpRow(props: HelpRowProps) {
   const { t } = useTranslation()
-  const [cat, setCat] = useState<string | null>(null)
-  const rowRef = useRef<HTMLDivElement>(null)
-  // where focus goes after the row changes (the row's buttons are replaced)
-  const focusNext = useRef<string | null>(null)
-
-  useEffect(() => {
-    const target = focusNext.current
-    focusNext.current = null
-    if (!target) return
-    rowRef.current
-      ?.querySelector<HTMLElement>(`[data-focus="${target}"]`)
-      ?.focus()
-  }, [cat])
-
-  const open = (id: string) => {
-    focusNext.current = 'first'
-    setCat(id)
-  }
-  const back = () => {
-    focusNext.current = cat
-    setCat(null)
-  }
-
-  const label = (
-    <span className='bd-row-l'>{t('The bear can help you make:')}</span>
-  )
-
-  if (!cat) {
-    return (
-      <div ref={rowRef} className='bd-row'>
-        {label}
-        <div className='bd-row-items'>
-          {SKILL_CATEGORIES.map((c) => {
-            const Icon = categoryIcon(c.id)
-            return (
-              <button
-                key={c.id}
-                type='button'
-                className='bd-pill'
-                data-focus={c.id}
-                onClick={() => open(c.id)}
-              >
-                <Icon aria-hidden='true' />
-                {c.name}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-    )
-  }
-
-  const lines = categoryStarters(SKILLS, cat)
   return (
-    <div ref={rowRef} className='bd-row'>
-      {label}
-      <div className='bd-starters'>
-        {lines.map((line, i) => (
-          <button
-            key={line.skill.id}
-            type='button'
-            className='bd-starter'
-            data-focus={i === 0 ? 'first' : undefined}
-            onClick={() => props.onPick(line.skill, line.text)}
-          >
-            <CornerDownRight className='bd-starter-ar' aria-hidden='true' />
-            <span>{t('Use')}</span>
-            <span className='bd-starter-chip'>
-              <BookOpen aria-hidden='true' />
-              {line.skill.name}
-            </span>
-            <span>{line.text}</span>
-          </button>
+    <div className='bd-row'>
+      <span className='bd-row-l'>{t('The bear can help you make:')}</span>
+      <div className='bd-row-items'>
+        {SKILL_CATEGORIES.map((c) => (
+          <CategoryPill
+            key={c.id}
+            id={c.id}
+            name={c.name}
+            onPick={props.onPick}
+          />
         ))}
-        <button
-          type='button'
-          className='bd-starter bd-starter-back'
-          data-focus={lines.length ? undefined : 'first'}
-          onClick={back}
-        >
-          <ChevronLeft aria-hidden='true' />
-          {t('Back')}
-        </button>
       </div>
     </div>
   )

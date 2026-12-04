@@ -115,6 +115,10 @@ For commercial licensing, please contact support@quantumnous.com
   line-height: 1.4;
   color: var(--bd-ink2);
 }
+.bd-req {
+  margin-left: -6px;
+  color: var(--bd-danger);
+}
 .bd-field-err {
   margin: 0;
   font-size: 12.5px;
@@ -156,6 +160,17 @@ For commercial licensing, please contact support@quantumnous.com
 .bd-imp-drop.bd-on {
   border-color: var(--bd-accent);
   background: color-mix(in oklab, var(--bd-accent) 5%, transparent);
+}
+.bd-imp-folder {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.bd-imp-folder svg {
+  width: 15px;
+  height: 15px;
 }
 .bd-imp-or {
   font-size: 12px;
@@ -334,4 +349,179 @@ For commercial licensing, please contact support@quantumnous.com
   overflow-wrap: anywhere;
   user-select: text;
   white-space: pre-wrap;
+}
+
+/* a home tool's window (tool-window.tsx) */
+.bd-tw-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bd-tw-t svg {
+  width: 18px;
+  height: 18px;
+}
+.bd-tw-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 96px;
+  padding: 12px;
+  border: 1px dashed var(--bd-bd2);
+  border-radius: 14px;
+}
+.bd-tw-hint {
+  flex-basis: 100%;
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+}
+/* nothing to drop or paste with on a touch screen */
+@media (pointer: coarse) {
+  .bd-tw-hint {
+    display: none;
+  }
+}
+/* a picture picked: its × shows without a hover, to change it */
+.bd-tw-pick .bd-ref-x,
+.bd-sf-pics .bd-ref-x {
+  opacity: 1;
+}
+
+/* 全部项目 (projects-dialog.tsx) */
+.bd-pd-hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 32px;
+}
+.bd-pd-search {
+  width: min(240px, 100%);
+}
+.bd-pd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 14px;
+}
+.bd-pd-new {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  /* as tall as the cards beside it */
+  min-height: 120px;
+  border: 1px dashed var(--bd-bd2);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--bd-ink2);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.bd-pd-new:hover {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-pd-new svg {
+  width: 20px;
+  height: 20px;
+}
+.bd-pd-open {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bd-pd-cover {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--bd-bd);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bd-bubble);
+  color: var(--bd-ink3);
+}
+.bd-pd-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bd-pd-cover svg {
+  width: 22px;
+  height: 22px;
+}
+.bd-pd-card {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.bd-pd-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.bd-pd-in {
+  height: 28px;
+}
+.bd-pd-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--bd-ink3);
+  font-size: 12px;
+}
+.bd-pd-row small {
+  flex: 1;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.bd-pd-act {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.bd-pd-act:hover {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-pd-act svg {
+  width: 14px;
+  height: 14px;
+}
+/* phones: 新建项目 is a short bar on top, the projects below it */
+@media (max-width: 640px) {
+  .bd-pd-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bd-pd-new {
+    grid-column: 1 / -1;
+    grid-auto-flow: column;
+    justify-content: center;
+    min-height: 0;
+    height: 40px;
+  }
+  .bd-pd-new svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+.bd-pd-none {
+  font-size: 13px;
+  color: var(--bd-ink3);
 }

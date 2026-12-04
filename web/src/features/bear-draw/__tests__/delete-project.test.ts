@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { deleteImages } from '@/features/draw/lib/storage'
 import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { readComposerDraft, writeComposerDraft } from '../lib/composer-draft'
 import { deleteProject } from '../lib/engine'
 import { removeProjectRecord } from '../lib/storage'
 import type { Project, Scene } from '../types'
@@ -115,6 +116,18 @@ describe('deleteProject', () => {
       .mocked(deleteImages)
       .mock.calls.flatMap(([ids]) => [...ids])
     expect(dropped).toEqual([])
+  })
+
+  test('what is written in its box goes with it, and stays when it does', async () => {
+    const draft = { v: 1 as const, text: '写了一半', refs: [] }
+    writeComposerDraft('p1', draft)
+    vi.mocked(removeProjectRecord).mockRejectedValueOnce(new Error('aborted'))
+    await deleteProject('p1')
+    expect(readComposerDraft('p1')).toEqual(draft)
+
+    await deleteProject('p1')
+    expect(findProject('p1')).toBeNull()
+    expect(readComposerDraft('p1')).toBeNull()
   })
 
   test('stays deleted when cleaning the pictures fails', async () => {

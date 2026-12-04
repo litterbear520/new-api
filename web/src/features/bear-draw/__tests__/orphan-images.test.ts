@@ -26,12 +26,14 @@ import {
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 import { useDrawStore } from '@/stores/draw-store'
 
+import { writeComposerDraft } from '../lib/composer-draft'
 import {
   ORPHAN_AGE,
   scheduleImageSweep,
   sweepImages,
 } from '../lib/orphan-images'
 import { allProjectRecords } from '../lib/storage'
+import * as liveSweep from './head-orphan-images.fixture'
 
 vi.mock('@/features/draw/lib/storage', async (original) => ({
   ...(await original<typeof import('@/features/draw/lib/storage')>()),
@@ -52,7 +54,7 @@ const deleted = () => [...(vi.mocked(deleteImages).mock.calls[0]?.[0] ?? [])]
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
-  useBearDrawStore.setState({ projects: [], draft: null, brandKit: null })
+  useBearDrawStore.setState({ projects: [], brandKit: null })
   useDrawStore.getState().reset()
 })
 afterEach(() => {
@@ -105,12 +107,36 @@ describe('sweeping pictures nobody uses', () => {
     expect(await sweepImages(1, NOW)).toEqual([])
   })
 
-  test('a picture only this tab’s unsaved draft uses stays', async () => {
+  test('a picture only a project’s box uses stays, for this build and the live one', async () => {
     vi.mocked(storedImageTimes).mockResolvedValue([old('u-draft')])
-    useBearDrawStore.setState({
-      draft: { text: '', refs: [{ id: 'u-draft', w: 1, h: 1 }] },
+    writeComposerDraft('p1', {
+      v: 1,
+      text: '',
+      refs: [{ id: 'u-draft', w: 1, h: 1 }],
     })
     expect(await sweepImages(1, NOW)).toEqual([])
+    expect(await liveSweep.sweepImages(1, NOW)).toEqual([])
+    expect(deleteImages).not.toHaveBeenCalled()
+  })
+
+  test('a picture in a box’s draft that storage refused stays', async () => {
+    vi.mocked(storedImageTimes).mockResolvedValue([old('u-mem')])
+    const setItem = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError')
+      })
+    try {
+      writeComposerDraft('p2', {
+        v: 1,
+        text: '',
+        refs: [{ id: 'u-mem', w: 1, h: 1 }],
+      })
+    } finally {
+      setItem.mockRestore()
+    }
+    expect(await sweepImages(1, NOW)).toEqual([])
+    writeComposerDraft('p2', null)
   })
 
   test('nothing is deleted when a store cannot be read', async () => {

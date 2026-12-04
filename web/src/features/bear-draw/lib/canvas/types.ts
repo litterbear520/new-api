@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { FrameItem, ImageItem, ImageRef, Ratio, Scene } from '../../types'
 import type { TextLine } from '../text-edit'
+import type { HomeToolId, ToolOpening } from './image-tools'
 import type { CanvasLabels } from './labels'
 
 /*
@@ -359,6 +360,12 @@ export type CanvasApi = {
    * on the canvas.
    */
   compare: (a: string, b: string) => boolean
+  /**
+   * Selects picture `id` and opens `tool` on it, as its button does (the
+   * home page's tools): 'wait' while the picture is not read in yet, 'no'
+   * when the tool cannot work on it here.
+   */
+  openTool: (id: string, tool: HomeToolId) => ToolOpening
   closeCompare: () => void
   /**
    * The next finished picture the user clicks (a note asks for it; Esc, a

@@ -57,6 +57,8 @@ function setup(variant: 'home' | 'dock' = 'home') {
 }
 
 beforeEach(() => {
+  // a new tab each time: the home box keeps what was written in this one
+  sessionStorage.clear()
   useBearDrawStore.setState({
     prefs: { ...DEFAULT_PREFS },
     brandKit: null,
@@ -71,7 +73,7 @@ afterEach(() => {
 })
 
 describe('「使用示例」 on the home composer', () => {
-  it('Tab in the empty box moves on to the button and leaves the box empty', async () => {
+  it('without a mouse (touch screens): Tab in the empty box moves on to the button and leaves the box empty', async () => {
     const { box, user } = setup()
     box.focus()
     await user.tab()
@@ -122,5 +124,58 @@ describe('「使用示例」 on the home composer', () => {
   it('is not offered in the composer docked in a project', () => {
     setup('dock')
     expect(screen.queryByRole('button', { name: 'Use example' })).toBeNull()
+  })
+})
+
+describe('Tab takes the example with a mouse (H-03)', () => {
+  /** A mouse or trackpad, still preferring reduced motion as test-setup does. */
+  const mouse = () =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches:
+            query === '(pointer: fine)' ||
+            (query.includes('prefers-reduced-motion') &&
+              !query.includes('no-preference')),
+          media: query,
+          onchange: null,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          dispatchEvent: () => false,
+        }) as MediaQueryList
+    )
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('the empty box takes the example and its skill, and keeps the focus', async () => {
+    mouse()
+    const { box, user } = setup()
+    box.focus()
+    await user.tab()
+    expect(box).toHaveValue(FIRST)
+    expect(document.activeElement).toBe(box)
+    expect(
+      screen.getByRole('button', { name: 'Remove this skill' })
+    ).toBeTruthy()
+  })
+
+  it('with text in the box, Tab moves on as usual', async () => {
+    mouse()
+    const { box, user } = setup()
+    await user.type(box, 'a')
+    await user.tab()
+    expect(box).toHaveValue('a')
+    expect(document.activeElement).not.toBe(box)
+  })
+
+  it('the composer docked in a project has no example: Tab moves on', async () => {
+    mouse()
+    const { box, user } = setup('dock')
+    box.focus()
+    await user.tab()
+    expect(box).toHaveValue('')
+    expect(document.activeElement).not.toBe(box)
   })
 })

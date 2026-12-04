@@ -23,14 +23,18 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { ResumeStrip } from '../components/home/resume-strip'
 import type { Project } from '../types'
+import { fakeIdb } from './fake-idb'
+
+// deleting a project removes its stored record
+vi.stubGlobal('indexedDB', fakeIdb().indexedDB)
 
 const project = (n: number): Project => ({
   id: `p${n}`,
@@ -66,7 +70,7 @@ afterEach(() => {
 })
 
 describe('继续上次', () => {
-  it('shows the three latest projects and the rest in 「全部」', async () => {
+  it('shows the three latest projects; 「全部」 opens every project in a window', async () => {
     const user = userEvent.setup()
     const router = renderStrip(5)
 
@@ -80,88 +84,68 @@ describe('继续上次', () => {
     ])
 
     await user.click(screen.getByRole('button', { name: /All 5/ }))
-    const rows = await screen.findAllByRole('menuitem', { name: /^项目 \d/ })
-    expect(rows).toHaveLength(5)
-    expect(
-      screen.getAllByRole('menuitem', { name: /^Delete project/ })
-    ).toHaveLength(5)
-    await user.click(rows[4])
-    expect(router.state.location.search).toEqual({ p: 'p5' })
-  })
-
-  it('deletes a project from 「全部」 on the second press and stays open', async () => {
-    const user = userEvent.setup()
-    const router = renderStrip(5)
-    await user.click(await screen.findByRole('button', { name: /All 5/ }))
-
-    await user.click(
-      await screen.findByRole('menuitem', { name: 'Delete project “项目 5”' })
-    )
-    // the first press only arms the button
-    expect(useBearDrawStore.getState().projects).toHaveLength(5)
-    const confirm = screen.getByRole('menuitem', {
-      name: 'Confirm deleting “项目 5”',
-    })
-    expect(confirm.textContent).toContain('Confirm delete')
-
-    await user.click(confirm)
-    expect(useBearDrawStore.getState().projects.map((p) => p.id)).toEqual([
-      'p1',
-      'p2',
-      'p3',
-      'p4',
-    ])
-    // still in the menu, still on the home page
-    expect(screen.getByRole('menu')).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: /项目 5/ })).toBeNull()
-    expect(router.state.location.search).toEqual({})
-
-    // down to three: 「全部」 stays, also after closing and reopening
-    await user.keyboard('{Escape}')
-    await user.click(screen.getByRole('button', { name: /All 4/ }))
-    await user.click(
-      await screen.findByRole('menuitem', { name: 'Delete project “项目 4”' })
-    )
-    await user.click(
-      screen.getByRole('menuitem', { name: 'Confirm deleting “项目 4”' })
-    )
-    expect(useBearDrawStore.getState().projects).toHaveLength(3)
-    expect(screen.getByRole('menu')).toBeTruthy()
-    await user.keyboard('{Escape}')
-    expect(await screen.findByRole('button', { name: /All 3/ })).toBeTruthy()
-  })
-
-  it('disarms the delete button when the pointer moves to another row', async () => {
-    const user = userEvent.setup()
-    renderStrip(5)
-    await user.click(await screen.findByRole('button', { name: /All 5/ }))
-    await user.click(
-      await screen.findByRole('menuitem', { name: 'Delete project “项目 2”' })
-    )
-    expect(
-      screen.getByRole('menuitem', { name: 'Confirm deleting “项目 2”' })
-    ).toBeTruthy()
-
-    await user.hover(screen.getByRole('menuitem', { name: /^项目 3/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'All projects' })
+    const cards = within(dialog).getAllByRole('button', { name: /^Open “/ })
+    expect(cards).toHaveLength(5)
+    await user.click(cards[4])
     await waitFor(() =>
-      expect(
-        screen.getByRole('menuitem', { name: 'Delete project “项目 2”' })
-      ).toBeTruthy()
+      expect(router.state.location.search).toEqual({ p: 'p5' })
     )
-    expect(useBearDrawStore.getState().projects).toHaveLength(5)
   })
 
-  it.each([1, 2, 3])(
-    'offers 「全部」 with its delete buttons for %i projects too',
-    async (count) => {
-      const user = userEvent.setup()
-      renderStrip(count)
-      await user.click(
-        await screen.findByRole('button', { name: `All ${count}` })
-      )
-      expect(
-        await screen.findAllByRole('menuitem', { name: /^Delete project/ })
-      ).toHaveLength(count)
-    }
-  )
+  it('「···」 renames a project in place', async () => {
+    const user = userEvent.setup()
+    renderStrip(3)
+    await user.click(
+      await screen.findByRole('button', { name: 'Actions for “项目 2”' })
+    )
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    const field = await screen.findByRole('textbox', { name: 'Project name' })
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    await user.clear(field)
+    await user.type(field, '新名字{Enter}')
+    expect(useBearDrawStore.getState().projects.map((p) => p.title)).toContain(
+      '新名字'
+    )
+  })
+
+  it('「···」 deletes a project after asking; the next one takes the focus', async () => {
+    const user = userEvent.setup()
+    renderStrip(4)
+    await user.click(
+      await screen.findByRole('button', { name: 'Actions for “项目 1”' })
+    )
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Delete “项目 1”?',
+    })
+    expect(useBearDrawStore.getState().projects).toHaveLength(4)
+    await user.click(within(ask).getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(useBearDrawStore.getState().projects.map((p) => p.id)).toEqual([
+        'p2',
+        'p3',
+        'p4',
+      ])
+    )
+    const nav = screen.getByRole('navigation', { name: 'Recent projects' })
+    await waitFor(() =>
+      expect(document.activeElement).toBe(nav.querySelector('a'))
+    )
+    expect(nav.querySelector('a')?.textContent).toContain('项目 2')
+  })
+
+  it.each([1, 2, 3])('offers 「全部」 for %i projects too', async (count) => {
+    const user = userEvent.setup()
+    renderStrip(count)
+    await user.click(
+      await screen.findByRole('button', { name: `All ${count}` })
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'All projects',
+    })
+    expect(
+      within(dialog).getAllByRole('button', { name: /^Delete project/ })
+    ).toHaveLength(count)
+  })
 })

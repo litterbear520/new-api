@@ -30,11 +30,33 @@ const MAX_CHARS = 200_000
 /** A UTF-8 character takes up to 4 bytes: a bigger file is too long for sure. */
 export const MAX_FILE_BYTES = MAX_CHARS * 4
 export const TOO_LARGE = 'Not a SKILL.md: the file is larger than 200 KB'
+export const NOT_ONE_SKILL =
+  'Pick a folder or ZIP with exactly one SKILL.md in it'
+/** The ZIP reader's (lib/skill-zip.ts) errors, here so it loads only with a ZIP. */
+export const BAD_ZIP = 'This ZIP could not be read'
+export const ZIP_METHOD =
+  'This ZIP is packed in a way that cannot be read here; pick its folder instead'
 const NAME_MAX = 40
 const TAGLINE_MAX = 30
 const DESCRIPTION_MAX = 200
 /** File names that say nothing about the skill. */
 const GENERIC_FILE = /^(skill|readme|index)$/i
+
+/**
+ * The one SKILL.md among the paths of a folder or a ZIP (S-23); macOS's
+ * __MACOSX copies do not count. Throws NOT_ONE_SKILL when there is none or
+ * more than one.
+ */
+export function skillMdPath(paths: readonly string[]): string {
+  const found = paths.filter((p) => {
+    const parts = p.split('/')
+    return (
+      /^skill\.md$/i.test(parts.at(-1) ?? '') && !parts.includes('__MACOSX')
+    )
+  })
+  if (found.length !== 1) throw new Error(NOT_ONE_SKILL)
+  return found[0]
+}
 
 function cut(text: string, max: number): string {
   const chars = [...text]

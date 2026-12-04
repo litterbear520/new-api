@@ -20,6 +20,7 @@ import type { TFunction } from 'i18next'
 
 import { IMAGE_MODEL_META } from '../../constants'
 import type { CanvasLabels } from '../../lib/canvas/labels'
+import { toolNames, toolPrompts } from '../../lib/tool-words'
 
 /** The canvas's UI text in the current language. */
 export function canvasLabels(t: TFunction): CanvasLabels {
@@ -187,44 +188,8 @@ export function canvasLabels(t: TFunction): CanvasLabels {
     divider: t('Compare divider'),
     compareView: t('Compare view'),
     quickEdit: t('Quick edit'),
-    toolNames: {
-      upscale: t('Make sharper'),
-      removeBg: t('Remove background'),
-      splitLayers: t('Split into layers'),
-      expand: t('Expand and change ratio'),
-      erase: t('Smart erase'),
-      crop: t('Crop'),
-      adjust: t('Adjust colors'),
-      angles: t('Multiple angles'),
-      vectorize: t('Vectorize'),
-      editText: t('Change text in picture'),
-      transform: t('Flip and rotate'),
-      moveObject: t('Move an element'),
-      mockup: t('Real-object mockup'),
-    },
-    toolPrompts: {
-      upscale: t(
-        'Make this picture sharper; keep the composition, text and subject as they are.'
-      ),
-      removeBg: t(
-        'Remove the background of this picture; keep only the subject, with the details of its edges, on a transparent background.'
-      ),
-      expand: t(
-        'Expand this picture to a new ratio; keep the subject and let the background go on naturally. New ratio:'
-      ),
-      erase: t(
-        'Remove these things from the picture and fill in the background to match what is around them. To remove:'
-      ),
-      angles: t(
-        'Keep the subject’s design, colors and details, and show it from another angle. New angle:'
-      ),
-      moveObject: t(
-        'Move this thing in the picture to a new place; keep the rest as it is and fill in the background where it was. What to move, and where:'
-      ),
-      mockup: t(
-        'Put this design on a real object; keep the details of the pattern, and match the object’s perspective, material and light. The object:'
-      ),
-    },
+    toolNames: toolNames(t),
+    toolPrompts: toolPrompts(t),
     editTextTip: t(
       'Change text in picture · reads the text first (small chat fee), then draws a new picture'
     ),

@@ -28,7 +28,7 @@ import type {
   TextItem,
 } from '../../types'
 import type { Pool } from './dom'
-import type { ToolPrefs } from './image-tools'
+import type { HomeToolId, ToolOpening, ToolPrefs } from './image-tools'
 import type { CanvasLabels } from './labels'
 import type {
   ActionPayload,
@@ -660,6 +660,8 @@ export type Fx = {
   endPicture: () => void
   /** Ends the picture tool open when it no longer fits the canvas. */
   checkPicture: () => void
+  /** Opens a tool on a picture from outside the canvas (CanvasApi.openTool). */
+  openTool: (id: string, tool: HomeToolId) => ToolOpening
 }
 
 /**

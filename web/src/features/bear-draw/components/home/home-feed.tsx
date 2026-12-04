@@ -26,12 +26,11 @@ import {
   Pencil,
   Sparkles,
 } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-import type { GalleryItem } from '../../data/gallery'
 import type { Skill } from '../../types'
 import { openDialog } from '../dialogs/dialog-bus'
 import { GalleryPanel } from '../gallery/gallery-section'
@@ -47,16 +46,24 @@ const feedTab = (v: unknown): FeedTab =>
 let lastTab: FeedTab = 'ideas'
 
 type HomeFeedProps = {
-  onUse: (item: GalleryItem) => void
+  /** An idea whose window is open (`?idea=`): the 创意 tab shows. */
+  idea?: string
   onOpenSkill: (skill: Skill) => void
-  onAddSkill: (skill: Skill) => void
+  onTrySkill: (skill: Skill) => void
 }
 
 /** 创意 | 技能 | 我的素材 under the hero; the tab bar goes up with the wall. */
 export function HomeFeed(props: HomeFeedProps) {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<FeedTab>(lastTab)
+  const { idea } = props
+  const [tab, setTab] = useState<FeedTab>(idea ? 'ideas' : lastTab)
   const ref = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!idea) return
+    lastTab = 'ideas'
+    setTab('ideas')
+  }, [idea])
 
   const pick = useCallback((next: FeedTab) => {
     lastTab = next
@@ -102,7 +109,7 @@ export function HomeFeed(props: HomeFeedProps) {
           </TabsList>
         </div>
         <TabsContent value='ideas' className='bd-tabpanel'>
-          <GalleryPanel onUse={props.onUse} />
+          <GalleryPanel idea={idea} />
         </TabsContent>
         <TabsContent value='skills' className='bd-tabpanel'>
           <div className='bd-feed-acts'>
@@ -131,7 +138,7 @@ export function HomeFeed(props: HomeFeedProps) {
               <ChevronRight aria-hidden='true' />
             </Link>
           </div>
-          <SkillsPanel onOpen={props.onOpenSkill} onAdd={props.onAddSkill} />
+          <SkillsPanel onOpen={props.onOpenSkill} onTry={props.onTrySkill} />
         </TabsContent>
         {/* L-24: what it is and the way there; the library is not read here. */}
         <TabsContent value='assets' className='bd-tabpanel'>

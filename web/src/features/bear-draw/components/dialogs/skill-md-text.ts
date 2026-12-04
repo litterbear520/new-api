@@ -16,12 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { parseFrontmatter } from '../../lib/skill-text'
+import {
+  parseFrontmatter,
+  SKILL_NOTE_KEYS,
+  type SkillNoteKey,
+} from '../../lib/skill-text'
 
 /*
  * A skill written in the 「新建技能」 dialog is saved as a SKILL.md: YAML
- * front matter with name and description, then the instructions. Same
- * format as Claude Code and Codex skills, so it can be taken elsewhere.
+ * front matter with name and description (and, when given, 使用场景,
+ * 如何使用 and 输出内容 as scenario, usage and output), then the
+ * instructions. Same format as Claude Code and Codex skills, so it can be
+ * taken elsewhere; the planner reads the whole text.
  */
 
 /** One-line YAML scalar, quoted only when YAML would misread it. */
@@ -38,7 +44,7 @@ export function yamlValue(value: string): string {
   return JSON.stringify(v)
 }
 
-export type SkillDraft = {
+export type SkillDraft = Partial<Record<SkillNoteKey, string>> & {
   name: string
   description: string
   instructions: string
@@ -51,6 +57,10 @@ export function buildSkillMd(draft: SkillDraft): string {
     '---',
     `name: ${yamlValue(draft.name)}`,
     `description: ${yamlValue(draft.description)}`,
+    ...SKILL_NOTE_KEYS.flatMap((key) => {
+      const value = draft[key]?.trim()
+      return value ? [`${key}: ${yamlValue(value)}`] : []
+    }),
     '---',
     '',
     body,

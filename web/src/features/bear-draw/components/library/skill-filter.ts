@@ -16,11 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { Skill } from '../../types'
+import { SKILL_CATEGORIES } from '../../data/skills'
+import type { Ratio, Skill } from '../../types'
 
 /*
  * The skills page keeps one search param, `tab`: empty for everything, a
- * category id (ecom, brand…) for one category, `fav` or `mine`.
+ * category id (ecom, brand…) for one category, `fav` or `mine`; and `q`,
+ * what is searched for. The 筛选 choices live in the page only.
  */
 
 export type LibraryTab = 'explore' | 'fav' | 'mine'
@@ -38,12 +40,53 @@ export function libraryCategory(
   return tab && categories.includes(tab) ? tab : 'all'
 }
 
-export type SkillFilter = {
+/** 画幅: the frames a skill's deliverables come in. */
+export type SkillShape = 'square' | 'portrait' | 'landscape'
+
+export const SKILL_SHAPES: readonly SkillShape[] = [
+  'square',
+  'portrait',
+  'landscape',
+]
+
+/** 筛选 (S-04): any of the picks within a group, every group at once. */
+export type SkillPicks = {
+  platforms: readonly string[]
+  shapes: readonly SkillShape[]
+}
+
+export const NO_PICKS: SkillPicks = { platforms: [], shapes: [] }
+
+export const pickCount = (p: SkillPicks): number =>
+  p.platforms.length + p.shapes.length
+
+export type SkillFilter = SkillPicks & {
   tab: LibraryTab
   category: string
   query: string
   favorites: readonly string[]
 }
+
+function shapeOf(ratio: Ratio): SkillShape | null {
+  const [w, h] = ratio.split(':').map(Number)
+  if (!(w > 0 && h > 0)) return null
+  if (w === h) return 'square'
+  return w < h ? 'portrait' : 'landscape'
+}
+
+/** The frames of a skill's deliverables; none for skills without them. */
+export function skillShapes(skill: Skill): SkillShape[] {
+  const shapes = new Set(skill.deliverables.map((d) => shapeOf(d.ratio)))
+  return SKILL_SHAPES.filter((s) => shapes.has(s))
+}
+
+/** Every platform the skills name, in the order they first come. */
+export function skillPlatforms(skills: readonly Skill[]): string[] {
+  return [...new Set(skills.flatMap((s) => s.platforms))]
+}
+
+const categoryName = (id: string) =>
+  SKILL_CATEGORIES.find((c) => c.id === id)?.name ?? ''
 
 function matches(skill: Skill, query: string): boolean {
   const hay = [
@@ -51,10 +94,25 @@ function matches(skill: Skill, query: string): boolean {
     skill.tagline,
     skill.description,
     skill.platforms.join(' '),
+    categoryName(skill.category),
   ]
     .join(' ')
     .toLowerCase()
   return hay.includes(query.toLowerCase())
+}
+
+function picked(skill: Skill, p: SkillPicks): boolean {
+  if (
+    p.platforms.length &&
+    !skill.platforms.some((x) => p.platforms.includes(x))
+  ) {
+    return false
+  }
+  if (p.shapes.length) {
+    const shapes = skillShapes(skill)
+    if (!p.shapes.some((s) => shapes.includes(s))) return false
+  }
+  return true
 }
 
 export function filterSkills(
@@ -73,5 +131,5 @@ export function filterSkills(
     }
   }
   const q = filter.query.trim()
-  return q ? list.filter((s) => matches(s, q)) : list
+  return list.filter((s) => picked(s, filter) && (!q || matches(s, q)))
 }

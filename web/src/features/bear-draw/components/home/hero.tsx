@@ -26,6 +26,7 @@ import type { Skill } from '../../types'
 import { HelpRow } from './help-row'
 import { dayPart } from './home-text'
 import { ResumeStrip } from './resume-strip'
+import { ToolRow } from './tool-row'
 
 function useGreeting(): string {
   const { t } = useTranslation()
@@ -60,9 +61,9 @@ type HeroProps = {
 }
 
 /**
- * Greeting, the composer, and under it two rows in Lovart's order: what the
- * bear can make, and the recent projects (labels in one column, buttons
- * starting on one line).
+ * Greeting, the composer, and under it rows in Lovart's order: what the
+ * bear can make, the recent projects and the picture tools (labels in one
+ * column, buttons starting on one line).
  */
 export function Hero(props: HeroProps) {
   const { t } = useTranslation()
@@ -79,6 +80,7 @@ export function Hero(props: HeroProps) {
       <div className='bd-rows'>
         <HelpRow onPick={props.onPick} />
         <ResumeStrip onEmptied={props.onProjectsGone} />
+        <ToolRow />
       </div>
     </section>
   )

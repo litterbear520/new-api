@@ -25,10 +25,12 @@ import {
 } from 'react'
 
 import { sentPromptOf } from '../../lib/pictures'
+import { canvasHandle, type CanvasViewHandle } from './canvas-handle'
 import { SaveSheet } from './save-sheet'
 import { type CanvasViewProps, useCanvasView } from './use-canvas-view'
 
 export type { CanvasViewProps } from './use-canvas-view'
+export type { CanvasViewHandle } from './canvas-handle'
 
 // Loaded the first time a panel opens: most visits never open one.
 const CanvasPanel = lazy(() => import('./canvas-panels'))
@@ -41,17 +43,6 @@ const ImageGenerator = lazy(() => import('./image-generator'))
 // Loaded the first time 我的素材 opens (with 我的素材's picker).
 const CanvasAssets = lazy(() => import('../assets/canvas-assets'))
 
-export type CanvasViewHandle = {
-  /** Moves the camera to these frames or pictures and selects them. */
-  focus: (ids: string[]) => void
-  fit: () => void
-  /**
-   * Opens 对比 on two pictures (once their files are read); false while
-   * either is not there or not finished.
-   */
-  compare: (a: string, b: string) => boolean
-}
-
 /**
  * The project's infinite canvas (lib/canvas) inside React: it shows the
  * project's scene, 「点阵显影」 while pictures draw, and writes the user's
@@ -61,20 +52,9 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(
   function CanvasView(props, ref) {
     const view = useCanvasView(props)
 
-    useImperativeHandle(
-      ref,
-      () => ({
-        focus: (ids) => {
-          const cv = view.cvRef.current
-          if (!cv || !ids.length) return
-          cv.focus(ids, { animate: true })
-          cv.select(ids)
-        },
-        fit: () => view.cvRef.current?.fit(),
-        compare: (a, b) => view.cvRef.current?.compare(a, b) ?? false,
-      }),
-      [view.cvRef]
-    )
+    useImperativeHandle(ref, () => canvasHandle(() => view.cvRef.current), [
+      view.cvRef,
+    ])
 
     const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
       const files = [...(e.currentTarget.files ?? [])]

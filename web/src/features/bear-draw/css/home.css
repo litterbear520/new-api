@@ -350,6 +350,82 @@ For commercial licensing, please contact support@quantumnous.com
   height: 14px;
 }
 
+/* 继续上次: each project's 「···」 */
+.bd-resume-c {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.bd-resume-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bd-ink3);
+  cursor: pointer;
+}
+.bd-resume-more:hover,
+.bd-resume-more[data-popup-open] {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-resume-more svg {
+  width: 15px;
+  height: 15px;
+}
+.bd-resume-in {
+  width: 200px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+/* 小熊帮你做: a category's popover of starter lines */
+.bd-cat-pop {
+  width: min(420px, calc(100vw - 32px));
+  padding: 10px 8px 8px;
+  border-radius: 16px;
+  background: var(--bd-s1);
+  color: var(--bd-ink);
+}
+.bd-cat-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 10px;
+}
+.bd-cat-t {
+  font-size: 14px;
+  font-weight: 600;
+}
+.bd-cat-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bd-ink3);
+  cursor: pointer;
+}
+.bd-cat-x:hover {
+  background: var(--bd-hov);
+  color: var(--bd-ink);
+}
+.bd-cat-x svg {
+  width: 15px;
+  height: 15px;
+}
+.bd-cat-pop .bd-starters {
+  margin-left: 0;
+}
+
 /* ---------- sections ---------- */
 .bd-sec {
   max-width: 1240px;
@@ -658,13 +734,24 @@ For commercial licensing, please contact support@quantumnous.com
   position: absolute;
   right: 10px;
   top: 10px;
-  color: #f5c451;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgb(0 0 0 / 0.45);
+  opacity: 0;
+  transition: opacity 0.18s;
 }
 .bd-sc-fav svg {
-  width: 14px;
-  height: 14px;
-  fill: currentColor;
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+  width: 15px;
+  height: 15px;
+}
+/* a kept skill shows it, not only on hover */
+.bd-sc-fav[aria-pressed='true'] {
+  opacity: 1;
 }
 .bd-sc-add {
   position: absolute;
@@ -711,13 +798,14 @@ For commercial licensing, please contact support@quantumnous.com
   width: 14px;
   height: 14px;
 }
-.bd-sc:hover :is(.bd-sc-add, .bd-sc-del),
-.bd-sc:focus-within :is(.bd-sc-add, .bd-sc-del) {
+.bd-sc:hover :is(.bd-sc-add, .bd-sc-del, .bd-sc-fav),
+.bd-sc:focus-within :is(.bd-sc-add, .bd-sc-del, .bd-sc-fav) {
   opacity: 1;
   transform: none;
 }
 @media (hover: none) {
-  .bd-sc-del {
+  .bd-sc-del,
+  .bd-sc-fav {
     opacity: 1;
   }
 }
@@ -928,6 +1016,15 @@ For commercial licensing, please contact support@quantumnous.com
   .bd-resume-i {
     flex: none;
     max-width: 220px;
+  }
+  /* a project and its 「···」 keep their width; the row scrolls instead */
+  .bd-resume-c {
+    flex: none;
+  }
+  /* the row fades out at the right edge: there is more to scroll to */
+  .bd-row-tools .bd-row-items {
+    padding-right: 40px;
+    mask-image: linear-gradient(to left, transparent, #000 32px);
   }
   .bd-greet {
     font-size: 30px;

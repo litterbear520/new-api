@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, test } from 'vitest'
 
+import { buildSkillMd } from '../components/dialogs/skill-md-text'
 import { LICENSE_FILES, SKILL_CREDITS } from '../data/credits'
 import { SKILLS } from '../data/skills'
 import {
@@ -112,5 +113,61 @@ describe('parseFrontmatter', () => {
     expect(parseFrontmatter('---\nname: x\nno end')).toEqual({
       body: '---\nname: x\nno end',
     })
+  })
+})
+
+describe('parseFrontmatter: a skill’s own notes (S-19)', () => {
+  test('reads scenario, usage and output', () => {
+    const fm = parseFrontmatter(
+      "---\nname: 上新海报\ndescription: 做海报\nscenario: '店里上新: 大促前'\nusage: 发商品照片\noutput: 一张主图\n---\n\n正文"
+    )
+    expect(fm).toEqual({
+      name: '上新海报',
+      description: '做海报',
+      scenario: '店里上新: 大促前',
+      usage: '发商品照片',
+      output: '一张主图',
+      body: '正文',
+    })
+  })
+
+  test('a SKILL.md without them reads as before', () => {
+    expect(
+      parseFrontmatter('---\nname: my-poster\nmetadata:\n  usage: x\n---\nbody')
+    ).toEqual({ name: 'my-poster', body: 'body' })
+  })
+})
+
+describe('新建技能 written, then read back', () => {
+  test.each([
+    String.raw`it's at: C:\new\folder`,
+    String.raw`Don't: 把图放进 D:\new\图`,
+    `say "hi": it's ok`,
+    '- 第一步：上传 #1',
+    `'quoted' start`,
+    'ends with colon:',
+    String.raw`"a\b"`,
+    String.raw`a \u0041 \x41: it's`,
+    '😀: it’s fine',
+  ])('every field reads back as written: %s', (value) => {
+    const md = buildSkillMd({
+      name: value,
+      description: value,
+      instructions: 'do it',
+      scenario: value,
+      usage: value,
+      output: value,
+    })
+    const fm = parseFrontmatter(md)
+    expect([fm.name, fm.description, fm.scenario, fm.usage, fm.output]).toEqual(
+      Array(5).fill(value)
+    )
+  })
+
+  test('a "…" value from elsewhere: its escapes read once, left to right', () => {
+    const fm = parseFrontmatter(
+      '---\nname: x\ndescription: "a\\\\nb \\u4e2d \\"q\\" \\tc"\n---\nbody'
+    )
+    expect(fm.description).toBe('a\\nb 中 "q" \tc')
   })
 })

@@ -16,14 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { describe, expect, it } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 
+import { HelpRow } from '../components/home/help-row'
 import {
   categoryStarters,
   dayPart,
   keyed,
   stripSkillPrefix,
 } from '../components/home/home-text'
+import { SKILL_CATEGORIES, SKILLS } from '../data/skills'
 import type { Skill } from '../types'
 
 const skill = (id: string, category: Skill['category'], starter?: string) =>
@@ -99,5 +103,40 @@ describe('keyed', () => {
       'a#2',
       'a#3',
     ])
+  })
+})
+
+describe('a category’s popover (H-06, H-07, P-04)', () => {
+  const [first] = SKILL_CATEGORIES
+
+  it('opens on the pill with the category’s name and three starters; Esc closes it and the pill has the focus again', async () => {
+    const user = userEvent.setup()
+    render(<HelpRow onPick={vi.fn()} />)
+    const pill = screen.getByRole('button', { name: first.name })
+    await user.click(pill)
+    const pop = await screen.findByRole('dialog', { name: first.name })
+    const lines = categoryStarters(SKILLS, first.id)
+    expect(within(pop).getAllByRole('button', { name: /^Use/ })).toHaveLength(
+      lines.length
+    )
+    // no 返回 any more: × closes it
+    expect(within(pop).queryByRole('button', { name: 'Back' })).toBeNull()
+    expect(within(pop).getByRole('button', { name: 'Close' })).toBeTruthy()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(pill)
+  })
+
+  it('a starter picked goes to the composer and the popover closes', async () => {
+    const user = userEvent.setup()
+    const onPick = vi.fn()
+    render(<HelpRow onPick={onPick} />)
+    await user.click(screen.getByRole('button', { name: first.name }))
+    const pop = await screen.findByRole('dialog', { name: first.name })
+    const [line] = categoryStarters(SKILLS, first.id)
+    await user.click(within(pop).getAllByRole('button', { name: /^Use/ })[0])
+    expect(onPick).toHaveBeenCalledWith(line.skill, line.text)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

@@ -58,8 +58,12 @@ export function dosDateTime(d: Date): { time: number; date: number } {
   }
 }
 
-/** A safe entry name: forward slashes, no leading slash or ../ parts. */
-function entryName(name: string): string {
+/**
+ * A safe entry name: forward slashes, no leading slash, ./ or ../ parts.
+ * Also how a read ZIP's names are compared (lib/skill-zip.ts): some
+ * Windows tools write demo\SKILL.md, `zip -r x.zip .` writes ./SKILL.md.
+ */
+export function entryName(name: string): string {
   return name
     .replaceAll('\\', '/')
     .split('/')

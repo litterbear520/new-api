@@ -24,7 +24,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -37,59 +37,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { useBearDrawStore } from '@/stores/bear-draw-store'
 
 import { deleteProject, renameProject } from '../../lib/engine'
 import type { Project } from '../../types'
 import { ProjectMenuRow } from './project-menu-row'
+import { RenameField } from './rename-field'
 import { useProjectNav } from './use-project-nav'
-
-/** The title, edited in place: Enter or leaving the field keeps it, Esc drops it. */
-function RenameField(props: {
-  value: string
-  onDone: (title: string | null) => void
-}) {
-  const { t } = useTranslation()
-  const [value, setValue] = useState(props.value)
-  const ref = useRef<HTMLInputElement>(null)
-  const done = useRef(false)
-  useEffect(() => {
-    // after the menu has closed and handed the focus back
-    const id = requestAnimationFrame(() => {
-      ref.current?.focus()
-      ref.current?.select()
-    })
-    return () => cancelAnimationFrame(id)
-  }, [])
-  const finish = (title: string | null) => {
-    if (done.current) return
-    done.current = true
-    props.onDone(title)
-  }
-  return (
-    <Input
-      ref={ref}
-      className='bd-ptitle-in'
-      value={value}
-      maxLength={40}
-      aria-label={t('Project name')}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => finish(value)}
-      onKeyDown={(e) => {
-        // Enter picks a candidate and Esc drops it while an input method is composing
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          finish(value)
-        } else if (e.key === 'Escape') {
-          e.preventDefault()
-          finish(null)
-        }
-      }}
-    />
-  )
-}
 
 /**
  * The project title and its menu: rename, a new project, 我的素材, the recent

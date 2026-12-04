@@ -16,10 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Image as ImageIcon, Plus, Star, Trash2, User } from 'lucide-react'
+import {
+  Bookmark,
+  Image as ImageIcon,
+  Sparkles,
+  Trash2,
+  User,
+} from 'lucide-react'
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useBearDrawStore } from '@/stores/bear-draw-store'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import type { Skill } from '../../types'
@@ -28,9 +35,9 @@ import { repoName } from './skill-display'
 
 type SkillCardProps = {
   skill: Skill
-  favorite: boolean
   onOpen: (skill: Skill) => void
-  onAdd: (skill: Skill) => void
+  /** 试用此技能: a project with this skill in its box. */
+  onTry: (skill: Skill) => void
   /** Only the user's own skills can be deleted. */
   onDelete?: (skill: Skill) => void
 }
@@ -40,6 +47,8 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
   const { t } = useTranslation()
   const logo = useSystemConfigStore((s) => s.config.logo)
   const s = props.skill
+  const saved = useBearDrawStore((st) => st.favorites.includes(s.id))
+  const toggleFavorite = useBearDrawStore((st) => st.toggleFavorite)
   const cover = s.covers[0]
   const source = s.sources[0]
 
@@ -63,20 +72,23 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
         <span className='bd-sc-badge' aria-hidden='true'>
           <ImageIcon />
         </span>
-        {props.favorite && (
-          <span className='bd-sc-fav' title={t('In your favourites')}>
-            <Star aria-hidden='true' />
-            <span className='bd-sr'>{t('In your favourites')}</span>
-          </span>
-        )}
+        <button
+          type='button'
+          className='bd-sc-fav'
+          aria-label={t('Favourite “{{name}}”', { name: s.name })}
+          aria-pressed={saved}
+          onClick={() => toggleFavorite(s.id)}
+        >
+          <Bookmark aria-hidden='true' fill={saved ? 'currentColor' : 'none'} />
+        </button>
         <button
           type='button'
           className='bd-sc-add'
-          aria-label={t('Add “{{name}}” to the chat', { name: s.name })}
-          onClick={() => props.onAdd(s)}
+          aria-label={t('Try “{{name}}”', { name: s.name })}
+          onClick={() => props.onTry(s)}
         >
-          <Plus aria-hidden='true' />
-          {t('Add to the chat')}
+          <Sparkles aria-hidden='true' />
+          {t('Try this skill')}
         </button>
         {props.onDelete && (
           <button

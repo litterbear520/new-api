@@ -17,123 +17,87 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { CornerDownRight } from 'lucide-react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-} from '@/components/ui/carousel'
-
+import { parseFrontmatter, type SkillNoteKey } from '../../lib/skill-text'
 import type { Skill } from '../../types'
 import { keyed } from '../home/home-text'
-import { CoverArt } from './cover-art'
 
-/** Sample pictures of the skill, swipeable; generated art when there are none. */
-export function SkillCovers(props: { skill: Skill }) {
-  const covers = props.skill.covers
-  if (!covers.length) {
-    return (
-      <div className='bd-sd-art'>
-        <CoverArt skill={props.skill} />
-      </div>
-    )
-  }
-  return (
-    <Carousel opts={{ align: 'start' }} className='bd-sd-gal'>
-      <CarouselContent>
-        {covers.map((src) => (
-          <CarouselItem key={src} className='bd-sd-slide'>
-            <figure>
-              <img src={src} alt='' loading='lazy' decoding='async' />
-            </figure>
-          </CarouselItem>
-        ))}
-      </CarouselContent>
-      {covers.length > 1 && (
-        <>
-          <CarouselPrevious className='bd-sd-nav bd-sd-prev' />
-          <CarouselNext className='bd-sd-nav bd-sd-next' />
-        </>
-      )}
-    </Carousel>
-  )
-}
+/*
+ * The parts of a skill's page under its form: 可以这样说, the platform
+ * tags, and what a skill of the user's own says about itself.
+ */
 
-type ColumnsProps = {
+/** 可以这样说: a line is sent with the form's answers (without the prefix). */
+export function SkillStarters(props: {
   skill: Skill
-  /** A starter line was picked (without the 用「技能」 prefix). */
-  onStarter: (text: string) => void
+  disabled: boolean
+  onPick: (text: string) => void
+}) {
+  const { t } = useTranslation()
+  const starters = keyed(props.skill.starters)
+  if (!starters.length) return null
+  return (
+    <section className='bd-sp-sec'>
+      <h2>{t('You can say')}</h2>
+      <div className='bd-sd-st'>
+        {starters.map((x) => (
+          <button
+            key={x.key}
+            type='button'
+            disabled={props.disabled}
+            onClick={() => props.onPick(x.text)}
+          >
+            <CornerDownRight aria-hidden='true' />
+            {x.text}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
 }
 
-/** What the skill delivers, what it asks first, and lines to start with. */
-export function SkillColumns(props: ColumnsProps) {
+/** The platforms the skill is made for (S-18). */
+export function SkillTags(props: { skill: Skill }) {
   const { t } = useTranslation()
-  const s = props.skill
-  const deliverables = keyed(s.deliverables.map((d) => d.label)).map(
-    (k, i) => ({ key: k.key, d: s.deliverables[i] })
-  )
-  const questions = keyed(s.questions.map((q) => q.q)).map((k, i) => ({
-    key: k.key,
-    q: s.questions[i],
-  }))
-  const starters = keyed(s.starters)
-
+  const platforms = props.skill.platforms
+  if (!platforms.length) return null
   return (
-    <div className='bd-sd-cols'>
-      <div>
-        <h3>{t('What it delivers')}</h3>
-        {deliverables.length ? (
-          <ol className='bd-sd-del'>
-            {deliverables.map((x, i) => (
-              <li key={x.key}>
-                <span className='bd-sd-n' aria-hidden='true'>
-                  {i + 1}
-                </span>
-                <b>{x.d.label}</b>
-                <span>{[x.d.size, x.d.ratio].filter(Boolean).join(' · ')}</span>
-                {x.d.note ? <em>{x.d.note}</em> : null}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className='bd-muted'>{t('Decided in the chat, case by case.')}</p>
-        )}
-      </div>
-      <div>
-        {questions.length > 0 && (
-          <>
-            <h3>{t('What it asks you first')}</h3>
-            <ul className='bd-sd-q'>
-              {questions.map((x) => (
-                <li key={x.key}>
-                  {x.q.q}
-                  <span>{x.q.options.join(' / ')}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {starters.length > 0 && (
-          <>
-            <h3>{t('You can say')}</h3>
-            <div className='bd-sd-st'>
-              {starters.map((x) => (
-                <button
-                  key={x.key}
-                  type='button'
-                  onClick={() => props.onStarter(x.text)}
-                >
-                  <CornerDownRight aria-hidden='true' />
-                  {x.text}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+    <ul className='bd-sp-tags' aria-label={t('Platforms')}>
+      {platforms.map((p) => (
+        <li key={p} className='bd-tag'>
+          {p}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * 使用场景, 如何使用, 输出内容 of a skill of the user's own (S-19), from
+ * its SKILL.md's front matter; the ones it has.
+ */
+export function SkillNotes(props: { skill: Skill }) {
+  const { t } = useTranslation()
+  const text = props.skill.text
+  const fm = useMemo(() => (text ? parseFrontmatter(text) : null), [text])
+  if (!fm) return null
+  const notes: Array<{ key: SkillNoteKey; title: string }> = [
+    { key: 'scenario', title: t('When to use it') },
+    { key: 'usage', title: t('How to use it') },
+    { key: 'output', title: t('What it makes') },
+  ]
+  const shown = notes.filter((n) => fm[n.key])
+  if (!shown.length) return null
+  return (
+    <>
+      {shown.map((n) => (
+        <section key={n.key} className='bd-sp-sec'>
+          <h2>{n.title}</h2>
+          <p className='bd-sp-note'>{fm[n.key]}</p>
+        </section>
+      ))}
+    </>
   )
 }

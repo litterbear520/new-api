@@ -42,8 +42,14 @@ export function ComposerRefs(props: RefsProps) {
   if (!props.refs.length && !props.coming && !props.needPhoto) return null
   return (
     <div className='bd-comp-refs'>
-      {props.refs.map((r) => (
-        <RefThumb key={r.id} att={r} onRemove={() => props.onRemove(r.id)} />
+      {props.refs.map((r, i) => (
+        <RefThumb
+          key={r.id}
+          att={r}
+          // two or more: numbered in the order they are sent (P-14)
+          n={props.refs.length > 1 ? i + 1 : undefined}
+          onRemove={() => props.onRemove(r.id)}
+        />
       ))}
       {Array.from({ length: props.coming }, (_, i) => (
         <div
@@ -71,13 +77,19 @@ export function ComposerRefs(props: RefsProps) {
   )
 }
 
-function RefThumb(props: { att: Attachment; onRemove: () => void }) {
+/** One attached picture: its thumbnail, its number, a button to take it off. */
+export function RefThumb(props: {
+  att: Attachment
+  n?: number
+  onRemove: () => void
+}) {
   const { t } = useTranslation()
   const url = useImageUrl(props.att.id, 'thumb')
   const label = props.att.label ? `@${props.att.label}` : ''
   return (
     <div className='bd-ref'>
       {url && <img src={url} alt={label || props.att.name || t('Picture')} />}
+      {props.n != null && <span className='bd-ref-n'>{props.n}</span>}
       {label && <span className='bd-ref-l'>{label}</span>}
       <button
         type='button'

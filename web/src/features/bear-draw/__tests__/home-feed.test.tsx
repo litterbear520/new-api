@@ -32,7 +32,7 @@ import { HomeFeed } from '../components/home/home-feed'
 function Feed() {
   return (
     <div data-slot='console-scroller' style={{ scrollPaddingTop: '56px' }}>
-      <HomeFeed onUse={vi.fn()} onOpenSkill={vi.fn()} onAddSkill={vi.fn()} />
+      <HomeFeed onOpenSkill={vi.fn()} onTrySkill={vi.fn()} />
     </div>
   )
 }

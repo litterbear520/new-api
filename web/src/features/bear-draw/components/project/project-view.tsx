@@ -44,6 +44,7 @@ import { ChatGrip } from './chat-grip'
 import { ChatHeader } from './chat-header'
 import { readChatWidth, saveChatWidth } from './chat-width'
 import { Messages } from './messages'
+import { useArrival } from './use-arrival'
 import { useCanvasFocus } from './use-canvas-focus'
 import { useFirstSend } from './use-first-send'
 import { useProjectActions } from './use-project-actions'
@@ -127,6 +128,12 @@ function ProjectScreen(props: { project: Project }) {
     goHome: nav.home,
   })
   useFirstSend(pid, act.focusComposer)
+  // a home tool's picture: its tool opens once the card is measured
+  useArrival(pid, cardW > 0, {
+    onEdit: act.onEdit,
+    openCanvas: act.openCanvas,
+    openTool: canvas.openTool,
+  })
 
   /** The pressed button left with its side: its counterpart takes the focus. */
   const focusSoon = (selector: string) =>

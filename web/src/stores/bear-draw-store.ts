@@ -20,13 +20,12 @@ import { create } from 'zustand'
 
 import { DEFAULT_PREFS, STORAGE_KEYS } from '@/features/bear-draw/constants'
 import { brandOf } from '@/features/bear-draw/lib/brand-kit'
+import type { HomeToolId } from '@/features/bear-draw/lib/canvas/image-tools'
 import type {
-  Attachment,
   BrandKit,
   LiveState,
   Prefs,
   Project,
-  Ratio,
   Skill,
 } from '@/features/bear-draw/types'
 
@@ -37,16 +36,13 @@ import type {
  * user leaves the page, so this store is global.
  */
 
-/** A message composed on the home page, sent once its project opens. */
-export type Draft = {
-  text: string
-  refs: Attachment[]
-  skillId?: string
-  presetId?: string
-  presetTitle?: string
-  /** The ratio picked for this message; left out when the planner chooses. */
-  ratio?: Ratio
-}
+export type { HomeToolId }
+
+/**
+ * A home tool's picture in the project it started (startProject): its
+ * tool opens once that project shows (components/project/use-arrival.ts).
+ */
+export type Arrival = { projectId: string; nodeId: string; tool: HomeToolId }
 
 type State = {
   uid: number | null
@@ -64,7 +60,10 @@ type State = {
   brandKit: BrandKit | null
   mySkills: Skill[]
   favorites: string[]
-  draft: Draft | null
+  /** Ideas of the 创意 wall saved by the user, newest first. */
+  ideaFavorites: string[]
+  /** Read once, then cleared (memory only: a reload opens no tool). */
+  arrival: Arrival | null
 }
 
 type Actions = {
@@ -80,7 +79,8 @@ type Actions = {
   putMySkill: (skill: Skill) => boolean
   removeMySkill: (id: string) => void
   toggleFavorite: (skillId: string) => void
-  setDraft: (draft: Draft | null) => void
+  toggleIdeaFavorite: (ideaId: string) => void
+  setArrival: (arrival: Arrival | null) => void
 }
 
 function readJson(key: string): unknown {
@@ -103,9 +103,34 @@ function writeJson(key: string, value: unknown): boolean {
   }
 }
 
+/** A stored list of ids; anything else reads as none. */
+function idList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((x): x is string => typeof x === 'string')
+    : []
+}
+
 /** Per-account keys, so two accounts on one browser keep their own kits. */
 const userKey = (key: string, uid: number | null) =>
   uid == null ? key : `${key}.${uid}`
+
+/**
+ * A saved list with `id` saved or let go, from what storage holds now:
+ * another tab may have saved something since this one read it. `shown`
+ * when storage cannot be read.
+ */
+function toggledIn(key: string, id: string, shown: string[]): string[] {
+  let favs = shown
+  try {
+    const raw = localStorage.getItem(key)
+    favs = raw ? idList(JSON.parse(raw)) : []
+  } catch {
+    // blocked: what this tab shows
+  }
+  const next = favs.includes(id) ? favs.filter((x) => x !== id) : [id, ...favs]
+  writeJson(key, next)
+  return next
+}
 
 /** Planners that were the page's default at some time. */
 const WAS_DEFAULT_BRAIN = new Set(['gpt-6-luna', DEFAULT_PREFS.brain])
@@ -146,7 +171,8 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
   brandKit: null,
   mySkills: [],
   favorites: [],
-  draft: null,
+  ideaFavorites: [],
+  arrival: null,
 
   init: (uid, projects) =>
     set({
@@ -157,6 +183,7 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
       mySkills: (readJson(userKey(STORAGE_KEYS.skills, uid)) as Skill[]) ?? [],
       favorites:
         (readJson(userKey(STORAGE_KEYS.favorites, uid)) as string[]) ?? [],
+      ideaFavorites: idList(readJson(userKey(STORAGE_KEYS.ideaFavs, uid))),
     }),
 
   putProject: (p) =>
@@ -230,16 +257,33 @@ export const useBearDrawStore = create<State & Actions>()((set, get) => ({
   },
 
   toggleFavorite: (skillId) => {
-    const favs = get().favorites
-    const favorites = favs.includes(skillId)
-      ? favs.filter((x) => x !== skillId)
-      : [skillId, ...favs]
-    writeJson(userKey(STORAGE_KEYS.favorites, get().uid), favorites)
-    set({ favorites })
+    const key = userKey(STORAGE_KEYS.favorites, get().uid)
+    set({ favorites: toggledIn(key, skillId, get().favorites) })
   },
 
-  setDraft: (draft) => set({ draft }),
+  toggleIdeaFavorite: (ideaId) => {
+    const key = userKey(STORAGE_KEYS.ideaFavs, get().uid)
+    set({ ideaFavorites: toggledIn(key, ideaId, get().ideaFavorites) })
+  },
+
+  setArrival: (arrival) => set({ arrival }),
 }))
+
+// Saved skills and ideas changed in another tab: shown here too.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    const s = useBearDrawStore.getState()
+    if (!s.loaded) return
+    const skills = userKey(STORAGE_KEYS.favorites, s.uid)
+    const ideas = userKey(STORAGE_KEYS.ideaFavs, s.uid)
+    if (e.key === null || e.key === skills) {
+      useBearDrawStore.setState({ favorites: idList(readJson(skills)) })
+    }
+    if (e.key === null || e.key === ideas) {
+      useBearDrawStore.setState({ ideaFavorites: idList(readJson(ideas)) })
+    }
+  })
+}
 
 /**
  * This tab is working on project `id` (on any project, without one): its

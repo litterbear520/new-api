@@ -181,7 +181,7 @@ For commercial licensing, please contact support@quantumnous.com
   width: 13px;
   height: 13px;
 }
-/* no hover (phones, tablets): 「用这个」 stays on the picture, without the prompt */
+/* no hover (phones, tablets): 「开始制作」 stays on the picture, without the prompt (P-02) */
 @media (hover: none) {
   .bd-gc-hover {
     padding: 8px;
@@ -222,65 +222,204 @@ For commercial licensing, please contact support@quantumnous.com
 .bd-gd {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 28px;
+  grid-template-rows: auto 1fr;
+  gap: 10px 28px;
+}
+/* the title and its buttons come first, so a phone can keep them on top */
+.bd-gd > .bd-gd-hd {
+  grid-column: 2;
+  grid-row: 1;
 }
 .bd-gd-l {
+  grid-column: 1;
+  grid-row: 1 / span 2;
   display: grid;
   gap: 10px;
   align-content: start;
 }
-.bd-gd-one {
+/* the samples: one picture at a time (stage) or a sideways row */
+.bd-ms {
   display: grid;
-  place-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.bd-ms-view {
+  position: relative;
   border-radius: 16px;
   overflow: hidden;
   background: var(--bd-bubble);
 }
-.bd-gd-one img {
+.bd-ms-one {
+  margin: 0;
+  display: grid;
+  place-items: center;
+}
+.bd-ms-one img {
   width: 100%;
   max-height: 72vh;
   object-fit: contain;
 }
-.bd-gd-ba {
+.bd-ms-label {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+}
+.bd-ms-step,
+.bd-ms-zoom {
+  position: absolute;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 10px;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  color: #111;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: var(--bd-shadow);
 }
-.bd-gd-ba figure {
-  margin: 0;
-  display: grid;
-  gap: 6px;
+.bd-ms-step {
+  top: 50%;
+  transform: translateY(-50%);
 }
-.bd-gd-ba img {
-  width: 100%;
-  max-height: 60vh;
-  object-fit: contain;
-  border-radius: 14px;
-  background: var(--bd-bubble);
+.bd-ms-prev {
+  left: 10px;
 }
-.bd-gd-ba figcaption {
-  font-size: 12.5px;
-  color: var(--bd-ink3);
-  text-align: center;
+.bd-ms-next {
+  right: 10px;
 }
-.bd-gd-arrow {
-  width: 18px;
-  height: 18px;
-  color: var(--bd-ink3);
+.bd-ms-zoom {
+  right: 10px;
+  bottom: 10px;
 }
-.bd-gd-more {
+.bd-ms-step svg,
+.bd-ms-zoom svg {
+  width: 17px;
+  height: 17px;
+}
+.bd-ms-thumbs {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  overflow-x: auto;
 }
-.bd-gd-more img {
-  width: 76px;
-  height: 76px;
+.bd-ms-thumbs button {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 2px solid transparent;
   border-radius: 10px;
+  overflow: hidden;
+}
+.bd-ms-thumbs button[aria-current='true'] {
+  border-color: var(--bd-ink);
+}
+.bd-ms-thumbs img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
+.bd-ms-row .bd-ms-view {
+  background: none;
+}
+.bd-ms-slides {
+  display: flex;
+  gap: 10px;
+  height: min(480px, 60vh);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.bd-ms-slide {
+  position: relative;
+  flex: none;
+  height: 100%;
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  scroll-snap-align: start;
+  background: var(--bd-bubble);
+}
+.bd-ms-slide img {
+  height: 100%;
+  width: auto;
+}
+
+/* 放大查看 */
+.bd-lb {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border-radius: 0;
+  background: rgb(10 10 12 / 0.94);
+  display: block;
+}
+.bd-lb-view {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px 24px 72px;
+}
+.bd-lb-view img {
+  max-width: 100%;
+  max-height: calc(100dvh - 96px);
+  object-fit: contain;
+}
+.bd-lb-view[data-zoomed] {
+  place-items: start;
+}
+.bd-lb-view[data-zoomed] img {
+  max-width: none;
+  max-height: none;
+}
+.bd-lb-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  color: #fff;
+  /* dark, so it reads over a light picture too */
+  background: rgb(0 0 0 / 0.65);
+  border: 1px solid rgb(255 255 255 / 0.16);
+}
+.bd-lb-bar button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+}
+.bd-lb-bar button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.16);
+}
+.bd-lb-bar button:disabled {
+  opacity: 0.4;
+}
+.bd-lb-bar svg {
+  width: 17px;
+  height: 17px;
+}
+.bd-lb-bar output {
+  min-width: 48px;
+  text-align: center;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
 .bd-gd-r {
+  grid-column: 2;
+  grid-row: 2;
   display: grid;
   gap: 10px;
   align-content: start;
@@ -290,6 +429,119 @@ For commercial licensing, please contact support@quantumnous.com
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.bd-gd-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bd-gd-acts {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin: -4px -6px 0 0;
+}
+.bd-gd-acts svg {
+  width: 17px;
+  height: 17px;
+}
+.bd-gd-more-prompt summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.bd-gd-more-prompt[open] summary {
+  margin-bottom: 4px;
+}
+
+/* the 开始制作 form (an idea's window, a skill's page) */
+.bd-sf {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+}
+.bd-sf-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.bd-sf-l {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.bd-sf-req {
+  margin-left: 3px;
+  color: var(--bd-danger);
+}
+.bd-sf-any {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--bd-ink3);
+}
+/* beside a start button that cannot be pressed yet */
+.bd-sf-miss {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--bd-ink3);
+}
+.bd-sf-opts,
+.bd-sf-dels,
+.bd-sf-pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bd-sf-opt {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--bd-bd);
+  border-radius: 999px;
+  font-size: 13px;
+}
+.bd-sf-opt:hover {
+  border-color: var(--bd-bd2);
+}
+.bd-sf-opt.is-on {
+  border-color: var(--bd-ink);
+  box-shadow: inset 0 0 0 1px var(--bd-ink);
+}
+.bd-sf-del {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--bd-bd);
+  border-radius: 12px;
+  text-align: left;
+  font-size: 13px;
+}
+.bd-sf-del svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+}
+.bd-sf-del span {
+  grid-column: 2;
+  font-size: 11.5px;
+  color: var(--bd-ink3);
+}
+.bd-sf-del b {
+  font-weight: 500;
+}
+.bd-sf-del.is-on {
+  border-color: var(--bd-ink);
+}
+.bd-sf-del.is-on svg {
+  opacity: 1;
+}
+.bd-sf:disabled {
+  opacity: 0.7;
 }
 .bd-gd-title {
   margin: 0;
@@ -399,9 +651,44 @@ For commercial licensing, please contact support@quantumnous.com
 @media (max-width: 860px) {
   .bd-gd {
     grid-template-columns: 1fr;
+    grid-template-rows: none;
+    row-gap: 16px;
+  }
+  .bd-gd > .bd-gd-hd,
+  .bd-gd-l,
+  .bd-gd-r {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  /* × and the title stay at the top while the window scrolls */
+  .bd-gd > .bd-gd-hd {
+    position: sticky;
+    top: -16px;
+    z-index: 2;
+    margin: -16px -16px -8px;
+    padding: 12px 16px 8px;
+    background: var(--bd-s1);
   }
   .bd-dlg-gal {
     padding: 16px;
+  }
+  /* phones: the window takes the screen, samples above the form */
+  .bd-dlg.bd-dlg-gal {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .bd-gd-go {
+    position: sticky;
+    bottom: -16px;
+    margin: 8px -16px -16px;
+    padding: 12px 16px;
+    background: var(--bd-s1);
+  }
+  .bd-gd-use {
+    flex: 1;
   }
 }
 .bd-wall-end {
