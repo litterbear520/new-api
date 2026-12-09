@@ -41,6 +41,8 @@
     "@tanstack/react-router": "^1.170.41",
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.14.10",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "@visactor/react-vchart": "^2.1.7",
     "@visactor/vchart": "^2.1.7",
     "ag-psd": "34.2.3",

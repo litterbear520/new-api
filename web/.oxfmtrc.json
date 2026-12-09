@@ -23,6 +23,7 @@
     ".eslintrc.cjs",
     "**/routeTree.gen.ts",
     "src/routeTree.gen.ts",
-    "src/features/bear-draw/lib/vendor"
+    "src/features/bear-draw/lib/vendor",
+    "src/components/liquid-glass"
   ]
 }

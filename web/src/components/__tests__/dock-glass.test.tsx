@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 
-import { LiquidGlass } from '../liquid-glass'
+import { LiquidGlass } from '../dock-glass'
 
 test('frosts instead of refracting where the browser cannot filter the backdrop through SVG', () => {
   render(<LiquidGlass className='rounded-full'>Messages</LiquidGlass>)

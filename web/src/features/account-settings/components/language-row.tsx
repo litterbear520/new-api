@@ -17,11 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Loader2 } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { Combobox } from '@/components/ui/combobox'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { updateUserLanguage } from '@/features/profile/api'
 import { parseUserSettings } from '@/features/profile/lib'
 import type { UserProfile } from '@/features/profile/types'
@@ -42,7 +42,6 @@ export function LanguageRow(props: {
 }) {
   const { t, i18n } = useTranslation()
   const { auth } = useAuthStore()
-  const labelId = useId()
   const [saving, setSaving] = useState(false)
   // A pick while one is saving is ignored. The box is not disabled for it:
   // a disabled box drops the keyboard focus.
@@ -93,7 +92,6 @@ export function LanguageRow(props: {
   return (
     <SettingsRow
       label={t('Interface Language')}
-      labelId={labelId}
       description={t(
         'Language preferences sync across your signed-in devices and affect API error messages.'
       )}
@@ -101,15 +99,17 @@ export function LanguageRow(props: {
       {saving && (
         <Loader2 className='text-muted-foreground size-4 animate-spin' />
       )}
-      <Combobox
+      {/* The row shows the name; the select's own label is for screen
+          readers only, and -mt-2 takes back the gap left above the box. */}
+      <GlassSelect
+        label={<span className='sr-only'>{t('Interface Language')}</span>}
         options={INTERFACE_LANGUAGE_OPTIONS.map((language) => ({
           value: language.code,
           label: language.label,
         }))}
         value={current}
         onValueChange={(value) => void change(value)}
-        aria-labelledby={labelId}
-        className='w-44'
+        className='-mt-2'
         placeholder={t('Select language')}
       />
     </SettingsRow>

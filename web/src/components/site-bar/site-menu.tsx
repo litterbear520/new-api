@@ -20,15 +20,15 @@ import { useRouterState } from '@tanstack/react-router'
 import { useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { LiquidGlass } from '@/components/liquid-glass'
+import { LiquidGlass } from '@/components/dock-glass'
+import { isSiteLinkActive } from '@/components/layout/lib/site-nav'
+import type { TopNavLink } from '@/components/layout/types'
 import { Button } from '@/components/ui/button'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { isSiteLinkActive } from '@/components/layout/lib/site-nav'
-import type { TopNavLink } from '@/components/layout/types'
 import { cn } from '@/lib/utils'
 
 import { SiteLink } from './site-link'
@@ -40,13 +40,25 @@ function MenuIcon({ open }: { open: boolean }) {
   return (
     <span className='relative size-4' aria-hidden='true'>
       <span
-        className={cn(line, 'origin-center', open ? 'top-[7px] rotate-45' : 'top-[3px]')}
+        className={cn(
+          line,
+          'origin-center',
+          open ? 'top-[7px] rotate-45' : 'top-[3px]'
+        )}
       />
       <span
-        className={cn(line, 'top-[7px]', open ? 'scale-x-0 opacity-0' : 'opacity-100')}
+        className={cn(
+          line,
+          'top-[7px]',
+          open ? 'scale-x-0 opacity-0' : 'opacity-100'
+        )}
       />
       <span
-        className={cn(line, 'origin-center', open ? 'top-[7px] -rotate-45' : 'top-[11px]')}
+        className={cn(
+          line,
+          'origin-center',
+          open ? 'top-[7px] -rotate-45' : 'top-[11px]'
+        )}
       />
     </span>
   )
@@ -111,9 +123,16 @@ export function SiteMenu(props: SiteMenuProps) {
         className='w-auto gap-0 bg-transparent p-0 shadow-none ring-0 duration-200'
       >
         <LiquidGlass className='rounded-[22px] p-1.5'>
-          <nav aria-label={t('Site menu')} className='flex w-52 flex-col gap-0.5'>
+          <nav
+            aria-label={t('Site menu')}
+            className='flex w-52 flex-col gap-0.5'
+          >
             {props.links.map((link) => {
-              const active = isSiteLinkActive(link.href, pathname, props.inConsole)
+              const active = isSiteLinkActive(
+                link.href,
+                pathname,
+                props.inConsole
+              )
               return (
                 <SiteLink
                   key={`${link.title}:${link.href}`}

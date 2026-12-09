@@ -20,7 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
 /*
  * The bar's glass, after the real macOS Dock (11-03 design doc). There is no
  * milky core and no band of blur: the page shows through, a little richer, and
- * only the rim bends it (components/liquid-glass.tsx). What sets it off is a
+ * only the rim bends it (components/dock-glass.tsx). What sets it off is a
  * thin tint, a faint glow inside, white lines along the top and bottom that
  * fade towards the ends and dark lines at the ends. The Dark values are
  * measured. The Dock's own light tint reads too grey on our white pages, so

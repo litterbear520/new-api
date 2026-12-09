@@ -26,10 +26,10 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { LiquidGlass } from '@/components/dock-glass'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { AccountMenu } from '@/components/layout/components/account-menu'
 import type { TopNavLink } from '@/components/layout/types'
-import { LiquidGlass } from '@/components/liquid-glass'
 import { NotificationPopover } from '@/components/notification-popover'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'

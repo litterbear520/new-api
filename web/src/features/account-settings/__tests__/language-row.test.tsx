@@ -19,7 +19,15 @@ For commercial licensing, please contact support@quantumnous.com
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import type { UserProfile } from '@/features/profile/types'
 import { api } from '@/lib/api'
@@ -31,6 +39,20 @@ const profile = {
   username: 'alice',
   setting: JSON.stringify({ language: 'en' }),
 } as UserProfile
+
+// jsdom has no Web Animations; UI SDK waits for them before the glass
+// select's list unmounts. Only here: Base UI behaves differently when the
+// method exists, so the shared setup leaves it out.
+beforeAll(() => {
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    configurable: true,
+    writable: true,
+    value: () => [],
+  })
+})
+afterAll(() => {
+  Reflect.deleteProperty(Element.prototype, 'getAnimations')
+})
 
 afterEach(async () => {
   await i18next.changeLanguage('en')
@@ -55,7 +77,10 @@ describe('interface language row', () => {
     const box = screen.getByRole('combobox', { name: 'Interface Language' })
 
     await user.click(box)
-    await user.click(screen.getByRole('option', { name: 'Français' }))
+    // The list is a popover; jsdom never shows one, so it counts as hidden.
+    await user.click(
+      screen.getByRole('option', { name: 'Français', hidden: true })
+    )
 
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith('/api/user/self', {
