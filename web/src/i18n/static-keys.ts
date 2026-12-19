@@ -1047,4 +1047,5 @@ export const STATIC_I18N_KEYS = [
   'Reply finished',
   'Reply stopped',
   'Reply failed',
+  'Reference pictures can add up to at most {{size}}; the last ones were not added',
 ] as const

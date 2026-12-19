@@ -9429,6 +9429,7 @@
     "visual style": "Phong cách hình ảnh",
     "Still needed: {{list}}": "Còn thiếu: {{list}}",
     "Use this picture": "Dùng ảnh này",
-    "Could not read the file": "Không đọc được tệp"
+    "Could not read the file": "Không đọc được tệp",
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Ảnh tham khảo tổng cộng tối đa {{size}}; các ảnh vượt quá chưa được thêm"
   }
 }

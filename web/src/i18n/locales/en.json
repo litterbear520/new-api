@@ -9429,6 +9429,7 @@
     "visual style": "visual style",
     "Still needed: {{list}}": "Still needed: {{list}}",
     "Use this picture": "Use this picture",
-    "Could not read the file": "Could not read the file"
+    "Could not read the file": "Could not read the file",
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Reference pictures can add up to at most {{size}}; the last ones were not added"
   }
 }

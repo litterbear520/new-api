@@ -16,12 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { MAX_REFS } from '../../constants'
-import { SKIPPED_PICTURES_TEXT, storeFailedText } from '../../lib/attachments'
+import {
+  fittingRefs,
+  MAX_REF_SIZE,
+  REFS_TOO_LARGE_TEXT,
+  SKIPPED_PICTURES_TEXT,
+  storeFailedText,
+} from '../../lib/attachments'
 import { storeAttachments } from '../../lib/engine'
 import type { Attachment } from '../../types'
 
@@ -32,13 +38,15 @@ const NONE: Attachment[] = []
 /**
  * The pictures attached to the message being written (starting from
  * `initial`): uploaded, pasted, dropped or taken from the canvas. At most
- * MAX_REFS; a toast says so.
+ * MAX_REFS, adding up to at most MAX_REF_BYTES; a toast says so.
  */
 export function useAttachments(initial: Attachment[] = NONE) {
   const { t } = useTranslation()
   const [refs, setRefs] = useState<Attachment[]>(initial)
   /** Pictures still being stored or copied in: the message waits for them. */
   const [coming, setComing] = useState(0)
+  /** Sizes being added up after an add: the message waits for that too. */
+  const [weighing, setWeighing] = useState(0)
   // the latest list, also between a store call and its answer
   const latest = useRef<Attachment[]>(initial)
 
@@ -50,6 +58,41 @@ export function useAttachments(initial: Attachment[] = NONE) {
   const tooMany = useCallback(() => {
     toast(t('Up to {{count}} pictures per message', { count: MAX_REFS }))
   }, [t])
+
+  /**
+   * Drops the last pictures while they add up to more than MAX_REF_BYTES.
+   * A later add weighs the list itself; a removal meanwhile only means
+   * weighing what is left.
+   */
+  const ticket = useRef(0)
+  const weigh = useCallback(async () => {
+    const mine = ++ticket.current
+    setWeighing((n) => n + 1)
+    try {
+      for (;;) {
+        const now = latest.current
+        if (!now.length) return
+        const fit = await fittingRefs(now.map((r) => r.id))
+        if (ticket.current !== mine) return
+        if (latest.current !== now) continue
+        if (fit < now.length) {
+          set(now.slice(0, fit))
+          toast(t(REFS_TOO_LARGE_TEXT, { size: MAX_REF_SIZE }))
+        }
+        return
+      }
+    } finally {
+      setWeighing((n) => n - 1)
+    }
+  }, [set, t])
+
+  // pictures brought in with the box (a skill's form, a saved draft)
+  const weighed = useRef(false)
+  useEffect(() => {
+    if (weighed.current) return
+    weighed.current = true
+    void weigh()
+  }, [weigh])
 
   /**
    * Adds pictures; ones already attached are skipped (they are there, so
@@ -70,9 +113,10 @@ export function useAttachments(initial: Attachment[] = NONE) {
       if (fresh.length > room) tooMany()
       if (room <= 0) return false
       set([...cur, ...fresh.slice(0, room)])
+      void weigh()
       return true
     },
-    [set, tooMany]
+    [set, tooMany, weigh]
   )
 
   /** Stores picked, pasted or dropped files and attaches them. */
@@ -126,8 +170,20 @@ export function useAttachments(initial: Attachment[] = NONE) {
 
   const clear = useCallback(() => set([]), [set])
 
+  /** Still adding: being stored, copied in or weighed. */
+  const waiting = coming > 0 || weighing > 0
+
   return useMemo(
-    () => ({ refs, coming, add, addFiles, addWhenCopied, remove, clear }),
-    [refs, coming, add, addFiles, addWhenCopied, remove, clear]
+    () => ({
+      refs,
+      coming,
+      waiting,
+      add,
+      addFiles,
+      addWhenCopied,
+      remove,
+      clear,
+    }),
+    [refs, coming, waiting, add, addFiles, addWhenCopied, remove, clear]
   )
 }

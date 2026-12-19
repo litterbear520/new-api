@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
+import { MAX_REFS } from '../constants'
 import type { Ctx } from '../lib/canvas/context'
 import { DEFAULT_LABELS } from '../lib/canvas/labels'
 import { toolbarList } from '../lib/canvas/toolbar'
@@ -38,10 +39,13 @@ describe('several pictures selected on the canvas', () => {
     }) as unknown as Ctx
   const has = (c: Ctx) => toolbarList(c, 'multi').some((a) => a.id === 'cite')
 
-  it('offers 引用到对话 for 2 to 4 finished pictures', () => {
+  const pictures = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`)
+
+  it('offers 引用到对话 for 2 to MAX_REFS (10) finished pictures', () => {
+    expect(MAX_REFS).toBe(10)
     expect(has(ctx(['a', 'b']))).toBe(true)
-    expect(has(ctx(['a', 'b', 'c', 'd']))).toBe(true)
-    expect(has(ctx(['a', 'b', 'c', 'd', 'e']))).toBe(false)
+    expect(has(ctx(pictures(10)))).toBe(true)
+    expect(has(ctx(pictures(11)))).toBe(false)
     expect(has(ctx(['a', 'b'], ['b']))).toBe(false)
   })
 })

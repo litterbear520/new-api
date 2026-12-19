@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { MAX_REFS } from '../../constants'
 import { turnOf } from '../scene/look'
 import { lockedIn } from '../scene/ops'
 import { CHANGES_CANVAS, exportSelection } from './actions'
@@ -111,8 +112,8 @@ function multiActions(L: CanvasLabels): ActionSpec[] {
       primary: true,
       exactly: 2,
     },
-    // As many as one message takes (MAX_REFS).
-    { id: 'cite', label: L.cite, icon: ICONS.sparkles, upTo: 4 },
+    // As many as one message takes.
+    { id: 'cite', label: L.cite, icon: ICONS.sparkles, upTo: MAX_REFS },
     { id: 'duplicate', label: L.duplicate, icon: ICONS.copyPlus },
     { id: 'download', label: L.download, icon: ICONS.download },
     exportSelection(L, true),

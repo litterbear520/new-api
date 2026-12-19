@@ -9429,6 +9429,7 @@
     "visual style": "视觉风格",
     "Still needed: {{list}}": "还差：{{list}}",
     "Use this picture": "选用这张图",
-    "Could not read the file": "无法读取文件"
+    "Could not read the file": "无法读取文件",
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "参考图合计最多 {{size}}，超出的图没有加上"
   }
 }

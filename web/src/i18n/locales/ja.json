@@ -9429,6 +9429,7 @@
     "visual style": "ビジュアルスタイル",
     "Still needed: {{list}}": "未入力：{{list}}",
     "Use this picture": "この画像を使う",
-    "Could not read the file": "ファイルを読み込めません"
+    "Could not read the file": "ファイルを読み込めません",
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "参考画像は合計 {{size}} までです。超えた分は追加されませんでした"
   }
 }

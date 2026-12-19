@@ -40,7 +40,13 @@ import { findProject, useBearDrawStore } from '@/stores/bear-draw-store'
 import { MAX_REFS } from '../../constants'
 import { useBearDrawEnv } from '../../hooks/use-env'
 import type { LibraryFile } from '../../lib/assets/types'
-import { storeFailedText, storeFiles } from '../../lib/attachments'
+import {
+  fittingRefs,
+  MAX_REF_SIZE,
+  REFS_TOO_LARGE_TEXT,
+  storeFailedText,
+  storeFiles,
+} from '../../lib/attachments'
 import { image } from '../../lib/canvas-model'
 import type { CanvasApi, NoteLine } from '../../lib/canvas/types'
 import {
@@ -195,6 +201,8 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
   const [veil, setVeil] = useState<Veil>(null)
   const [note, setNote] = useState<readonly NoteLine[] | null>(null)
   const [loading, setLoading] = useState(false)
+  /** References' sizes being added up after an add (weigh). */
+  const [weighing, setWeighing] = useState(0)
   const running = useSyncExternalStore(watchGenerator, generatorRunning)
   const pick = useSyncExternalStore(watchImageModelPicks, () =>
     readImageModelPick(projectId)
@@ -206,7 +214,12 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
   const sentLine = useSentLine()
   const noModel = ids.length === 0
   const ready =
-    !running && !loading && !noModel && text.trim().length > 0 && !veil
+    !running &&
+    !loading &&
+    !weighing &&
+    !noModel &&
+    text.trim().length > 0 &&
+    !veil
 
   const alive = useRef(true)
   useEffect(() => {
@@ -273,6 +286,33 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
     setRefs(next)
   }
 
+  /**
+   * Drops the last references while they add up to more than
+   * MAX_REF_BYTES, counted as stored. A later add weighs them itself; a
+   * removal meanwhile only means weighing what is left.
+   */
+  const weighTicket = useRef(0)
+  const weigh = async () => {
+    const mine = ++weighTicket.current
+    setWeighing((n) => n + 1)
+    try {
+      for (;;) {
+        const now = refsNow.current
+        if (!now.length) return
+        const fit = await fittingRefs(now.map((r) => r.img.id))
+        if (!alive.current || weighTicket.current !== mine) return
+        if (refsNow.current !== now) continue
+        if (fit < now.length) {
+          setRefList(now.slice(0, fit))
+          setNote([t(REFS_TOO_LARGE_TEXT, { size: MAX_REF_SIZE })])
+        }
+        return
+      }
+    } finally {
+      if (alive.current) setWeighing((n) => n - 1)
+    }
+  }
+
   /** Adds references after the others; one already there is not added again. */
   const add = (more: GeneratorRef[]) => {
     const next = [...refsNow.current]
@@ -281,6 +321,7 @@ export default function ImageGenerator(props: ImageGeneratorProps) {
       setNote([t('At most {{count}} reference pictures', { count: MAX_REFS })])
     }
     setRefList(next.slice(0, MAX_REFS))
+    void weigh()
   }
 
   async function onFiles(e: ChangeEvent<HTMLInputElement>) {

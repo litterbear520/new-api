@@ -142,6 +142,6 @@ describe('a picture tool’s sentence when the box is full (I)', () => {
     const { box, actions } = full()
     act(() => actions.current.onEdit([`n${MAX_REFS + 1}`], SENTENCE))
     expect(box.value).toBe('')
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining('4'))
+    expect(toast).toHaveBeenCalledWith(`Up to ${MAX_REFS} pictures per message`)
   })
 })

@@ -24,8 +24,13 @@ export { DRAW_GUIDE_URL, DRAW_TOKEN_NAME } from '@/features/draw/constants'
 export const MAX_DRAWING = 3
 /** Pictures one plan may hold. */
 export const MAX_PLAN_ITEMS = 8
-/** Pictures attached to one message. */
-export const MAX_REFS = 4
+/** Pictures attached to one message: 10 files, as Lovart takes. */
+export const MAX_REFS = 10
+/**
+ * The pictures attached to one message add up to at most this, counted as
+ * stored (as the Lovart replica caps its reference files, 128 MiB).
+ */
+export const MAX_REF_BYTES = 128 * 1024 * 1024
 /** A plan waits for 开始画 from this many pictures… */
 export const CONFIRM_FROM = 3
 /** …or from this estimated total (USD). */

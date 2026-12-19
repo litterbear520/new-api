@@ -9429,6 +9429,7 @@
     "visual style": "Style visuel",
     "Still needed: {{list}}": "Il manque : {{list}}",
     "Use this picture": "Utiliser cette image",
-    "Could not read the file": "Impossible de lire le fichier"
+    "Could not read the file": "Impossible de lire le fichier",
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Les images de référence ne peuvent pas dépasser {{size}} au total ; les dernières n'ont pas été ajoutées"
   }
 }

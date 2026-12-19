@@ -41,7 +41,7 @@ import {
   historySteps,
 } from '../components/canvas/canvas-history'
 import { CanvasView } from '../components/canvas/canvas-view'
-import { DEFAULT_IMAGE_MODEL, IMAGE_MODEL_META } from '../constants'
+import { DEFAULT_IMAGE_MODEL, IMAGE_MODEL_META, MAX_REFS } from '../constants'
 import { useBearDrawAlerts } from '../hooks/use-alerts'
 import type { ImageModelOption } from '../hooks/use-env'
 import { images } from '../lib/canvas-model'
@@ -269,12 +269,15 @@ async function open(readOnly?: ReadOnly) {
   return { user, view }
 }
 
-async function upload(names: string[]) {
+/** Picks files to upload; a name in `sizes` weighs that many bytes. */
+async function upload(names: string[], sizes: Record<string, number> = {}) {
   const input = panelEl()?.querySelector<HTMLInputElement>('input[type=file]')
   if (!input) throw new Error('no file input')
-  const list = names.map(
-    (n) => new File([n], n, { type: 'image/png', lastModified: 1 })
-  )
+  const list = names.map((n) => {
+    const file = new File([n], n, { type: 'image/png', lastModified: 1 })
+    if (sizes[n]) Object.defineProperty(file, 'size', { value: sizes[n] })
+    return file
+  })
   await act(async () => {
     fireEvent.change(input, { target: { files: list } })
   })
@@ -477,7 +480,7 @@ describe('the button and the panel (G-01, G-02, G-14)', () => {
 })
 
 describe('references (G-03, G-05, G-06)', () => {
-  test('uploads: several at once, the same file once, each removable, at most 4', async () => {
+  test('uploads: several at once, the same file once, each removable, at most MAX_REFS (10)', async () => {
     start()
     const { user } = await open()
     const input = panelEl()?.querySelector('input[type=file]')
@@ -489,9 +492,11 @@ describe('references (G-03, G-05, G-06)', () => {
     expect(refNames()).toEqual(['Reference picture 1', 'Reference picture 2'])
     await upload(['a.png'])
     expect(refNames()).toHaveLength(2)
-    await upload(['c.png', 'd.png', 'e.png'])
-    expect(refNames()).toHaveLength(4)
-    expect(panel()).toHaveTextContent('At most 4 reference pictures')
+    expect(MAX_REFS).toBe(10)
+    const more = [...'cdefghijkl'].map((c) => `${c}.png`)
+    await upload(more)
+    expect(refNames()).toHaveLength(10)
+    expect(panel()).toHaveTextContent('At most 10 reference pictures')
     expect(
       within(panel()).getByRole('button', { name: 'Reference pictures' })
     ).toBeDisabled()
@@ -500,33 +505,52 @@ describe('references (G-03, G-05, G-06)', () => {
         name: 'Remove reference picture 2',
       })
     )
-    expect(refNames()).toHaveLength(3)
+    expect(refNames()).toHaveLength(9)
     expect(
       within(panel()).getByRole('button', { name: 'Reference pictures' })
     ).toBeEnabled()
   })
 
-  test('four picked on the canvas: 参考图 stays, off, and says at most 4; one removed, it is back on', async () => {
-    const ids = ['a', 'b', 'c', 'd']
+  test('uploads add up to at most 128 MiB: the ones past it are dropped and the panel says so', async () => {
+    start()
+    await open()
+    const MiB = 1024 * 1024
+    await upload(['a.png', 'b.png', 'c.png'], {
+      'a.png': 60 * MiB,
+      'b.png': 60 * MiB,
+      'c.png': 9 * MiB,
+    })
+    await waitFor(() => expect(refNames()).toHaveLength(2))
+    expect(panel()).toHaveTextContent(
+      'Reference pictures can add up to at most 128 MiB; the last ones were not added'
+    )
+    // exactly 128 MiB together still fits
+    await upload(['d.png'], { 'd.png': 8 * MiB })
+    await waitFor(() => expect(refNames()).toHaveLength(3))
+  })
+
+  test('ten picked on the canvas: 参考图 stays, off, and says at most 10; one removed, it is back on', async () => {
+    const ids = [...'abcdefghij']
+    expect(ids).toHaveLength(MAX_REFS)
     start(ids.map((id, i) => picture(id, { x: i * 1000 })))
     const { user } = await open()
     for (const id of ids) await pickOnCanvas(user, id)
-    expect(refNames()).toHaveLength(4)
+    expect(refNames()).toHaveLength(10)
     const add = within(panel()).getByRole('button', {
       name: 'Reference pictures',
     })
     expect(add).toBeVisible()
     expect(add).toBeDisabled()
-    expect(add).toHaveAccessibleDescription('At most 4 reference pictures')
+    expect(add).toHaveAccessibleDescription('At most 10 reference pictures')
     await user.click(add)
     expect(screen.queryByRole('menuitem')).toBeNull()
     await user.click(
       within(panel()).getByRole('button', {
-        name: 'Remove reference picture 4',
+        name: 'Remove reference picture 10',
       })
     )
     expect(add).toBeEnabled()
-    expect(panel()).not.toHaveTextContent('At most 4 reference pictures')
+    expect(panel()).not.toHaveTextContent('At most 10 reference pictures')
   })
 
   test('从画布选择: the panel steps aside, a click on a finished picture adds it once; Esc adds none', async () => {

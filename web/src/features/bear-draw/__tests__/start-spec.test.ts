@@ -40,6 +40,7 @@ import {
   skillSpec,
   toStart,
 } from '../components/start/start-spec'
+import { MAX_REFS } from '../constants'
 import { GALLERY, type GalleryItem } from '../data/gallery'
 import { emptyStartDraft, type StartDraft } from '../lib/start-draft'
 import type { Attachment, Skill } from '../types'
@@ -265,7 +266,7 @@ describe('a skill', () => {
       multi: true,
       other: true,
     })
-    expect(spec.fields[2]).toMatchObject({ required: false, max: 4 })
+    expect(spec.fields[2]).toMatchObject({ required: false, max: MAX_REFS })
     expect(empty(spec, emptyStartDraft())).toEqual([])
   })
 

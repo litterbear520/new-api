@@ -91,6 +91,7 @@ const PAGE_KEYS = [
   'Upload pictures',
   'Pick from the canvas',
   'At most {{count}} reference pictures',
+  'Reference pictures can add up to at most {{size}}; the last ones were not added',
   'Low quality',
   'Medium quality',
   'High quality',

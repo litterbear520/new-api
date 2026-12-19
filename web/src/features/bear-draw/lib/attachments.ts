@@ -22,6 +22,7 @@ import {
   primeImageUrls,
 } from '@/features/draw/lib/images'
 import {
+  getImageBlob,
   isQuotaError,
   putImage,
   requestPersistence,
@@ -29,6 +30,7 @@ import {
 import { useAuthStore } from '@/stores/auth-store'
 import { newId, useBearDrawStore } from '@/stores/bear-draw-store'
 
+import { MAX_REF_BYTES } from '../constants'
 import type { Attachment } from '../types'
 
 /*
@@ -99,6 +101,33 @@ export function storeFailedText(error: unknown): string {
 
 export const SKIPPED_PICTURES_TEXT =
   'Some files were skipped: this page takes PNG, JPEG, WebP, GIF, BMP, AVIF and HEIC pictures.'
+
+/**
+ * How many of these stored pictures, from the first, fit together within
+ * MAX_REF_BYTES. A picture no longer stored counts as nothing.
+ */
+export async function fittingRefs(ids: readonly string[]): Promise<number> {
+  const sizes = await Promise.all(
+    ids.map((id) =>
+      getImageBlob(id, 'full').then(
+        (b) => b?.size ?? 0,
+        () => 0
+      )
+    )
+  )
+  let total = 0
+  for (const [i, size] of sizes.entries()) {
+    total += size
+    if (total > MAX_REF_BYTES) return i
+  }
+  return ids.length
+}
+
+export const REFS_TOO_LARGE_TEXT =
+  'Reference pictures can add up to at most {{size}}; the last ones were not added'
+
+/** MAX_REF_BYTES in the words the user is told. */
+export const MAX_REF_SIZE = `${MAX_REF_BYTES / 1024 / 1024} MiB`
 
 /** Stores a picture made on the page (e.g. one with red marks drawn on). */
 export function storePicture(blob: Blob): Promise<Attachment> {

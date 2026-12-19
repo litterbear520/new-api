@@ -493,6 +493,67 @@ describe('a project’s box after a reload', () => {
     vi.mocked(getImageBlob).mockImplementation(async () => new Blob(['x']))
   })
 
+  /** A stored picture that weighs `bytes`. */
+  const weighing = (bytes: number) => {
+    const blob = new Blob(['x'])
+    Object.defineProperty(blob, 'size', { value: bytes })
+    return blob
+  }
+  const MiB = 1024 * 1024
+  const TOO_LARGE =
+    'Reference pictures can add up to at most 128 MiB; the last ones were not added'
+
+  it('keeps pictures up to 128 MiB together; the ones past it are dropped and a toast says so', async () => {
+    const sizes: Record<string, number> = {
+      'u-0': 60 * MiB,
+      'u-1': 60 * MiB,
+      'u-2': 9 * MiB,
+    }
+    vi.mocked(getImageBlob).mockImplementation(async (id) =>
+      weighing(sizes[id] ?? 1)
+    )
+    const { ref } = open()
+    act(() => ref.current?.addRefs(pics))
+    await waitFor(() => expect(labels()).toEqual(['@一', '@二']))
+    expect(toast).toHaveBeenCalledWith(TOO_LARGE)
+
+    // exactly 128 MiB together still fits
+    sizes['u-3'] = 8 * MiB
+    act(() => ref.current?.addRefs([{ id: 'u-3', w: 10, h: 10, label: '四' }]))
+    await waitFor(() => expect(labels()).toEqual(['@一', '@二', '@四']))
+    expect(toast).toHaveBeenCalledTimes(1)
+    vi.mocked(getImageBlob).mockImplementation(async () => new Blob(['x']))
+  })
+
+  it('a saved box over 128 MiB comes back without the pictures past it', async () => {
+    vi.mocked(getImageBlob).mockImplementation(async () => weighing(50 * MiB))
+    sessionStorage.setItem(
+      'bear-draw.composer:p1',
+      JSON.stringify({ v: 1, text: '三张', refs: pics })
+    )
+    open()
+    await waitFor(() => expect(labels()).toEqual(['@一', '@二']))
+    expect(toast).toHaveBeenCalledWith(TOO_LARGE)
+    vi.mocked(getImageBlob).mockImplementation(async () => new Blob(['x']))
+  })
+
+  it('waits for the pictures to be weighed before it sends', async () => {
+    let weighed: (blob: Blob) => void = () => {}
+    vi.mocked(getImageBlob).mockImplementation(
+      () => new Promise<Blob>((resolve) => (weighed = resolve))
+    )
+    const { ref, box, onSend, user } = open()
+    await user.type(box, '用这张图')
+    act(() => ref.current?.addRefs([pics[0]]))
+    await user.keyboard('{Enter}')
+    expect(onSend).not.toHaveBeenCalled()
+
+    await act(async () => weighed(new Blob(['x'])))
+    await user.keyboard('{Enter}')
+    expect(onSend).toHaveBeenCalledWith({ text: '用这张图', refs: [pics[0]] })
+    vi.mocked(getImageBlob).mockImplementation(async () => new Blob(['x']))
+  })
+
   it('waits for pictures still being stored before it sends', async () => {
     let done: (list: Attachment[]) => void = () => {}
     const pending = new Promise<Attachment[]>((resolve) => (done = resolve))

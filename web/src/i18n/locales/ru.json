@@ -9429,6 +9429,7 @@
     "visual style": "Визуальный стиль",
     "Still needed: {{list}}": "Ещё нужно: {{list}}",
     "Use this picture": "Использовать эту картинку",
-    "Could not read the file": "Не удалось прочитать файл"
+    "Could not read the file": "Не удалось прочитать файл",
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Картинки-образцы вместе — не больше {{size}}; последние не добавлены"
   }
 }
