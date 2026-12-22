@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  API_ADDRESS_PROBE_TIMEOUT_MS,
   getApiAddressGrade,
   getApiAddressProbeEndpoint,
   probeApiAddress,
@@ -82,6 +83,32 @@ describe('probeApiAddress', () => {
     })
   })
 
+  test('waits for a first answer that takes 13 s', async () => {
+    vi.useFakeTimers()
+    const times = [0, 13_000, 13_000, 13_250]
+    vi.spyOn(performance, 'now').mockImplementation(() => times.shift() ?? 0)
+    const answer = () => new Response(JSON.stringify({ data: [] }))
+    vi.spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(
+        (_input, init) =>
+          new Promise((resolve, reject) => {
+            setTimeout(() => resolve(answer()), 13_000)
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError'))
+            )
+          })
+      )
+      .mockImplementation(async () => answer())
+
+    const result = probeApiAddress('https://api.example.com')
+    await vi.advanceTimersByTimeAsync(13_000)
+    await expect(result).resolves.toEqual({
+      state: 'reachable',
+      latency: 250,
+      grade: 'excellent',
+    })
+  })
+
   test('gives up after the timeout', async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, 'fetch').mockImplementation(
@@ -93,8 +120,13 @@ describe('probeApiAddress', () => {
         })
     )
 
-    const result = probeApiAddress('https://slow.example.com')
-    await vi.advanceTimersByTimeAsync(5000)
+    let settled = false
+    const result = probeApiAddress('https://slow.example.com').finally(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(API_ADDRESS_PROBE_TIMEOUT_MS - 1)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
     await expect(result).resolves.toEqual({ state: 'unreachable' })
   })
 })

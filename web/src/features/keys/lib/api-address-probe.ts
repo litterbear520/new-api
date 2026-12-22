@@ -24,7 +24,12 @@ export type ApiAddressProbe =
   | { state: 'reachable'; latency: number; grade: ApiAddressGrade }
   | { state: 'unreachable' }
 
-export const API_ADDRESS_PROBE_TIMEOUT_MS = 5000
+/**
+ * Safari reuses an HTTP/3 connection it opened earlier. When a proxy has
+ * dropped that connection, WebKit needs up to about 13 s to recover, so a
+ * shorter limit would call a working address unreachable.
+ */
+export const API_ADDRESS_PROBE_TIMEOUT_MS = 20_000
 
 export function getApiAddressGrade(latency: number): ApiAddressGrade {
   if (latency < 300) return 'excellent'
