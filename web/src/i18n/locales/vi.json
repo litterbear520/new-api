@@ -9430,6 +9430,19 @@
     "Still needed: {{list}}": "Còn thiếu: {{list}}",
     "Use this picture": "Dùng ảnh này",
     "Could not read the file": "Không đọc được tệp",
-    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Ảnh tham khảo tổng cộng tối đa {{size}}; các ảnh vượt quá chưa được thêm"
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Ảnh tham khảo tổng cộng tối đa {{size}}; các ảnh vượt quá chưa được thêm",
+    "Christmas gift": "Quà Giáng sinh",
+    "Merry Christmas": "Giáng sinh an lành",
+    "Little Bear left you a gift": "Gấu Nhỏ để lại cho bạn một món quà",
+    "Open the gift": "Mở quà",
+    "Opening the gift": "Đang mở quà",
+    "${{amount}} is in your wallet": "{{amount}} đô la đã vào ví",
+    "It sits in your credit with an expiry date until {{date}}": "Nằm trong số dư có thời hạn, hết hạn ngày {{date}}",
+    "It sits in your credit with an expiry date": "Nằm trong số dư có thời hạn",
+    "This gift cannot be opened now": "Hiện không thể nhận món quà này",
+    "The gift did not open. Try again": "Chưa mở được quà. Hãy thử lại",
+    "See the wallet": "Xem ví",
+    "Stop the snow": "Dừng tuyết rơi",
+    "Let it snow": "Cho tuyết rơi tiếp"
   }
 }

@@ -9430,6 +9430,19 @@
     "Still needed: {{list}}": "Ещё нужно: {{list}}",
     "Use this picture": "Использовать эту картинку",
     "Could not read the file": "Не удалось прочитать файл",
-    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Картинки-образцы вместе — не больше {{size}}; последние не добавлены"
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Картинки-образцы вместе — не больше {{size}}; последние не добавлены",
+    "Christmas gift": "Рождественский подарок",
+    "Merry Christmas": "С Рождеством",
+    "Little Bear left you a gift": "Медвежонок оставил вам подарок",
+    "Open the gift": "Открыть подарок",
+    "Opening the gift": "Открываем…",
+    "${{amount}} is in your wallet": "{{amount}} $ уже в кошельке",
+    "It sits in your credit with an expiry date until {{date}}": "Они в срочном балансе и сгорят {{date}}",
+    "It sits in your credit with an expiry date": "Они в срочном балансе",
+    "This gift cannot be opened now": "Сейчас этот подарок открыть нельзя",
+    "The gift did not open. Try again": "Подарок не открылся. Попробуйте еще раз",
+    "See the wallet": "Открыть кошелек",
+    "Stop the snow": "Остановить снег",
+    "Let it snow": "Пусть идет снег"
   }
 }

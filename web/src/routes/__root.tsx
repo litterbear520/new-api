@@ -37,6 +37,7 @@ import { forgetDrawKeyWhenSignedOut } from '@/features/draw/lib/draw-key'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { getSetupStatus, takeSetupStatusPrefetch } from '@/features/setup/api'
+import { Seasonal } from '@/features/xmas/seasonal'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import {
   bootstrapAuthentication,
@@ -104,6 +105,7 @@ function RootComponent() {
       <SkipToMain />
       <SiteBar />
       <Outlet />
+      <Seasonal />
       <Toaster closeButton duration={5000} position='top-center' richColors />
       {import.meta.env.MODE === 'development' && (
         <>

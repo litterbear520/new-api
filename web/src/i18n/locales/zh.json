@@ -9430,6 +9430,19 @@
     "Still needed: {{list}}": "还差：{{list}}",
     "Use this picture": "选用这张图",
     "Could not read the file": "无法读取文件",
-    "Reference pictures can add up to at most {{size}}; the last ones were not added": "参考图合计最多 {{size}}，超出的图没有加上"
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "参考图合计最多 {{size}}，超出的图没有加上",
+    "Christmas gift": "圣诞礼物",
+    "Merry Christmas": "圣诞快乐",
+    "Little Bear left you a gift": "小熊给你留了一份礼物",
+    "Open the gift": "拆开礼物",
+    "Opening the gift": "正在拆开",
+    "${{amount}} is in your wallet": "{{amount}} 美元已到账",
+    "It sits in your credit with an expiry date until {{date}}": "在钱包的限时额度里，{{date}}过期",
+    "It sits in your credit with an expiry date": "在钱包的限时额度里",
+    "This gift cannot be opened now": "现在无法领取这份礼物",
+    "The gift did not open. Try again": "没拆开，再试一次",
+    "See the wallet": "查看钱包",
+    "Stop the snow": "停止下雪",
+    "Let it snow": "继续下雪"
   }
 }

@@ -277,6 +277,7 @@ function renderSections(isAuthenticated = false, price = 0.1) {
     bonusDays: 90,
     bonusPlanId: 1,
     giftPlanId: 2,
+    xmasPlanId: null,
   })
   const onAuth = vi.fn()
   const authClick = vi.fn((view: string) =>

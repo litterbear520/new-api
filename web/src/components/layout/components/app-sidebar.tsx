@@ -34,6 +34,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { SiteLink } from '@/components/site-bar/site-link'
 import {
   Sidebar,
   SidebarContent,
@@ -47,9 +48,11 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { SiteLink } from '@/components/site-bar/site-link'
 import { useLayout } from '@/context/layout-provider'
 import { useSearch } from '@/context/search-provider'
+import { SantaHat } from '@/features/xmas/santa-hat'
+import { useSeason, wearsHat } from '@/features/xmas/season'
+import { SnowSwitch } from '@/features/xmas/snow-switch'
 import { useBrand } from '@/hooks/use-brand'
 import { useSidebarView } from '@/hooks/use-sidebar-view'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
@@ -71,6 +74,7 @@ function DrawerBrand() {
   const { t } = useTranslation()
   const { name, logo } = useBrand()
   const { setOpenMobile } = useSidebar()
+  const hat = useSeason().decor && wearsHat(logo)
 
   return (
     <Link
@@ -79,7 +83,10 @@ function DrawerBrand() {
       onClick={() => setOpenMobile(false)}
       className='hover:bg-sidebar-accent focus-visible:ring-sidebar-ring flex h-9 min-w-0 items-center gap-2 rounded-md px-1.5 outline-none focus-visible:ring-2 md:hidden'
     >
-      <img src={logo} alt='' className='size-6 shrink-0 rounded-md object-cover' />
+      <span className='relative size-6 shrink-0'>
+        <img src={logo} alt='' className='size-6 rounded-md object-cover' />
+        {hat && <SantaHat />}
+      </span>
       <span className='truncate text-[15px] font-semibold tracking-tight'>
         {name}
       </span>
@@ -165,7 +172,10 @@ function SidebarSiteLinks() {
                 <SidebarMenuButton
                   tooltip={link.title}
                   render={
-                    <SiteLink link={link} onClick={() => setOpenMobile(false)} />
+                    <SiteLink
+                      link={link}
+                      onClick={() => setOpenMobile(false)}
+                    />
                   }
                 >
                   <Icon />
@@ -243,6 +253,7 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className='px-2 pb-2'>
+        <SnowSwitch />
         <SidebarCollapse />
       </SidebarFooter>
 

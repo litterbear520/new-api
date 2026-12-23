@@ -9430,6 +9430,19 @@
     "Still needed: {{list}}": "Still needed: {{list}}",
     "Use this picture": "Use this picture",
     "Could not read the file": "Could not read the file",
-    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Reference pictures can add up to at most {{size}}; the last ones were not added"
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Reference pictures can add up to at most {{size}}; the last ones were not added",
+    "Christmas gift": "Christmas gift",
+    "Merry Christmas": "Merry Christmas",
+    "Little Bear left you a gift": "Little Bear left you a gift",
+    "Open the gift": "Open the gift",
+    "Opening the gift": "Opening the gift",
+    "${{amount}} is in your wallet": "${{amount}} is in your wallet",
+    "It sits in your credit with an expiry date until {{date}}": "It sits in your credit with an expiry date until {{date}}",
+    "It sits in your credit with an expiry date": "It sits in your credit with an expiry date",
+    "This gift cannot be opened now": "This gift cannot be opened now",
+    "The gift did not open. Try again": "The gift did not open. Try again",
+    "See the wallet": "See the wallet",
+    "Stop the snow": "Stop the snow",
+    "Let it snow": "Let it snow"
   }
 }

@@ -55,6 +55,7 @@ const RULES: PayRules = {
   bonusDays: 90,
   bonusPlanId: 1,
   giftPlanId: 2,
+  xmasPlanId: null,
 }
 
 function renderPage(

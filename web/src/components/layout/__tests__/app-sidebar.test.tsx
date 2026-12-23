@@ -30,6 +30,8 @@ import { afterEach, expect, test } from 'vitest'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { LayoutProvider } from '@/context/layout-provider'
 import { SearchProvider } from '@/context/search-provider'
+import { PREVIEW_KEY, SNOW_KEY } from '@/features/xmas/season'
+import { useXmasStore } from '@/features/xmas/store'
 import { ROLE } from '@/lib/roles'
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 import { useAuthStore } from '@/stores/auth-store'
@@ -38,6 +40,7 @@ import { AppSidebar } from '../components/app-sidebar'
 
 afterEach(() => {
   useAuthStore.setState(useAuthStore.getInitialState(), true)
+  useXmasStore.setState({ snowing: true })
   window.localStorage.clear()
 })
 
@@ -117,4 +120,25 @@ test('lists the site links once, for narrow screens where the dock drops them', 
   // wide screens have them in the top bar instead
   expect(site.closest('.lg\\:hidden')).not.toBeNull()
   expect(screen.getAllByRole('link', { name: /Model Square/ })).toHaveLength(1)
+})
+
+test('in the Christmas season, stops the snow and starts it again', async () => {
+  // the season's own switch: this test holds after the season too
+  window.localStorage.setItem(PREVIEW_KEY, 'on')
+  await renderSidebar()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Stop the snow' }))
+  expect(useXmasStore.getState().snowing).toBe(false)
+  expect(window.localStorage.getItem(SNOW_KEY)).toBe('off')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Let it snow' }))
+  expect(useXmasStore.getState().snowing).toBe(true)
+  expect(window.localStorage.getItem(SNOW_KEY)).toBeNull()
+})
+
+test('has no snow switch out of season', async () => {
+  window.localStorage.setItem(PREVIEW_KEY, 'off')
+  await renderSidebar()
+
+  expect(screen.queryByRole('button', { name: /snow/i })).toBeNull()
 })

@@ -9430,6 +9430,19 @@
     "Still needed: {{list}}": "未入力：{{list}}",
     "Use this picture": "この画像を使う",
     "Could not read the file": "ファイルを読み込めません",
-    "Reference pictures can add up to at most {{size}}; the last ones were not added": "参考画像は合計 {{size}} までです。超えた分は追加されませんでした"
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "参考画像は合計 {{size}} までです。超えた分は追加されませんでした",
+    "Christmas gift": "クリスマスギフト",
+    "Merry Christmas": "メリークリスマス",
+    "Little Bear left you a gift": "小熊からプレゼントが届いています",
+    "Open the gift": "プレゼントを開ける",
+    "Opening the gift": "開けています",
+    "${{amount}} is in your wallet": "{{amount}} ドルが届きました",
+    "It sits in your credit with an expiry date until {{date}}": "ウォレットの期限付き残高に入りました。{{date}} に失効します",
+    "It sits in your credit with an expiry date": "ウォレットの期限付き残高に入りました",
+    "This gift cannot be opened now": "このプレゼントは現在受け取れません",
+    "The gift did not open. Try again": "開けられませんでした。もう一度お試しください",
+    "See the wallet": "ウォレットを見る",
+    "Stop the snow": "雪を止める",
+    "Let it snow": "雪を降らせる"
   }
 }

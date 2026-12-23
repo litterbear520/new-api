@@ -37,6 +37,8 @@ function Figure(props: {
   sub?: ReactNode
   loading?: boolean
   tone?: 'low'
+  /** Keep the line under the figure on phones too */
+  subOnPhones?: boolean
 }) {
   return (
     <div className='min-w-0 border-s px-3 py-3 first:border-s-0 sm:px-5 sm:py-4'>
@@ -55,7 +57,12 @@ function Figure(props: {
           props.value
         )}
       </div>
-      <div className='text-muted-foreground mt-0.5 min-h-4 text-xs max-sm:hidden'>
+      <div
+        className={cn(
+          'text-muted-foreground mt-0.5 min-h-4 text-xs',
+          !props.subOnPhones && 'max-sm:hidden'
+        )}
+      >
         {props.sub}
       </div>
     </div>
@@ -125,6 +132,7 @@ export function WalletStats(props: {
       <Figure
         label={t('Credit with an expiry date')}
         value={money(props.held, locale)}
+        subOnPhones={!!soonest}
         sub={
           soonest
             ? t('{{amount}} expires on {{date}}', {

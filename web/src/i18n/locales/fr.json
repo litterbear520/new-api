@@ -9430,6 +9430,19 @@
     "Still needed: {{list}}": "Il manque : {{list}}",
     "Use this picture": "Utiliser cette image",
     "Could not read the file": "Impossible de lire le fichier",
-    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Les images de référence ne peuvent pas dépasser {{size}} au total ; les dernières n'ont pas été ajoutées"
+    "Reference pictures can add up to at most {{size}}; the last ones were not added": "Les images de référence ne peuvent pas dépasser {{size}} au total ; les dernières n'ont pas été ajoutées",
+    "Christmas gift": "Cadeau de Noël",
+    "Merry Christmas": "Joyeux Noël",
+    "Little Bear left you a gift": "Petit Ours vous a laissé un cadeau",
+    "Open the gift": "Ouvrir le cadeau",
+    "Opening the gift": "Ouverture…",
+    "${{amount}} is in your wallet": "{{amount}} $ sont dans votre portefeuille",
+    "It sits in your credit with an expiry date until {{date}}": "Dans votre crédit à durée limitée, jusqu’au {{date}}",
+    "It sits in your credit with an expiry date": "Dans votre crédit à durée limitée",
+    "This gift cannot be opened now": "Ce cadeau ne peut pas être ouvert pour le moment",
+    "The gift did not open. Try again": "Le cadeau ne s’est pas ouvert. Réessayez",
+    "See the wallet": "Voir le portefeuille",
+    "Stop the snow": "Arrêter la neige",
+    "Let it snow": "Laisser neiger"
   }
 }

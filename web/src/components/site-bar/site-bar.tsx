@@ -34,6 +34,9 @@ import { NotificationPopover } from '@/components/notification-popover'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { SystemUpdateAction } from '@/features/system-update/system-update-action'
+import { GiftButton } from '@/features/xmas/gift-button'
+import { SantaHat } from '@/features/xmas/santa-hat'
+import { useSeason, wearsHat } from '@/features/xmas/season'
 import { useBrand } from '@/hooks/use-brand'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
@@ -120,6 +123,7 @@ function Bar(props: { pathname: string }) {
   const signedIn = !!user
   const { displayName, roleLabel } = useUserDisplay(user)
   const { name, logo } = useBrand()
+  const hat = useSeason().decor && wearsHat(logo)
   const links = useTopNavLinks()
   const notifications = useNotifications()
   const prompt = useSignInPrompt()
@@ -314,11 +318,14 @@ function Bar(props: { pathname: string }) {
             to='/'
             className='focus-visible:ring-ring flex min-w-0 items-center gap-2 rounded-full py-1 outline-none focus-visible:ring-2'
           >
-            <img
-              src={logo}
-              alt=''
-              className='size-6 shrink-0 rounded-md object-cover'
-            />
+            <span className='relative size-6 shrink-0'>
+              <img
+                src={logo}
+                alt=''
+                className='size-6 rounded-md object-cover'
+              />
+              {hat && <SantaHat />}
+            </span>
             <span className='max-w-40 truncate text-[15px] font-semibold tracking-tight transition-colors duration-500'>
               {name}
             </span>
@@ -344,6 +351,7 @@ function Bar(props: { pathname: string }) {
           <LanguageSwitcher />
           {signedIn ? (
             <>
+              <GiftButton />
               <NotificationPopover
                 open={notifications.popoverOpen}
                 onOpenChange={notifications.setPopoverOpen}

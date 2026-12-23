@@ -97,6 +97,14 @@ describe('activePacks', () => {
     ])
     expect(packsLeft(packs)).toBe(250 * DOLLAR)
   })
+
+  test('names the 圣诞礼物 once pay-bridge says which plan it is', () => {
+    const gift = [sub({ id: 9, plan_id: 11, amount_total: 88 * DOLLAR })]
+    expect(activePacks(gift, IDS, NOW)[0].kind).toBe('plan')
+    expect(activePacks(gift, { ...IDS, xmasPlanId: 11 }, NOW)[0].kind).toBe(
+      'xmas'
+    )
+  })
 })
 
 describe('giftOffer', () => {
