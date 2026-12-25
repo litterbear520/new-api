@@ -126,6 +126,26 @@ describe('the thinking-effort chip', () => {
   })
 })
 
+describe('an account with GPT-6.3 Astra', () => {
+  test('最新 uses it, and the list puts it first', async () => {
+    env.ids = ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna']
+    const user = userEvent.setup()
+    render(<EffortMenu />)
+    await user.click(
+      screen.getByRole('button', { name: 'Thinking effort: Medium' })
+    )
+    const row = screen.getByRole('button', { name: 'Model: Latest' })
+    expect(row).toHaveTextContent('GPT-6.3 Astra')
+    await user.click(row)
+    expect(screen.getAllByRole('radio').map((x) => x.textContent)).toEqual([
+      'Latest',
+      'GPT-6.3 Astra',
+      'GPT-6.2 Sol',
+      'GPT-6 Luna',
+    ])
+  })
+})
+
 describe('an account without our planners', () => {
   test('最新 names the model it will use, and the list offers what the account has', async () => {
     env.ids = ['claude-sonnet-4-6', 'some-chat-model']

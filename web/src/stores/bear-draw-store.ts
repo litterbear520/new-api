@@ -133,7 +133,11 @@ function toggledIn(key: string, id: string, shown: string[]): string[] {
 }
 
 /** Planners that were the page's default at some time. */
-const WAS_DEFAULT_BRAIN = new Set(['gpt-6-luna', DEFAULT_PREFS.brain])
+const WAS_DEFAULT_BRAIN = new Set([
+  'gpt-6-luna',
+  'gpt-6.2-sol',
+  DEFAULT_PREFS.brain,
+])
 const EFFORT_IDS = new Set<unknown>(['low', 'medium', 'high', 'xhigh'])
 
 export function readPrefs(): Prefs {

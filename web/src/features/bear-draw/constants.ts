@@ -50,10 +50,11 @@ export const CURRENT_IMAGE_MODELS = [
 ]
 /**
  * The planner. Codex has its main model call the image tool, and its
- * catalogue leads with this one; gpt-6-luna (the default until 11-26)
- * missed look-alike characters in its checks and often gave no follow-ups.
+ * catalogue leads with this one (since 12-11); gpt-6.2-sol was the default
+ * until 12-25, gpt-6-luna until 11-26 (it missed look-alike characters in
+ * its checks and often gave no follow-ups).
  */
-export const DEFAULT_BRAIN = 'gpt-6.2-sol'
+export const DEFAULT_BRAIN = 'gpt-6.3-astra'
 
 /** Image models we know: names and the menu note (i18n keys). */
 export const IMAGE_MODEL_META: Record<
@@ -95,10 +96,11 @@ export const IMAGE_MODEL_META: Record<
 export const BRAIN_META: Array<{ id: string; note: string; tag?: 'default' }> =
   [
     {
-      id: 'gpt-6.2-sol',
+      id: 'gpt-6.3-astra',
       note: 'Plans more carefully, writes finer prompts',
       tag: 'default',
     },
+    { id: 'gpt-6.2-sol', note: 'Previous generation' },
     { id: 'gpt-6-luna', note: 'Cheap and quick, fine for everyday sets' },
     { id: 'gemini-3.8-flash', note: 'Reads reference pictures more closely' },
     { id: 'claude-sonnet-4-6', note: 'More refined copywriting' },
@@ -106,6 +108,7 @@ export const BRAIN_META: Array<{ id: string; note: string; tag?: 'default' }> =
 
 /** The planners offered under 「最新」, best first, with the names shown. */
 export const PLANNERS: Array<{ id: string; name: string }> = [
+  { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra' },
   { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
   { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra' },
   { id: 'gpt-6-luna', name: 'GPT-6 Luna' },
@@ -144,6 +147,7 @@ export function latestPlanner(available: string[]): string {
 
 /** When the chosen brain is down before it says anything, try these in order. */
 export const BRAIN_FALLBACKS = [
+  'gpt-6.3-astra',
   'gpt-6.2-sol',
   'gpt-6.1-sol',
   'gpt-6-luna',

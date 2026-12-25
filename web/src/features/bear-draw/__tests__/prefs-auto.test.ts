@@ -41,6 +41,11 @@ describe('「最新」 and the thinking effort', () => {
     })
   })
 
+  it('prefs that kept gpt-6.2-sol, the default until 12-25, follow the page', () => {
+    save({ brain: 'gpt-6.2-sol' })
+    expect(readPrefs()).toMatchObject({ auto: true, brain: 'gpt-6.3-astra' })
+  })
+
   it('a planner picked by hand before it existed stays', () => {
     save({ image: 'gpt-image-2.6-flare', brain: 'claude-sonnet-4-6' })
     const prefs = readPrefs()
