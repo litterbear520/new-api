@@ -166,6 +166,24 @@ function modelChain(): string[] {
   return chatModels.length ? [chatModels[0]] : [chosen]
 }
 
+/**
+ * The line shown when the step moved off the model the user picked. It
+ * names why the first model failed: busy, or not open to this account.
+ */
+export function switchedText(
+  from: string,
+  to: string,
+  firstKind: string | null
+): { key: string; params: { from: string; to: string } } {
+  return {
+    key:
+      firstKind === 'model'
+        ? '{{from}} is not available, switched to {{to}}'
+        : '{{from}} is busy right now, switched to {{to}}',
+    params: { from, to },
+  }
+}
+
 /** The model that plans now (改文字 reads a picture's words with it too). */
 export const plannerModel = (): string => modelChain()[0]
 
@@ -192,16 +210,17 @@ async function step(run: Run): Promise<StepOutcome> {
   const chain = modelChain()
   let lastError: ChatRequestError | null = null
   let swapPart: string | null = null
+  // The chosen model's own failure: the card names that model, so it gives
+  // that model's reason, not the last fallback's.
+  let firstError: ChatRequestError | null = null
+  let firstKind: string | null = null
   for (const [i, model] of chain.entries()) {
     if (run.stopped || ownerLeft(run)) return { kind: 'aborted' }
     // On 自动 the page chose the model: a switch needs no line. A model the
     // user picked by hand is theirs to know about.
     if (i > 0 && !store.prefs.auto) {
       // One line that follows the switches, not one line per model.
-      const text = {
-        key: '{{from}} is busy right now, switched to {{to}}',
-        params: { from: chain[0], to: model },
-      }
+      const text = switchedText(chain[0], model, firstKind)
       if (swapPart) {
         const id = swapPart
         editPart(run.projectId, id, 'status', (x) => ({ ...x, text }))
@@ -335,6 +354,10 @@ async function step(run: Run): Promise<StepOutcome> {
         code: err.code,
         status: err.status,
       })
+      if (i === 0) {
+        firstError = err
+        firstKind = view.kind
+      }
       const retryable = ['model', 'busy', 'upstream', 'network'].includes(
         view.kind
       )
@@ -344,7 +367,8 @@ async function step(run: Run): Promise<StepOutcome> {
       }
     }
   }
-  // Every model failed: no "switched to …" line, and name the chosen one.
+  // Every model failed: no "switched to …" line, and name the chosen one
+  // with its own reason.
   if (swapPart) {
     const id = swapPart
     editMessage(run.projectId, run.messageId, (m) => ({
@@ -354,7 +378,10 @@ async function step(run: Run): Promise<StepOutcome> {
   }
   return {
     kind: 'error',
-    error: lastError ?? new ChatRequestError('Request failed', { early: true }),
+    error:
+      firstError ??
+      lastError ??
+      new ChatRequestError('Request failed', { early: true }),
     model: chain[0] ?? '',
   }
 }

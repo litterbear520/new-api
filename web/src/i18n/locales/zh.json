@@ -9443,6 +9443,9 @@
     "The gift did not open. Try again": "没拆开，再试一次",
     "See the wallet": "查看钱包",
     "Stop the snow": "停止下雪",
-    "Let it snow": "继续下雪"
+    "Let it snow": "继续下雪",
+    "Your account cannot use {{model}}": "你的账号用不了 {{model}}",
+    "Pick another model. If none works, contact the admin.": "换一个模型试试，都用不了就联系管理员。",
+    "{{from}} is not available, switched to {{to}}": "{{from}} 用不了，换成了 {{to}}"
   }
 }

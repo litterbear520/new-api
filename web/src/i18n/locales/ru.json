@@ -9443,6 +9443,9 @@
     "The gift did not open. Try again": "Подарок не открылся. Попробуйте еще раз",
     "See the wallet": "Открыть кошелек",
     "Stop the snow": "Остановить снег",
-    "Let it snow": "Пусть идет снег"
+    "Let it snow": "Пусть идет снег",
+    "Your account cannot use {{model}}": "Ваш аккаунт не может использовать модель {{model}}",
+    "Pick another model. If none works, contact the admin.": "Выберите другую модель. Если ни одна не работает, обратитесь к администратору.",
+    "{{from}} is not available, switched to {{to}}": "Модель {{from}} недоступна, переключились на {{to}}"
   }
 }

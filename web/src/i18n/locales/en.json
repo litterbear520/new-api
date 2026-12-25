@@ -9443,6 +9443,9 @@
     "The gift did not open. Try again": "The gift did not open. Try again",
     "See the wallet": "See the wallet",
     "Stop the snow": "Stop the snow",
-    "Let it snow": "Let it snow"
+    "Let it snow": "Let it snow",
+    "Your account cannot use {{model}}": "Your account cannot use {{model}}",
+    "Pick another model. If none works, contact the admin.": "Pick another model. If none works, contact the admin.",
+    "{{from}} is not available, switched to {{to}}": "{{from}} is not available, switched to {{to}}"
   }
 }

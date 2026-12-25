@@ -36,9 +36,20 @@ export type ErrorView = {
     | 'network'
     | 'other'
   fixes: ErrorFix[]
+  /** 'account': no group open to this account serves the model at all. */
+  scope?: 'account'
 }
 
 const has = (text: string, re: RegExp) => re.test(text)
+
+/**
+ * The gateway's own refusal when no group open to this request has the
+ * model (distributor.model_not_found, English and Chinese wording). It is
+ * about the account, not the provider: trying again does not help.
+ */
+export function accountLacksModel(message: string): boolean {
+  return /not configured for any group|分组中未配置模型/i.test(message)
+}
 
 /** Sorts a failed request into something a person can act on. */
 export function classifyError(err: ReplyError): ErrorView {
@@ -67,7 +78,9 @@ export function classifyError(err: ReplyError): ErrorView {
       /model_not_found|无可用渠道|no available channel|model .*(?:not found|does not exist|not available)|不存在该模型|model_not_available/
     )
   ) {
-    return { kind: 'model', fixes: ['model'] }
+    return accountLacksModel(err.message)
+      ? { kind: 'model', fixes: ['model'], scope: 'account' }
+      : { kind: 'model', fixes: ['model'] }
   }
   if (
     has(text, /image|vision|multimodal|多模态|图片/) &&
@@ -116,7 +129,9 @@ export function errorTitle(
 ): string {
   switch (view.kind) {
     case 'model':
-      return t('{{model}} is not available right now', { model })
+      return view.scope === 'account'
+        ? t('Your account cannot use {{model}}', { model })
+        : t('{{model}} is not available right now', { model })
     case 'balance':
       return t('Your balance is too low')
     case 'login':
@@ -141,9 +156,11 @@ export function errorTitle(
 export function errorHint(view: ErrorView, t: TFunction): string {
   switch (view.kind) {
     case 'model':
-      return t(
-        'The provider is not offering this model at the moment. Pick another one.'
-      )
+      return view.scope === 'account'
+        ? t('Pick another model. If none works, contact the admin.')
+        : t(
+            'The provider is not offering this model at the moment. Pick another one.'
+          )
     case 'balance':
       return t('Top up your wallet, or pick a cheaper model.')
     case 'login':

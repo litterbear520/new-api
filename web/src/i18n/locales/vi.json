@@ -9443,6 +9443,9 @@
     "The gift did not open. Try again": "Chưa mở được quà. Hãy thử lại",
     "See the wallet": "Xem ví",
     "Stop the snow": "Dừng tuyết rơi",
-    "Let it snow": "Cho tuyết rơi tiếp"
+    "Let it snow": "Cho tuyết rơi tiếp",
+    "Your account cannot use {{model}}": "Tài khoản của bạn không dùng được {{model}}",
+    "Pick another model. If none works, contact the admin.": "Hãy chọn mô hình khác. Nếu không mô hình nào dùng được, hãy liên hệ quản trị viên.",
+    "{{from}} is not available, switched to {{to}}": "{{from}} không dùng được, đã chuyển sang {{to}}"
   }
 }

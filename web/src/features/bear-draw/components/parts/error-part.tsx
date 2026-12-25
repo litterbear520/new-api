@@ -29,9 +29,11 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import {
+  accountLacksModel,
   errorHint,
   errorTitle,
   type ErrorFix,
+  type ErrorView,
 } from '@/features/bear-chat/lib/errors'
 
 import { retryStep } from '../../lib/engine'
@@ -64,8 +66,15 @@ export function ErrorPart(props: {
   const { t } = useTranslation()
   const actions = usePartActions()
   const part = props.part
-  const fixes = FIXES[part.kind] ?? FIXES.other
-  const view = { kind: part.kind, fixes }
+  // Read from the stored message, so cards saved before this check get it too.
+  const account = part.kind === 'model' && accountLacksModel(part.message ?? '')
+  // A model the account has no group for: retrying the same one cannot help.
+  const fixes: ErrorFix[] = account
+    ? ['model']
+    : (FIXES[part.kind] ?? FIXES.other)
+  const view: ErrorView = account
+    ? { kind: part.kind, fixes, scope: 'account' }
+    : { kind: part.kind, fixes }
   const has = (fix: ErrorFix) => fixes.includes(fix)
   /** Opens the planner list of 模型偏好 (the menu is on the composer bar). */
   const pickModel = () => {

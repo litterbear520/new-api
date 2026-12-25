@@ -1013,6 +1013,7 @@ export const STATIC_I18N_KEYS = [
   'Using the brand kit “{{name}}”',
   'Looked at your {{count}} pictures',
   '{{from}} is busy right now, switched to {{to}}',
+  '{{from}} is not available, switched to {{to}}',
   'Thinking…',
   'Stopped after too many steps. Tell me how to continue.',
   'Reading the skill “{{name}}”…',
