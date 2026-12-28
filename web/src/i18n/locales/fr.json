@@ -9446,6 +9446,18 @@
     "Let it snow": "Laisser neiger",
     "Your account cannot use {{model}}": "Votre compte ne peut pas utiliser {{model}}",
     "Pick another model. If none works, contact the admin.": "Choisissez un autre modèle. Si aucun ne fonctionne, contactez l’administrateur.",
-    "{{from}} is not available, switched to {{to}}": "{{from}} n’est pas disponible, passage à {{to}}"
+    "{{from}} is not available, switched to {{to}}": "{{from}} n’est pas disponible, passage à {{to}}",
+    "Searching the web for “{{query}}”…": "Recherche sur le Web : « {{query}} »…",
+    "Searched the web for “{{query}}”": "Recherche Web effectuée : « {{query}} »",
+    "Searching the web for “{{query}}” and {{n}} more…": "Recherche sur le Web : « {{query}} » et {{n}} autre(s)…",
+    "Searched the web for “{{query}}” and {{n}} more": "Recherche Web effectuée : « {{query}} » et {{n}} autre(s)",
+    "Reading {{site}}…": "Lecture de {{site}}…",
+    "Read {{site}}": "Page lue : {{site}}",
+    "Reading a page from the search…": "Lecture d’une page trouvée…",
+    "Read a page from the search": "Page trouvée lue",
+    "Web search is not available right now": "La recherche Web n’est pas disponible pour le moment",
+    "The web search did not work": "La recherche Web n’a pas abouti",
+    "{{n}} sources": "Sources : {{n}}",
+    "Searching the web": "Recherche sur le Web"
   }
 }

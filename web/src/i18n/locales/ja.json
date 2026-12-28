@@ -9446,6 +9446,18 @@
     "Let it snow": "雪を降らせる",
     "Your account cannot use {{model}}": "このアカウントでは {{model}} を利用できません",
     "Pick another model. If none works, contact the admin.": "別のモデルを選んでください。どれも使えない場合は管理者に連絡してください。",
-    "{{from}} is not available, switched to {{to}}": "{{from}} が利用できないため、{{to}} に切り替えました"
+    "{{from}} is not available, switched to {{to}}": "{{from}} が利用できないため、{{to}} に切り替えました",
+    "Searching the web for “{{query}}”…": "「{{query}}」をウェブで検索しています…",
+    "Searched the web for “{{query}}”": "「{{query}}」をウェブで検索しました",
+    "Searching the web for “{{query}}” and {{n}} more…": "「{{query}}」ほか {{n}} 件をウェブで検索しています…",
+    "Searched the web for “{{query}}” and {{n}} more": "「{{query}}」ほか {{n}} 件をウェブで検索しました",
+    "Reading {{site}}…": "{{site}} を読んでいます…",
+    "Read {{site}}": "{{site}} を読みました",
+    "Reading a page from the search…": "検索で見つけたページを読んでいます…",
+    "Read a page from the search": "検索で見つけたページを読みました",
+    "Web search is not available right now": "現在ウェブ検索は使えません",
+    "The web search did not work": "今回は検索できませんでした",
+    "{{n}} sources": "出典 {{n}}",
+    "Searching the web": "ウェブを検索しています"
   }
 }

@@ -484,16 +484,22 @@ export function planTotal(items: PlanItem[]): number {
   return items.filter((x) => x.on).reduce((s, x) => s + x.est, 0)
 }
 
-/** Small plans start at once; bigger, flagged or unaffordable ones wait for the user. */
+/**
+ * Small plans start at once; bigger, flagged or unaffordable ones wait for
+ * the user. `spent` is what the turn's web searches cost already: it counts
+ * toward the sum the page may spend without asking, and it is gone from
+ * the balance, which may not show it yet.
+ */
 export function needsConfirm(
   plan: Omit<PlanPart, 'id'>,
-  balanceUsd: number | null
+  balanceUsd: number | null,
+  spent = 0
 ): boolean {
   const on = plan.items.filter((x) => x.on)
   const total = planTotal(plan.items)
-  if (on.length >= CONFIRM_FROM || total >= CONFIRM_USD) return true
+  if (on.length >= CONFIRM_FROM || total + spent >= CONFIRM_USD) return true
   if (plan.adlaw.length) return true
-  return balanceUsd != null && balanceUsd < total
+  return balanceUsd != null && balanceUsd - spent < total
 }
 
 type DrawnErrorKind = 'moderation' | 'balance' | 'busy' | 'unreadable' | 'other'

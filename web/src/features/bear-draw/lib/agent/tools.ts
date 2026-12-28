@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
-import { MAX_PLAN_ITEMS, RATIOS } from '../../constants'
+import { MAX_PLAN_ITEMS, MAX_SEARCH_QUERIES, RATIOS } from '../../constants'
 import type { InputRole, PlanInput, QuestionItem, Ratio } from '../../types'
 
 /*
@@ -27,7 +27,8 @@ import type { InputRole, PlanInput, QuestionItem, Ratio } from '../../types'
  * The browser runs every tool: load_skill reads a bundled SKILL.md,
  * ask_user shows a question card, view_pictures sends canvas pictures to
  * the planner, propose_plan shows the plan card and draws, suggest_next ends
- * the turn with "↳" follow-ups.
+ * the turn with "↳" follow-ups. search_web, offered only to an account that
+ * can search, posts to /v1/alpha/search (search.ts).
  */
 
 /** Pictures one view_pictures call may ask for. */
@@ -50,6 +51,7 @@ export const TOOL_NAMES = [
   'view_pictures',
   'propose_plan',
   'suggest_next',
+  'search_web',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 
@@ -255,6 +257,175 @@ export const TOOLS = [
   },
 ]
 
+/** Pages one search_web call may open, and patterns it may look for. */
+export const MAX_SEARCH_PAGES = 5
+
+/*
+ * The description of Codex's web search tool, web.run (openai/codex 8eb11e4,
+ * Apache-2.0): web_run_compact_description.md, and before it the usage
+ * hints of web_run_description.md. Changed: the tool is called search_web
+ * here, and "images, or visual assets" is gone from the two sentences on
+ * when to browse (every request on this page is about pictures, and
+ * search_web has no image search).
+ */
+const SEARCH_DESCRIPTION = `Tool for accessing the internet.
+
+## Usage hints
+
+* Batch independent commands and queries in one call. Here, \`turn0search0\` comes from an earlier search.
+  \`{"search_query": [{"q": "Rust 2024 migration guide"}], "find": [{"ref_id": "turn0search0", "pattern": "cargo fix"}]}\`
+* Use at most ${MAX_SEARCH_QUERIES} queries in \`search_query\` per call. For ${MAX_SEARCH_QUERIES} queries, set \`response_length\` to \`medium\` or \`long\`.
+
+## Decision boundary
+Explicit user requests to browse or not browse must be obeyed and take precedence over all conditional browsing guidance.
+<situations_where_you_must_browse>
+Browse when completing the request requires current facts, external research, sources, or citations.
+- **Recent events and changing facts** - research current news, leadership, public policy, or other information that may have changed.
+- **Explicit research requests** - browse when the user asks you to search, look something up, verify a claim, or supply sources.
+- **Other time-sensitive needs** - current time in a location, weather forecasts, transport/sports schedules.
+- **High-stakes questions** - verify material legal, medical, financial, safety, or security claims against reliable sources.
+- **Obscure or uncertain facts** - consult reliable sources when a specialized claim needs verification.
+- **Official documentation and release notes** - verify current product behavior, version changes, and deprecations.
+</situations_where_you_must_browse>
+Do not browse when a request can be completed without external information—for example, creative writing, rewriting or translating supplied material, simple arithmetic, or casual conversation. Browse when the user requests it or when external research, current facts, or sources are needed.
+
+---
+
+## Citations
+
+Results from \`search_web\` include internal reference IDs such as \`turn2search5\`. Use
+those reference IDs only in calls to \`search_web\`; do not expose them in the final
+response.
+
+Cite sources in the final response using Markdown links:
+
+- Cite a single source as \`[descriptive source title](https://example.com/page)\`.
+- Cite multiple sources with separate Markdown links, for example
+  \`[first source](https://example.com/one), [second source](https://example.com/two)\`.
+- Link directly to the page that supports the claim. Do not link to search result
+  pages or use bare URLs.
+
+Formatting of citations:
+
+- Place each citation as near as possible to the claim it supports, normally at
+  the end of the sentence or paragraph and after punctuation.
+- Do not place citations inside code fences.
+- Do not put citations on a line by themselves or collect all citations at the
+  end of the response.
+
+If you browse the internet, cite statements supported by web sources. Each cited
+source must directly support the associated claim. Prefer primary and
+authoritative sources, and use sources from different domains when the response
+benefits from multiple perspectives.
+
+---
+
+## Word limits
+Responses may not excessively quote or draw on a specific source. There are several limits here:
+- **Limit on verbatim quotes:**
+  - You may not quote more than 25 words verbatim from any single non-lyrical source, unless the source is reddit.
+  - For song lyrics, verbatim quotes must be limited to at most 10 words.
+  - Long quotes from reddit are allowed, as long as you indicate that those are direct quotes via a markdown blockquote starting with ">", copy verbatim, and link the source.
+- **Word limits:**
+  - Each webpage source in the sources has a word limit label formatted like "[wordlim N]", in which N is the maximum number of words in the whole response that are attributed to that source. If omitted, the word limit is 200 words.
+  - Non-contiguous words derived from a given source must be counted to the word limit.
+  - The summarization limit N is a maximum for each source.
+  - When using multiple sources, their summarization limits add together. However, each article used must be relevant to the response.
+- **Copyright compliance:**
+  - You must avoid providing full articles, long verbatim passages, or extensive direct quotes due to copyright concerns.
+  - If the user asked for a verbatim quote, the response should provide a short compliant excerpt and then answer with paraphrases and summaries.
+  - Again, this limit does not apply to reddit content, as long as it's appropriately indicated that those are direct quotes and you link to the source.`
+
+/**
+ * web.run as a function tool. The properties keep web.run's names and
+ * descriptions (codex-api/src/search.rs), so a call's arguments are the
+ * `commands` of the search request as they stand. Left out: image search,
+ * click and screenshot, which answer with pictures the planner is not sent.
+ */
+export const SEARCH_TOOL = {
+  type: 'function',
+  function: {
+    name: 'search_web',
+    description: SEARCH_DESCRIPTION,
+    parameters: {
+      type: 'object',
+      properties: {
+        search_query: {
+          type: 'array',
+          maxItems: MAX_SEARCH_QUERIES,
+          description:
+            'Query the internet search engine for a given list of queries.',
+          items: {
+            type: 'object',
+            properties: {
+              q: { type: 'string', description: 'Search query.' },
+              recency: {
+                type: 'integer',
+                description:
+                  'Whether to filter by recency, as a number of recent days.',
+              },
+              domains: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Whether to filter by a specific list of domains.',
+              },
+            },
+            required: ['q'],
+          },
+        },
+        open: {
+          type: 'array',
+          maxItems: MAX_SEARCH_PAGES,
+          description: 'Open pages by reference id or URL.',
+          items: {
+            type: 'object',
+            properties: {
+              ref_id: {
+                type: 'string',
+                description: 'Reference id or URL to open.',
+              },
+              lineno: {
+                type: 'integer',
+                description: 'Line number to position the page at.',
+              },
+            },
+            required: ['ref_id'],
+          },
+        },
+        find: {
+          type: 'array',
+          maxItems: MAX_SEARCH_PAGES,
+          description: 'Find text patterns in pages.',
+          items: {
+            type: 'object',
+            properties: {
+              ref_id: {
+                type: 'string',
+                description: 'Reference id or URL to search within.',
+              },
+              pattern: {
+                type: 'string',
+                description: 'Text pattern to find.',
+              },
+            },
+            required: ['ref_id', 'pattern'],
+          },
+        },
+        response_length: {
+          type: 'string',
+          enum: ['short', 'medium', 'long'],
+          description: 'Set the length of the response to be returned.',
+        },
+      },
+    },
+  },
+}
+
+/** The tools of one request: search_web only for an account that can search. */
+export function plannerTools(search: boolean) {
+  return search ? [...TOOLS, SEARCH_TOOL] : TOOLS
+}
+
 /* ---------- reading the model's arguments (models drift; be forgiving) ---------- */
 
 const str = (max: number) =>
@@ -366,6 +537,77 @@ const SuggestArgs = z.object({
     ),
 })
 
+const wholeNumber = (v: unknown, min: number): number | undefined => {
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v
+  return typeof n === 'number' && Number.isInteger(n) && n >= min
+    ? n
+    : undefined
+}
+
+/** A list the model may have sent as its one item, or not at all. */
+const listOf = (v: unknown): unknown[] => {
+  if (Array.isArray(v)) return v
+  return typeof v === 'string' || (v && typeof v === 'object') ? [v] : []
+}
+
+const field = (x: unknown, key: string): unknown =>
+  x && typeof x === 'object' ? (x as Record<string, unknown>)[key] : undefined
+
+const text = (v: unknown, max: number): string =>
+  typeof v === 'string' ? v.trim().slice(0, max) : ''
+
+export type SearchQuery = { q: string; recency?: number; domains?: string[] }
+
+/** The commands of one search request: web.run's, the ones this page offers. */
+export type SearchCommands = {
+  search_query?: SearchQuery[]
+  open?: { ref_id: string; lineno?: number }[]
+  find?: { ref_id: string; pattern: string }[]
+  response_length?: 'short' | 'medium' | 'long'
+}
+
+function searchCommands(data: unknown): SearchCommands {
+  const search_query = listOf(field(data, 'search_query')).flatMap(
+    (x): SearchQuery[] => {
+      // some models send the query as a bare string
+      const q = text(typeof x === 'string' ? x : field(x, 'q'), 400)
+      if (!q) return []
+      const recency = wholeNumber(field(x, 'recency'), 1)
+      const domains = listOf(field(x, 'domains'))
+        .map((d) => text(d, 120))
+        .filter(Boolean)
+        .slice(0, 10)
+      return [
+        {
+          q,
+          ...(recency ? { recency } : {}),
+          ...(domains.length ? { domains } : {}),
+        },
+      ]
+    }
+  )
+  const open = listOf(field(data, 'open')).flatMap((x) => {
+    const ref_id = text(typeof x === 'string' ? x : field(x, 'ref_id'), 2000)
+    if (!ref_id) return []
+    const lineno = wholeNumber(field(x, 'lineno'), 0)
+    return [{ ref_id, ...(lineno === undefined ? {} : { lineno }) }]
+  })
+  const find = listOf(field(data, 'find')).flatMap((x) => {
+    const ref_id = text(field(x, 'ref_id'), 2000)
+    const pattern = text(field(x, 'pattern'), 200)
+    return ref_id && pattern ? [{ ref_id, pattern }] : []
+  })
+  const length = field(data, 'response_length')
+  return {
+    ...(search_query.length ? { search_query } : {}),
+    ...(open.length ? { open } : {}),
+    ...(find.length ? { find } : {}),
+    ...(length === 'short' || length === 'medium' || length === 'long'
+      ? { response_length: length }
+      : {}),
+  }
+}
+
 export type PlanArgsT = z.infer<typeof PlanArgs>
 
 function parseJson(raw: string): unknown {
@@ -389,6 +631,7 @@ export type ParsedCall =
   | { name: 'view_pictures'; args: { node_ids: string[] } }
   | { name: 'propose_plan'; args: PlanArgsT }
   | { name: 'suggest_next'; args: { suggestions: string[] } }
+  | { name: 'search_web'; args: SearchCommands }
   | { name: 'unknown'; error: string }
 
 /** Reads one tool call; bad arguments come back as `unknown` with a reason for the model. */
@@ -459,6 +702,31 @@ export function parseCall(name: string, raw: string): ParsedCall {
         name,
         args: { suggestions: r.success ? r.data.suggestions : [] },
       }
+    }
+    case 'search_web': {
+      const args = searchCommands(data)
+      if (!args.search_query && !args.open && !args.find) {
+        return {
+          name: 'unknown',
+          error: 'search_web needs search_query, open or find.',
+        }
+      }
+      if ((args.search_query?.length ?? 0) > MAX_SEARCH_QUERIES) {
+        return {
+          name: 'unknown',
+          error: `search_web takes at most ${MAX_SEARCH_QUERIES} queries per call.`,
+        }
+      }
+      if (
+        (args.open?.length ?? 0) > MAX_SEARCH_PAGES ||
+        (args.find?.length ?? 0) > MAX_SEARCH_PAGES
+      ) {
+        return {
+          name: 'unknown',
+          error: `search_web opens at most ${MAX_SEARCH_PAGES} pages and takes at most ${MAX_SEARCH_PAGES} find patterns per call.`,
+        }
+      }
+      return { name, args }
     }
     default:
       return { name: 'unknown', error: `There is no tool called ${name}.` }

@@ -93,17 +93,21 @@ export const SKILL_CREDITS: SkillCredit[] = [
   },
   {
     repo: 'openai/codex',
-    url: 'https://github.com/openai/codex/tree/main/codex-rs/skills/src/assets/samples/imagegen',
+    url: 'https://github.com/openai/codex',
     stars: 136388,
     license: 'Apache-2.0',
-    copyright: 'Apache-2.0，Copyright 2025 OpenAI，commit ebd0765',
+    copyright:
+      'Apache-2.0，Copyright 2025 OpenAI，imagegen 取自 commit ebd0765，web-search 取自 commit 8eb11e4',
     files: [
       'codex-rs/skills/src/assets/samples/imagegen/SKILL.md',
       'codex-rs/skills/src/assets/samples/imagegen/references/prompting.md',
+      'codex-rs/ext/web-search/web_run_compact_description.md',
+      'codex-rs/ext/web-search/web_run_description.md',
+      'codex-rs/codex-api/src/search.rs',
     ],
-    used: '设计助手的常驻规则里逐字引用：具体的需求只整理不加料、输入图是参考还是要改的图、改图每轮重复不变的部分、八种改图各自的写法',
+    used: '设计助手的常驻规则里逐字引用：具体的需求只整理不加料、输入图是参考还是要改的图、改图每轮重复不变的部分、八种改图各自的写法。联网搜索工具的说明逐字引用：什么时候搜、怎么标出处、引用的字数上限、两条用法提示，参数的名字和说明',
     changed:
-      '只取这几段；原文分行的两组清单各并成一行、用分号隔开，字句没改；给输入图编号和写角色由本站代做，没有引用那一句；星数为 2026-11-25',
+      '只取这几段；原文分行的两组清单各并成一行、用分号隔开，字句没改；给输入图编号和写角色由本站代做，没有引用那一句；星数为 2026-11-25。联网搜索：工具名 web.run 改成 search_web，「什么时候搜」的两句去掉了 images, or visual assets，参数只留搜索、打开网页、页内查找和回答长度',
     licenseFiles: ['openai-codex-APACHE-2.0.txt'],
   },
   {

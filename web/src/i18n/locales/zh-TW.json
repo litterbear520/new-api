@@ -9446,6 +9446,18 @@
     "Let it snow": "繼續下雪",
     "Your account cannot use {{model}}": "你的帳號用不了 {{model}}",
     "Pick another model. If none works, contact the admin.": "換一個模型試試，都用不了就聯絡管理員。",
-    "{{from}} is not available, switched to {{to}}": "{{from}} 用不了，換成了 {{to}}"
+    "{{from}} is not available, switched to {{to}}": "{{from}} 用不了，換成了 {{to}}",
+    "Searching the web for “{{query}}”…": "正在搜尋「{{query}}」…",
+    "Searched the web for “{{query}}”": "搜尋了「{{query}}」",
+    "Searching the web for “{{query}}” and {{n}} more…": "正在搜尋「{{query}}」和另外 {{n}} 條…",
+    "Searched the web for “{{query}}” and {{n}} more": "搜尋了「{{query}}」和另外 {{n}} 條",
+    "Reading {{site}}…": "正在讀 {{site}}…",
+    "Read {{site}}": "讀了 {{site}}",
+    "Reading a page from the search…": "正在讀搜到的網頁…",
+    "Read a page from the search": "讀了搜到的網頁",
+    "Web search is not available right now": "聯網搜尋現在用不了",
+    "The web search did not work": "這次沒搜成",
+    "{{n}} sources": "來源 {{n}}",
+    "Searching the web": "聯網搜尋"
   }
 }

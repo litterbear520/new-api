@@ -31,8 +31,9 @@ import { DRAW_TOKEN_NAME, STORAGE_KEYS } from '../constants'
 
 /*
  * The console session can't call /v1/images, so the page draws with its own
- * API token, 「网页画图」: image models only, unlimited quota (the account
- * balance still applies), no expiry. Revealing a key is audited and rate
+ * API token, 「网页画图」: the image models, and the model the drawing page's
+ * web searches are billed to (bear-draw's search.ts); unlimited quota (the
+ * account balance still applies), no expiry. Revealing a key is audited and rate
  * limited (20 per 20 minutes), so the key is revealed once and kept in this
  * browser until nobody is signed in here (see forgetDrawKeyWhenSignedOut). A
  * deleted token is created again on the next picture.

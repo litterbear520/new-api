@@ -9446,6 +9446,18 @@
     "Let it snow": "Cho tuyết rơi tiếp",
     "Your account cannot use {{model}}": "Tài khoản của bạn không dùng được {{model}}",
     "Pick another model. If none works, contact the admin.": "Hãy chọn mô hình khác. Nếu không mô hình nào dùng được, hãy liên hệ quản trị viên.",
-    "{{from}} is not available, switched to {{to}}": "{{from}} không dùng được, đã chuyển sang {{to}}"
+    "{{from}} is not available, switched to {{to}}": "{{from}} không dùng được, đã chuyển sang {{to}}",
+    "Searching the web for “{{query}}”…": "Đang tìm trên web “{{query}}”…",
+    "Searched the web for “{{query}}”": "Đã tìm trên web “{{query}}”",
+    "Searching the web for “{{query}}” and {{n}} more…": "Đang tìm trên web “{{query}}” và {{n}} mục khác…",
+    "Searched the web for “{{query}}” and {{n}} more": "Đã tìm trên web “{{query}}” và {{n}} mục khác",
+    "Reading {{site}}…": "Đang đọc {{site}}…",
+    "Read {{site}}": "Đã đọc {{site}}",
+    "Reading a page from the search…": "Đang đọc trang tìm được…",
+    "Read a page from the search": "Đã đọc trang tìm được",
+    "Web search is not available right now": "Hiện không dùng được tìm kiếm web",
+    "The web search did not work": "Lần này không tìm được",
+    "{{n}} sources": "Nguồn: {{n}}",
+    "Searching the web": "Đang tìm trên web"
   }
 }

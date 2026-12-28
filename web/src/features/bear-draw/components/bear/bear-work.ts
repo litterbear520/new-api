@@ -29,6 +29,7 @@ export const PHASE_ACT: Record<Phase, BearAct> = {
   think: 'think',
   skill: 'book',
   look: 'read',
+  search: 'web',
   write: 'write',
   plan: 'write',
   draw: 'wand',
@@ -50,6 +51,8 @@ export function statusLabel(t: TFunction, phase: Phase, secs: number): string {
       return t('Reading the skill')
     case 'look':
       return t('Looking at your pictures')
+    case 'search':
+      return t('Searching the web')
     case 'write':
       return t('Writing')
     case 'plan':

@@ -9446,6 +9446,18 @@
     "Let it snow": "Пусть идет снег",
     "Your account cannot use {{model}}": "Ваш аккаунт не может использовать модель {{model}}",
     "Pick another model. If none works, contact the admin.": "Выберите другую модель. Если ни одна не работает, обратитесь к администратору.",
-    "{{from}} is not available, switched to {{to}}": "Модель {{from}} недоступна, переключились на {{to}}"
+    "{{from}} is not available, switched to {{to}}": "Модель {{from}} недоступна, переключились на {{to}}",
+    "Searching the web for “{{query}}”…": "Ищет в интернете «{{query}}»…",
+    "Searched the web for “{{query}}”": "Найдено в интернете: «{{query}}»",
+    "Searching the web for “{{query}}” and {{n}} more…": "Ищет в интернете «{{query}}» и ещё {{n}}…",
+    "Searched the web for “{{query}}” and {{n}} more": "Найдено в интернете: «{{query}}» и ещё {{n}}",
+    "Reading {{site}}…": "Читает {{site}}…",
+    "Read {{site}}": "Прочитано: {{site}}",
+    "Reading a page from the search…": "Читает найденную страницу…",
+    "Read a page from the search": "Найденная страница прочитана",
+    "Web search is not available right now": "Поиск в интернете сейчас недоступен",
+    "The web search did not work": "Поиск в интернете не удался",
+    "{{n}} sources": "Источники: {{n}}",
+    "Searching the web": "Ищет в интернете"
   }
 }

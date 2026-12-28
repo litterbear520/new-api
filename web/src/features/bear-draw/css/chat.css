@@ -371,6 +371,61 @@ For commercial licensing, please contact support@quantumnous.com
     transform: rotate(360deg);
   }
 }
+/* a web search's line: the pages it found open under it */
+.bd-st.has-src {
+  flex-wrap: wrap;
+}
+.bd-st-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 0 2px;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--bd-ink2);
+}
+.bd-st-src:hover {
+  color: var(--bd-ink);
+}
+.bd-st-src svg {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.15s ease;
+}
+.bd-st-src[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.bd-st-links {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 2px 0 2px 21px;
+  padding: 0;
+  list-style: none;
+}
+.bd-st-links a {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+  color: var(--bd-ink2);
+}
+.bd-st-links a:hover .bd-st-lt {
+  color: var(--bd-ink);
+  text-decoration: underline;
+}
+.bd-st-lt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-st-lh {
+  flex: none;
+  font-size: 12px;
+  color: var(--bd-ink3);
+}
 
 /* ---------- text (markdown) ---------- */
 .bd-md {

@@ -36,7 +36,12 @@ vi.mock('../lib/agent/plan', async (original) => ({
 }))
 vi.mock('../lib/pictures', async (original) => ({
   ...(await original<typeof import('../lib/pictures')>()),
-  picturesEnv: () => ({}),
+  picturesEnv: () => ({
+    uid: 1,
+    imageModels: [],
+    prices: new Map(),
+    groupRatio: 1,
+  }),
 }))
 
 const planCall = (id: string): ApiToolCall => ({

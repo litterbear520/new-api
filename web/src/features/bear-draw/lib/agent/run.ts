@@ -56,9 +56,15 @@ import {
   unclearBase,
 } from './plan'
 import { buildSystemPrompt } from './prompt'
+import { runSearch, searchModelFor, searchSpend } from './search'
 import { loadSkillForModel } from './skills'
 import { streamStep } from './stream'
-import { parseCall, TOOLS, type ParsedCall, type PlanArgsT } from './tools'
+import {
+  parseCall,
+  plannerTools,
+  type ParsedCall,
+  type PlanArgsT,
+} from './tools'
 import {
   openCalls,
   placeToolResult,
@@ -92,6 +98,8 @@ type Run = {
    * message does not reach the steps of this one.
    */
   effort: Effort
+  /** The model that answered the last step: a search is billed to it. */
+  model?: string
 }
 
 const runs = new Map<string, Run>()
@@ -201,13 +209,16 @@ async function step(run: Run): Promise<StepOutcome> {
   const p = findProject(run.projectId)
   if (!p) return { kind: 'aborted' }
   const store = useBearDrawStore.getState()
+  const chain = modelChain()
+  // Whether the account can search does not depend on which model answers.
+  const search = searchModelFor(chain[0], chatModels) !== null
   const system = buildSystemPrompt({
     skills: allSkills(),
     project: p,
     brand: brandFor(p, run.messageId) ? store.brandKit : null,
+    search,
   })
   const messages = await wireMessages(system, p.transcript)
-  const chain = modelChain()
   let lastError: ChatRequestError | null = null
   let swapPart: string | null = null
   // The chosen model's own failure: the card names that model, so it gives
@@ -274,7 +285,7 @@ async function step(run: Run): Promise<StepOutcome> {
           stream: true,
           stream_options: { include_usage: true },
           messages,
-          tools: TOOLS,
+          tools: plannerTools(search),
           tool_choice: 'auto',
           temperature: 0.4,
         },
@@ -289,6 +300,8 @@ async function step(run: Run): Promise<StepOutcome> {
               setLive(run.projectId, 'skill', model)
             } else if (ev.name === 'propose_plan') {
               setLive(run.projectId, 'plan', model)
+            } else if (ev.name === 'search_web') {
+              setLive(run.projectId, 'search', model)
             } else {
               setLive(run.projectId, 'write', model)
             }
@@ -315,6 +328,7 @@ async function step(run: Run): Promise<StepOutcome> {
         if (usd) addCost(run.projectId, run.messageId, usd)
       }
       editMessage(run.projectId, run.messageId, (m) => ({ ...m, brain: model }))
+      run.model = model
       return {
         kind: 'ok',
         text: result.text,
@@ -446,6 +460,23 @@ function viewPictures(run: Run, ids: string[]): CallResult {
   }
 }
 
+const HELD_BACK =
+  'Not run: this call came in the same step as search_web, before the search had answered. Read the search result, then call it again with what the search found.'
+
+/**
+ * A plan or an ending that came in one step with a web search was written
+ * before the search answered: drawing it would spend on a guess, and
+ * ending there would leave the result unread. It is not run, and the
+ * planner is told to call it again.
+ */
+function heldBack(call: ApiToolCall, step: ApiToolCall[]): boolean {
+  const name = call.function.name
+  return (
+    (name === 'propose_plan' || name === 'suggest_next') &&
+    step.some((c) => c.function.name === 'search_web')
+  )
+}
+
 async function runTool(
   run: Run,
   call: ApiToolCall,
@@ -478,6 +509,19 @@ async function runTool(
     }
     case 'view_pictures':
       return viewPictures(run, parsed.args.node_ids)
+    case 'search_web': {
+      setLive(run.projectId, 'search')
+      const content = await runSearch(
+        {
+          projectId: run.projectId,
+          messageId: run.messageId,
+          signal: run.ctrl.signal,
+        },
+        searchModelFor(run.model ?? plannerModel(), chatModels),
+        parsed.args
+      )
+      return { content }
+    }
     case 'propose_plan': {
       const before = findProject(run.projectId)
       const problem = before
@@ -504,7 +548,13 @@ async function runTool(
       const env = picturesEnv()
       // After a draw the planner has seen the result; drawing again is the
       // user's call, however small the plan.
-      const waits = run.drew || needsConfirm(plan, currentBalance())
+      const waits =
+        run.drew ||
+        needsConfirm(
+          plan,
+          currentBalance(),
+          searchSpend(run.projectId, run.messageId)
+        )
       const part = addPart<Extract<Part, { type: 'plan' }>>(
         run.projectId,
         run.messageId,
@@ -604,6 +654,10 @@ export async function loop(run: Run, opening?: Opening): Promise<void> {
     const after: ApiMessage[] = []
     for (const call of out.toolCalls) {
       if (run.stopped || ownerLeft(run)) return
+      if (heldBack(call, out.toolCalls)) {
+        setToolResult(run.projectId, call.id, { error: HELD_BACK })
+        continue
+      }
       const res = await runTool(run, call, given?.args)
       if (res.pause) {
         // The paused call's result still lands before them (placeToolResult).
@@ -677,6 +731,11 @@ export async function resume(
         : undefined
     if (!call) continue
     if (ownerLeft(run)) return
+    const step = last?.role === 'assistant' ? (last.tool_calls ?? []) : []
+    if (heldBack(call, step)) {
+      setToolResult(projectId, call.id, { error: HELD_BACK })
+      continue
+    }
     const res = await runTool(run, call)
     if (res.pause) {
       editMessage(projectId, messageId, (m) => ({ ...m, status: 'waiting' }))

@@ -37,6 +37,17 @@ export const CONFIRM_FROM = 3
 export const CONFIRM_USD = 0.1
 /** Model calls in one agent turn before it gives up. */
 export const MAX_STEPS = 8
+/** Web searches one agent turn may run; each is billed (SEARCH_USD). */
+export const MAX_SEARCHES = 3
+/** Queries one search may hold (the cap Codex gives its web.run tool). */
+export const MAX_SEARCH_QUERIES = 4
+/**
+ * USD for one web search before the group ratio: the gateway bills each
+ * POST /v1/alpha/search as one web_search_preview call, $10 per 1,000.
+ */
+export const SEARCH_USD = 0.01
+/** A model that can search has this in its pricing row's endpoint types. */
+export const SEARCH_ENDPOINT_TYPE = 'openai-alpha-search'
 /** Width of the chat pane next to the canvas (px). */
 export const CHAT_W = { min: 320, max: 560, initial: 400 }
 /** Below this card width the canvas opens over the chat. */

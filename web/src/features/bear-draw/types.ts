@@ -392,6 +392,10 @@ export type StatusIcon =
   | 'think'
   | 'swap'
   | 'info'
+  | 'globe'
+
+/** A web page a search found or read, listed under its status line. */
+export type SourceLink = { title: string; url: string }
 
 export type QuestionItem = {
   q: string
@@ -520,6 +524,8 @@ export type Part =
       icon: StatusIcon
       text: Phrase
       live?: boolean
+      /** The pages of a web search, opened from the line. */
+      links?: SourceLink[]
     }
   | { id: string; type: 'text'; text: string; streaming?: boolean }
   | {
@@ -708,7 +714,15 @@ export type KitKind = 'brand' | 'character' | 'product' | 'custom'
 /** A project's live work, kept in memory only. */
 export type LiveState = {
   /** What the agent is doing right now. */
-  phase: 'think' | 'skill' | 'look' | 'write' | 'plan' | 'draw' | 'wait'
+  phase:
+    | 'think'
+    | 'skill'
+    | 'look'
+    | 'search'
+    | 'write'
+    | 'plan'
+    | 'draw'
+    | 'wait'
   /** Start of this stretch of work (resets after waiting for the user). */
   since: number
   /** Start of the current phase. */

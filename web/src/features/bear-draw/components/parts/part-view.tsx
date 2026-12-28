@@ -38,7 +38,14 @@ export const PartView = memo(function PartView(props: {
   const part = props.part
   switch (part.type) {
     case 'status':
-      return <StatusPart icon={part.icon} text={part.text} live={part.live} />
+      return (
+        <StatusPart
+          icon={part.icon}
+          text={part.text}
+          live={part.live}
+          links={part.links}
+        />
+      )
     case 'text':
       return <TextPart text={part.text} streaming={part.streaming} />
     case 'questions':

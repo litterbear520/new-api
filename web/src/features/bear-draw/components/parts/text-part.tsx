@@ -21,6 +21,8 @@ import { memo } from 'react'
 import { Response } from '@/components/ai-elements/response'
 import { cn } from '@/lib/utils'
 
+import { withoutPictures } from '../../lib/agent/search'
+
 /**
  * What the agent wrote, as markdown (the chat page's renderer). While it
  * streams, a caret blinks after the last word.
@@ -33,7 +35,7 @@ export const TextPart = memo(function TextPart(props: {
   return (
     <div className={cn('bd-txt', props.streaming && 'is-streaming')}>
       <Response className='bd-md' final={!props.streaming}>
-        {props.text}
+        {withoutPictures(props.text)}
       </Response>
     </div>
   )

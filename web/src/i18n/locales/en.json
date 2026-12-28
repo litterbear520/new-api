@@ -9446,6 +9446,18 @@
     "Let it snow": "Let it snow",
     "Your account cannot use {{model}}": "Your account cannot use {{model}}",
     "Pick another model. If none works, contact the admin.": "Pick another model. If none works, contact the admin.",
-    "{{from}} is not available, switched to {{to}}": "{{from}} is not available, switched to {{to}}"
+    "{{from}} is not available, switched to {{to}}": "{{from}} is not available, switched to {{to}}",
+    "Searching the web for “{{query}}”…": "Searching the web for “{{query}}”…",
+    "Searched the web for “{{query}}”": "Searched the web for “{{query}}”",
+    "Searching the web for “{{query}}” and {{n}} more…": "Searching the web for “{{query}}” and {{n}} more…",
+    "Searched the web for “{{query}}” and {{n}} more": "Searched the web for “{{query}}” and {{n}} more",
+    "Reading {{site}}…": "Reading {{site}}…",
+    "Read {{site}}": "Read {{site}}",
+    "Reading a page from the search…": "Reading a page from the search…",
+    "Read a page from the search": "Read a page from the search",
+    "Web search is not available right now": "Web search is not available right now",
+    "The web search did not work": "The web search did not work",
+    "{{n}} sources": "{{n}} sources",
+    "Searching the web": "Searching the web"
   }
 }
