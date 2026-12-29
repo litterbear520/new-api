@@ -9463,6 +9463,20 @@
     "Ursa Minor · 2026 card pack": "Petite Ourse · paquet de cartes 2026",
     "7 cards · 1 legendary": "7 cartes · 1 légendaire",
     "Tear it open": "Ouvrir le paquet",
-    "Annual reward": "Récompense annuelle"
+    "Annual reward": "Récompense annuelle",
+    "The starter pack does not use the hedge fund: it stays for your next top-up.": "Le pack de démarrage n’utilise pas le fonds spéculatif : il reste pour votre prochaine recharge.",
+    "This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.": "Ce paiement reçoit déjà un bonus plus élevé : le fonds spéculatif n’ajoute rien et il est consommé.",
+    "This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.": "Ce paiement consomme le fonds spéculatif. Payez {{pay}} pour obtenir la totalité des {{cap}}.",
+    "Hedge fund": "Fonds spéculatif",
+    "Until {{date}}": "Jusqu’au {{date}}",
+    "Valid for {{days}} days": "Valable {{days}} jours",
+    "One payment of <g>{{min}}</g> or more gets <g>{{cap}}</g>": "Un paiement de <g>{{min}}</g> ou plus donne <g>{{cap}}</g>",
+    "One payment of <g>{{min}}</g> or more gets <g>{{mult}}×</g>, up to <g>{{cap}}</g>": "Un paiement de <g>{{min}}</g> ou plus donne <g>{{mult}}×</g>, jusqu’à <g>{{cap}}</g>",
+    "Next top-up only: <g>{{mult}}×</g> bonus, up to <g>{{cap}}</g>": "Prochaine recharge uniquement : bonus <g>{{mult}}×</g>, jusqu’à <g>{{cap}}</g>",
+    "Hedge fund bonus <b>{{bonus}}</b> on its way": "Bonus du fonds spéculatif <b>{{bonus}}</b> en cours d’envoi",
+    "Hedge fund bonus on its way": "Bonus du fonds spéculatif en cours d’envoi",
+    "Expected within 24 hours": "Prévu sous 24 heures",
+    "Arrives at once": "Crédité immédiatement",
+    "No refund on that top-up": "Recharge non remboursable"
   }
 }

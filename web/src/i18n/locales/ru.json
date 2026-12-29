@@ -9463,6 +9463,20 @@
     "Ursa Minor · 2026 card pack": "Малая Медведица · набор карт 2026",
     "7 cards · 1 legendary": "7 карт · 1 легендарная",
     "Tear it open": "Открыть",
-    "Annual reward": "Годовая награда"
+    "Annual reward": "Годовая награда",
+    "The starter pack does not use the hedge fund: it stays for your next top-up.": "Стартовый набор не расходует хедж-фонд: он остаётся для следующего пополнения.",
+    "This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.": "Этот платёж уже получает больший бонус, поэтому хедж-фонд ничего не добавляет и считается использованным.",
+    "This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.": "Этот платёж израсходует хедж-фонд. Оплатите {{pay}}, чтобы получить все {{cap}}.",
+    "Hedge fund": "Хедж-фонд",
+    "Until {{date}}": "До {{date}}",
+    "Valid for {{days}} days": "Действует {{days}} дн.",
+    "One payment of <g>{{min}}</g> or more gets <g>{{cap}}</g>": "Один платёж от <g>{{min}}</g> даёт <g>{{cap}}</g>",
+    "One payment of <g>{{min}}</g> or more gets <g>{{mult}}×</g>, up to <g>{{cap}}</g>": "Один платёж от <g>{{min}}</g> даёт <g>{{mult}}×</g>, до <g>{{cap}}</g>",
+    "Next top-up only: <g>{{mult}}×</g> bonus, up to <g>{{cap}}</g>": "Только следующее пополнение: бонус <g>{{mult}}×</g>, до <g>{{cap}}</g>",
+    "Hedge fund bonus <b>{{bonus}}</b> on its way": "Бонус хедж-фонда <b>{{bonus}}</b> в пути",
+    "Hedge fund bonus on its way": "Бонус хедж-фонда в пути",
+    "Expected within 24 hours": "Ожидается в течение 24 часов",
+    "Arrives at once": "Поступает сразу",
+    "No refund on that top-up": "Это пополнение не возвращается"
   }
 }

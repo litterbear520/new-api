@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { AugmentId, Outcome, WrappedRound } from '../api'
+import type { AugmentId, HedgeTerms, Outcome, WrappedRound } from '../api'
 
 export interface RewardUi {
   phase: 'offer' | 'result' | 'done'
@@ -84,3 +84,6 @@ export function mountReward(root: HTMLElement, opts: RewardOptions): RewardScene
 
 /** The pixel refresh arrow as an SVG string */
 export const REFRESH_ICON: string
+
+/** 对冲基金's numbers as pay-bridge holds them, for the offer card and its lines */
+export function setHedgeTerms(terms: HedgeTerms | null | undefined): void

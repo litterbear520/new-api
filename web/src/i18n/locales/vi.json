@@ -9463,6 +9463,20 @@
     "Ursa Minor · 2026 card pack": "Tiểu Hùng · gói thẻ 2026",
     "7 cards · 1 legendary": "7 thẻ · 1 thẻ huyền thoại",
     "Tear it open": "Mở gói",
-    "Annual reward": "Phần thưởng năm"
+    "Annual reward": "Phần thưởng năm",
+    "The starter pack does not use the hedge fund: it stays for your next top-up.": "Gói khởi đầu không dùng quỹ phòng hộ: quỹ được giữ lại cho lần nạp tiếp theo.",
+    "This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.": "Khoản thanh toán này đã nhận phần thưởng lớn hơn, nên quỹ phòng hộ không cộng thêm và sẽ bị dùng hết.",
+    "This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.": "Khoản thanh toán này sẽ dùng hết quỹ phòng hộ. Nạp {{pay}} để nhận đủ {{cap}}.",
+    "Hedge fund": "Quỹ phòng hộ",
+    "Until {{date}}": "Đến {{date}}",
+    "Valid for {{days}} days": "Hiệu lực {{days}} ngày",
+    "One payment of <g>{{min}}</g> or more gets <g>{{cap}}</g>": "Một lần nạp từ <g>{{min}}</g> trở lên nhận <g>{{cap}}</g>",
+    "One payment of <g>{{min}}</g> or more gets <g>{{mult}}×</g>, up to <g>{{cap}}</g>": "Một lần nạp từ <g>{{min}}</g> trở lên nhận <g>{{mult}}×</g>, tối đa <g>{{cap}}</g>",
+    "Next top-up only: <g>{{mult}}×</g> bonus, up to <g>{{cap}}</g>": "Chỉ lần nạp tiếp theo: thưởng <g>{{mult}}×</g>, tối đa <g>{{cap}}</g>",
+    "Hedge fund bonus <b>{{bonus}}</b> on its way": "Thưởng quỹ phòng hộ <b>{{bonus}}</b> đang được gửi",
+    "Hedge fund bonus on its way": "Thưởng quỹ phòng hộ đang được gửi",
+    "Expected within 24 hours": "Dự kiến trong vòng 24 giờ",
+    "Arrives at once": "Về ngay",
+    "No refund on that top-up": "Lần nạp đó không hoàn tiền"
   }
 }

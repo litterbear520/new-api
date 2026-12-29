@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Radio } from '@base-ui/react/radio'
-import { Loader2 } from 'lucide-react'
+import { Loader2, TicketPercent } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
@@ -38,7 +38,8 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { CUSTOM_MAX, CUSTOM_MIN, DEFAULT_PAY } from '../constants'
 import { refusalText, usePayMoney } from '../hooks/use-pay-money'
-import { percentText, usd } from '../lib/format'
+import { couponFullPay, couponQuote, type TopupCoupon } from '../lib/coupon'
+import { orderTime, percentText, usd } from '../lib/format'
 import { starterOffer, type Starter, type TopupOffer } from '../lib/offer'
 import { planDays, quotaToUsd } from '../lib/packs'
 import {
@@ -49,6 +50,7 @@ import {
   topupRequestAmount,
   yuan,
 } from '../lib/rules'
+import { CouponOffer } from './coupon-offer'
 import { GiftIcon } from './gift-icon'
 
 type Choice =
@@ -95,6 +97,20 @@ function firstChoice(
   }
   if (starter) return { choice: { kind: 'starter' }, custom: '' }
   if (props.isNew && props.gift) return { choice: { kind: 'gift' }, custom: '' }
+  if (props.coupon) return couponChoice(props.coupon, chips)
+  return { choice: defaultChip(chips), custom: '' }
+}
+
+/** The smallest payment that gets all the coupon gives */
+function couponChoice(
+  coupon: TopupCoupon,
+  chips: number[]
+): { choice: Choice; custom: string } {
+  const pay = couponFullPay(coupon)
+  if (chips.includes(pay)) return { choice: { kind: 'chip', pay }, custom: '' }
+  if (pay >= CUSTOM_MIN && pay <= CUSTOM_MAX) {
+    return { choice: { kind: 'custom' }, custom: String(pay) }
+  }
   return { choice: defaultChip(chips), custom: '' }
 }
 
@@ -355,14 +371,84 @@ export function TopupDialog(props: TopupDialogProps) {
       />
     )
   }
+  // The 对冲基金 goes to the next top-up, whatever its size: say what this
+  // amount gets of it before it is spent.
+  const coupon = props.coupon
+  const shown =
+    coupon &&
+    choice.kind !== 'gift' &&
+    !belowMin &&
+    q.amount > 0 &&
+    !shownPrice?.refusal &&
+    !shownPrice?.failed
+  const cq = shown ? couponQuote(coupon, q) : null
+  if (cq?.taken && cq.extra > 0) {
+    result = (
+      <Trans
+        i18nKey='You get <b>{{amount}}</b> + <g>{{bonus}}</g> bonus'
+        values={{ amount: usd(q.amount, locale), bonus: usd(cq.bonus, locale) }}
+        components={{ b: <b />, g: <b className='bw-bonus' /> }}
+      />
+    )
+  }
+  // The bonus comes in two parts with terms of their own: the coupon's part
+  // later and for its own days, the payment's usual bonus at once. One row
+  // of name and values each, so the two add up to the bonus above.
+  const couponRows =
+    coupon && cq?.taken && cq.extra > 0
+      ? [
+          {
+            name: t('Hedge fund'),
+            value: usd(cq.extra, locale),
+            when: t('Expected within 24 hours'),
+            days: coupon.days,
+          },
+          ...(q.bonus > 0 && props.rules.bonusDays > 0
+            ? [
+                {
+                  name: t('Top-up bonus'),
+                  value: usd(q.bonus, locale),
+                  when: t('Arrives at once'),
+                  days: props.rules.bonusDays,
+                },
+              ]
+            : []),
+        ]
+      : null
+  // Without a smallest payment the coupon is spent on this one whatever its
+  // size: a payment that gets less than all of it, or nothing, says so.
+  let couponWarn = null
+  let couponNote = null
+  if (coupon && cq) {
+    if (cq.taken && cq.extra <= 0) {
+      couponWarn = t(
+        'This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.'
+      )
+    } else if (cq.taken && q.pay + 1e-9 < couponFullPay(coupon)) {
+      couponWarn = t(
+        'This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.',
+        {
+          pay: yuan(couponFullPay(coupon), locale),
+          cap: usd(coupon.cap, locale),
+        }
+      )
+    } else if (!cq.taken && q.source === 'first') {
+      couponNote = t(
+        'The starter pack does not use the hedge fund: it stays for your next top-up.'
+      )
+    }
+  }
   // The tier bonus is a pack of its own; say how it behaves.
-  const bonusNote =
+  let bonusNote =
     q.bonus > 0 && q.source !== 'first' && props.rules.bonusDays > 0
       ? t(
           'Bonus credit lasts {{days}} days, is used before your balance and cannot be refunded.',
           { days: props.rules.bonusDays }
         )
       : null
+  // With the coupon the bonus is not one pack: its rows say how long each
+  // part lasts.
+  if (couponRows) bonusNote = null
 
   const startPayment = async () => {
     if (!canPay) return
@@ -411,6 +497,31 @@ export function TopupDialog(props: TopupDialogProps) {
   } else {
     content = (
       <div className='bw-form'>
+        {coupon && (
+          <div className='bw-coupon'>
+            <TicketPercent className='bw-coupon-ic' aria-hidden='true' />
+            <span className='bw-coupon-main'>
+              <span className='bw-coupon-title'>
+                {t('Hedge fund')}
+                <span className='bw-coupon-until'>
+                  {t('Until {{date}}', {
+                    // the day and the time, without the year: it ends within weeks
+                    date: orderTime(
+                      coupon.until,
+                      locale,
+                      new Date(coupon.until * 1000)
+                    ),
+                  })}
+                </span>
+              </span>
+              <span className='bw-coupon-sub'>
+                <CouponOffer coupon={coupon} locale={locale} />
+                {' · '}
+                {t('No refund on that top-up')}
+              </span>
+            </span>
+          </div>
+        )}
         <RadioGroup
           className='bw-chips'
           aria-label={t('Payment amount')}
@@ -482,6 +593,8 @@ export function TopupDialog(props: TopupDialogProps) {
               null,
               chipMoney[index]
             )
+            // the dollars the coupon makes of this amount, when it takes it
+            const chipCoupon = coupon ? couponQuote(coupon, chipQuote) : null
             return (
               <Radio.Root
                 key={chip}
@@ -491,8 +604,12 @@ export function TopupDialog(props: TopupDialogProps) {
                 className='bw-chip'
               >
                 {yuan(chipMoney[index] ?? chip, locale)}
-                {chipQuote.rate > 0 && (
-                  <sup>+{percentText(chipQuote.rate, locale)}</sup>
+                {chipCoupon && chipCoupon.extra > 0 ? (
+                  <sup>+{usd(chipCoupon.bonus, locale)}</sup>
+                ) : (
+                  chipQuote.rate > 0 && (
+                    <sup>+{percentText(chipQuote.rate, locale)}</sup>
+                  )
                 )}
               </Radio.Root>
             )
@@ -525,6 +642,21 @@ export function TopupDialog(props: TopupDialogProps) {
         <p id={resultId} className='bw-res' aria-live='polite'>
           {result}
         </p>
+        {couponRows?.map((row) => (
+          <p key={row.name} className='bw-fine bw-coupon-row'>
+            {row.name} <b>{row.value}</b>
+            {' · '}
+            {row.when}
+            {' · '}
+            {t('Valid for {{days}} days', { days: row.days })}
+          </p>
+        ))}
+        {couponWarn && (
+          <p className='bw-fine bw-warn' role='alert'>
+            {couponWarn}
+          </p>
+        )}
+        {couponNote && <p className='bw-fine'>{couponNote}</p>}
         {bonusNote && <p className='bw-fine'>{bonusNote}</p>}
 
         <div className='bw-lbl' id='bw-method-lbl'>
@@ -602,8 +734,10 @@ export function TopupDialog(props: TopupDialogProps) {
   }
 
   // The rate is left out when New API's quotes give no single one.
+  // With a coupon open the tier clause is left out: the amounts show what
+  // each gets, and "up to 20%" beside them would contradict it.
   let description: string | undefined
-  if (tiers.length > 0) {
+  if (tiers.length > 0 && !coupon) {
     const values = {
       rate,
       min: yuan(tiers[0].min, locale),

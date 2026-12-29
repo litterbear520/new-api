@@ -9463,6 +9463,20 @@
     "Ursa Minor · 2026 card pack": "Ursa Minor · 2026 card pack",
     "7 cards · 1 legendary": "7 cards · 1 legendary",
     "Tear it open": "Tear it open",
-    "Annual reward": "Annual reward"
+    "Annual reward": "Annual reward",
+    "The starter pack does not use the hedge fund: it stays for your next top-up.": "The starter pack does not use the hedge fund: it stays for your next top-up.",
+    "This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.": "This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.",
+    "This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.": "This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.",
+    "Hedge fund": "Hedge fund",
+    "Until {{date}}": "Until {{date}}",
+    "Valid for {{days}} days": "Valid for {{days}} days",
+    "One payment of <g>{{min}}</g> or more gets <g>{{cap}}</g>": "One payment of <g>{{min}}</g> or more gets <g>{{cap}}</g>",
+    "One payment of <g>{{min}}</g> or more gets <g>{{mult}}×</g>, up to <g>{{cap}}</g>": "One payment of <g>{{min}}</g> or more gets <g>{{mult}}×</g>, up to <g>{{cap}}</g>",
+    "Next top-up only: <g>{{mult}}×</g> bonus, up to <g>{{cap}}</g>": "Next top-up only: <g>{{mult}}×</g> bonus, up to <g>{{cap}}</g>",
+    "Hedge fund bonus <b>{{bonus}}</b> on its way": "Hedge fund bonus <b>{{bonus}}</b> on its way",
+    "Hedge fund bonus on its way": "Hedge fund bonus on its way",
+    "Expected within 24 hours": "Expected within 24 hours",
+    "Arrives at once": "Arrives at once",
+    "No refund on that top-up": "No refund on that top-up"
   }
 }

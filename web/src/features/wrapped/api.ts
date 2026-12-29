@@ -172,6 +172,24 @@ export interface Hedge {
    * bonus was larger, so the hedge is used up and adds nothing.
    */
   paid: PaidState | null
+  /** Dollars of bonus per yuan of the top-up; null from a pay-bridge that does not say */
+  mult: number | null
+  /** The most the top-up's whole bonus comes to, in dollars; null as above */
+  cap_usd: number | null
+  /** How many days the bonus lasts once sent; null as above */
+  bonus_days: number | null
+  /** The smallest top-up, in yuan, that takes it; 0 when any does */
+  min_pay: number
+}
+
+/** 对冲基金's numbers as pay-bridge holds them, before and after the pick */
+export interface HedgeTerms {
+  mult: number
+  cap_usd: number
+  bonus_days: number
+  min_pay: number
+  /** Days after the pick in which the top-up counts */
+  days: number | null
 }
 
 interface Rank {
@@ -242,6 +260,8 @@ export interface WrappedState {
   claim_ends_at: number | null
   report: WrappedReport | null
   round: WrappedRound | null
+  /** null from a pay-bridge that does not say them: the pages keep their own */
+  hedge_terms: HedgeTerms | null
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -334,6 +354,11 @@ function laterPayouts(
 
 const HEDGE_STATES = new Set(['open', 'paying', 'paid', 'dry', 'expired'])
 
+const positive = (v: unknown): number | null => {
+  const n = numOrNull(v)
+  return n !== null && n > 0 ? n : null
+}
+
 function toHedge(raw: unknown, grants: unknown, now: number): Hedge | null {
   if (!isObject(raw) || typeof raw.state !== 'string') return null
   if (!HEDGE_STATES.has(raw.state)) return null
@@ -342,6 +367,25 @@ function toHedge(raw: unknown, grants: unknown, now: number): Hedge | null {
     until: numOrNull(raw.until),
     bonus_usd: numOrNull(raw.bonus),
     paid: toPaid(grantOf(grants, 'hedge'), now),
+    mult: positive(raw.mult),
+    cap_usd: positive(raw.cap),
+    bonus_days: positive(raw.bonus_days),
+    min_pay: positive(raw.min_pay) ?? 0,
+  }
+}
+
+function toHedgeTerms(raw: unknown): HedgeTerms | null {
+  if (!isObject(raw)) return null
+  const mult = positive(raw.mult)
+  const cap = positive(raw.cap)
+  const days = positive(raw.bonus_days)
+  if (!mult || !cap || !days) return null
+  return {
+    mult,
+    cap_usd: cap,
+    bonus_days: days,
+    min_pay: positive(raw.min_pay) ?? 0,
+    days: positive(raw.days),
   }
 }
 
@@ -479,6 +523,7 @@ const OFF: WrappedState = {
   claim_ends_at: null,
   report: null,
   round: null,
+  hedge_terms: null,
 }
 
 /** The {wrapped} of any answer; throws on anything that is not one */
@@ -505,6 +550,7 @@ export function parseState(body: unknown): WrappedState {
     claim_ends_at: numOrNull(w.ends_at),
     report,
     round,
+    hedge_terms: toHedgeTerms(w.hedge_terms),
   }
 }
 

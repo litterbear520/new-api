@@ -53,6 +53,8 @@ let plans: Array<Record<string, unknown>>
 let topupInfo: Record<string, unknown>
 let status: Record<string, unknown>
 let historyFails: boolean
+/** What pay-bridge answers GET /pay/wrapped with */
+let wrapped: Record<string, unknown>
 /** What New API answers POST /api/user/amount with */
 let payMoney: (amount: number) => Promise<Record<string, unknown>>
 
@@ -125,6 +127,7 @@ beforeEach(() => {
   plans = [{ plan: GIFT }]
   RULES.first = null
   historyFails = false
+  wrapped = { wrapped: null }
   status = { price: 0.1 }
   topupInfo = {
     enable_online_topup: true,
@@ -158,6 +161,7 @@ beforeEach(() => {
   })
   vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
     if (url === '/api/user/self') return ok(self)
+    if (url === '/pay/wrapped') return { status: 200, data: wrapped }
     if (url === '/api/status') return ok(status)
     if (url === '/api/data/self' || url.startsWith('/api/data/self?')) {
       return ok([])
@@ -1156,5 +1160,305 @@ describe('wallet', () => {
     topups = [{ ...PAID, trade_no: 'USR7NOgone', status }]
     await renderWallet(returning, { paid: 'USR7NOgone' })
     expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+})
+
+describe('对冲基金 as a coupon on the next top-up', () => {
+  // local time: the wallet shows the deadline in the reader's own zone
+  const UNTIL = Math.floor(new Date(2027, 0, 12, 23, 30).getTime() / 1000)
+
+  /** pay-bridge's answer for an account that picked 对冲基金 */
+  function hedged(hedge: Record<string, unknown>, grants: object[] = []) {
+    return {
+      wrapped: {
+        eligible: true,
+        open: true,
+        starts_at: 0,
+        ends_at: UNTIL,
+        days: 30,
+        plan_id: 9,
+        report: null,
+        round: {
+          tier: 'prismatic',
+          offers: ['lux', 'egg', 'hedge'],
+          refreshed: true,
+          pick: 'hedge',
+          picked_at: UNTIL - 14 * DAY,
+          coin: null,
+          hedge: {
+            until: UNTIL,
+            mult: 10,
+            cap: 500,
+            bonus_days: 180,
+            ...hedge,
+          },
+        },
+        grants,
+      },
+    }
+  }
+  const open = () => hedged({ state: 'open', bonus: null })
+  /** pay-bridge asks for a single payment of ¥50 or more */
+  const min50 = () => hedged({ state: 'open', bonus: null, min_pay: 50 })
+  const wrappedReads = () =>
+    vi.mocked(api.get).mock.calls.filter(([url]) => url === '/pay/wrapped')
+      .length
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      now: new Date(2027, 0, 2, 12).getTime(),
+      toFake: ['Date'],
+    })
+    status = { price: 1 }
+    payMoney = async (amount) => ({
+      message: 'success',
+      data: amount.toFixed(2),
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('says on the wallet what the next top-up gets and until when, and nothing of the tiers', async () => {
+    wrapped = open()
+    await renderWallet(returning)
+    const deal = await screen.findByRole('button', { name: /^Hedge fund/ })
+    expect(deal).toHaveTextContent(
+      'Hedge fund Next top-up only: 10× bonus, up to $500 · Until January 12'
+    )
+    // one offer at a time: the tier line under it would read as a second one that adds up
+    expect(screen.queryByText(/^Single payments from/)).toBeNull()
+    fireEvent.click(deal)
+    expect(
+      await screen.findByRole('dialog', { name: 'Top up' })
+    ).toBeInTheDocument()
+  })
+
+  it('shows the coupon in the dialog as one line of values, and each amount with the dollars it gets', async () => {
+    wrapped = open()
+    await renderWallet(returning, { initialTab: 'topup' })
+    const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+    const card = await waitFor(() => {
+      const el = dialog.querySelector('.bw-coupon')
+      if (!el) throw new Error('no coupon yet')
+      return el as HTMLElement
+    })
+    expect(card).toHaveTextContent(
+      /^Hedge fundUntil Jan 12, 23:30Next top-up only: 10× bonus, up to \$500 · No refund on that top-up$/
+    )
+    for (const name of [
+      '¥10+$100',
+      '¥20+$200',
+      '¥50+$500',
+      '¥100+$500',
+      '¥300+$500',
+      '¥500+$500',
+    ]) {
+      expect(within(dialog).getByRole('radio', { name })).toBeInTheDocument()
+    }
+    // "up to 20% bonus" beside these amounts would contradict them
+    expect(within(dialog).queryByText(/get up to 20% bonus/)).toBeNull()
+  })
+
+  it('splits the bonus under the result into its two parts, each with when it arrives and how long it lasts', async () => {
+    wrapped = open()
+    await renderWallet(returning, { initialTab: 'topup' })
+    const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+    await within(dialog).findByRole('radio', { name: '¥50+$500' })
+    await line('bw-res', 'You get $50 + $500 bonus')
+    const rows = () =>
+      [...dialog.querySelectorAll('.bw-coupon-row')].map(
+        (row) => row.textContent
+      )
+    expect(rows()).toEqual([
+      'Hedge fund $496 · Expected within 24 hours · Valid for 180 days',
+      'Top-up bonus $4 · Arrives at once · Valid for 90 days',
+    ])
+    expect(dialog.querySelector('.bw-warn')).toBeNull()
+    fireEvent.click(within(dialog).getByRole('radio', { name: '¥500+$500' }))
+    await line('bw-res', 'You get $500 + $500 bonus')
+    expect(rows()).toEqual([
+      'Hedge fund $400 · Expected within 24 hours · Valid for 180 days',
+      'Top-up bonus $100 · Arrives at once · Valid for 90 days',
+    ])
+    // a payment under the tiers has only the coupon's part
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: { value: '5' },
+    })
+    await line('bw-res', 'You get $5 + $50 bonus')
+    expect(rows()).toEqual([
+      'Hedge fund $50 · Expected within 24 hours · Valid for 180 days',
+    ])
+  })
+
+  it('opens on the smallest amount that gets the whole coupon', async () => {
+    wrapped = open()
+    await renderWallet(returning, { initialTab: 'topup' })
+    const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+    expect(
+      await within(dialog).findByRole('radio', { name: '¥50+$500' })
+    ).toHaveAttribute('aria-checked', 'true')
+    expect(await line('bw-res', 'You get $50 + $500 bonus')).toBeInTheDocument()
+    expect(dialog.querySelector('.bw-hint')).toBeNull()
+    // the tier bonus's own terms do not describe this bonus
+    expect(within(dialog).queryByText(/^Bonus credit lasts/)).toBeNull()
+  })
+
+  it('warns that a smaller payment spends the coupon on less', async () => {
+    wrapped = open()
+    await renderWallet(returning, { initialTab: 'topup' })
+    const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+    fireEvent.click(
+      await within(dialog).findByRole('radio', { name: '¥10+$100' })
+    )
+    expect(await line('bw-res', 'You get $10 + $100 bonus')).toBeInTheDocument()
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'This payment uses up the hedge fund. Pay ¥50 to get all $500.'
+    )
+  })
+
+  describe('when pay-bridge asks for a single payment of ¥50 or more', () => {
+    it('reads as pay this much, get that much', async () => {
+      wrapped = min50()
+      await renderWallet(returning)
+      expect(
+        await screen.findByRole('button', { name: /^Hedge fund/ })
+      ).toHaveTextContent(
+        'Hedge fund One payment of ¥50 or more gets $500 · Until January 12'
+      )
+    })
+
+    it('a smaller amount keeps its own bonus and leaves the coupon, with no warning', async () => {
+      wrapped = min50()
+      await renderWallet(returning, { initialTab: 'topup' })
+      const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+      expect(
+        await within(dialog).findByRole('radio', { name: '¥50+$500' })
+      ).toHaveAttribute('aria-checked', 'true')
+      for (const name of ['¥10+3%', '¥20+5%', '¥100+$500']) {
+        expect(within(dialog).getByRole('radio', { name })).toBeInTheDocument()
+      }
+      fireEvent.click(within(dialog).getByRole('radio', { name: '¥20+5%' }))
+      expect(await line('bw-res', 'You get $20 + $1 bonus')).toBeInTheDocument()
+      expect(dialog.querySelector('.bw-coupon-row')).toBeNull()
+      expect(within(dialog).queryByRole('alert')).toBeNull()
+    })
+  })
+
+  it('says a payment with a larger bonus of its own gets nothing from the coupon', async () => {
+    wrapped = open()
+    await renderWallet(returning, { initialTab: 'topup' })
+    const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+    await within(dialog).findByRole('radio', { name: '¥50+$500' })
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: { value: '3000' },
+    })
+    expect(
+      await line('bw-res', 'You get $3,000 + $600 bonus')
+    ).toBeInTheDocument()
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.'
+    )
+    expect(dialog.querySelector('.bw-coupon-row')).toBeNull()
+  })
+
+  it('leaves the coupon out when pay-bridge does not say its numbers', async () => {
+    wrapped = hedged({
+      state: 'open',
+      bonus: null,
+      mult: undefined,
+      cap: undefined,
+      bonus_days: undefined,
+    })
+    await renderWallet(returning, { initialTab: 'topup' })
+    const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+    expect(
+      await within(dialog).findByRole('radio', { name: '¥100+10%' })
+    ).toHaveAttribute('aria-checked', 'true')
+    expect(dialog.querySelector('.bw-coupon')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Hedge fund/ })).toBeNull()
+  })
+
+  it('says the bonus is on its way once a top-up has taken the coupon', async () => {
+    wrapped = hedged({ state: 'paying', bonus: 480 }, [
+      {
+        kind: 'hedge',
+        seq: 0,
+        due_at: UNTIL - 10 * DAY,
+        amount: 480,
+        state: 'scheduled',
+      },
+    ])
+    await renderWallet(returning)
+    expect(
+      await line(
+        'bw-pending-text',
+        'Hedge fund bonus $480 on its way · Expected within 24 hours · Valid for 180 days'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Hedge fund/ })).toBeNull()
+  })
+
+  it('asks again until pay-bridge has worked the bonus out, the receipt gone or not', async () => {
+    // an order has taken the coupon; its bonus is not worked out yet
+    wrapped = hedged({ state: 'paying', bonus: null })
+    await renderWallet(returning)
+    expect(
+      await line(
+        'bw-pending-text',
+        'Hedge fund bonus on its way · Expected within 24 hours · Valid for 180 days'
+      )
+    ).toBeInTheDocument()
+    const before = wrappedReads()
+    wrapped = hedged({ state: 'paying', bonus: 496 }, [
+      {
+        kind: 'hedge',
+        seq: 0,
+        due_at: UNTIL - 10 * DAY,
+        amount: 496,
+        state: 'scheduled',
+      },
+    ])
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          Boolean(element?.classList.contains('bw-pending-text')) &&
+          element?.textContent?.startsWith(
+            'Hedge fund bonus $496 on its way'
+          ) === true,
+        {},
+        { timeout: 6000 }
+      )
+    ).toBeInTheDocument()
+    expect(wrappedReads()).toBeGreaterThan(before)
+  }, 10_000)
+
+  it('reads the coupon again each time the dialog opens', async () => {
+    wrapped = open()
+    await renderWallet(returning)
+    const deal = await screen.findByRole('button', { name: /^Hedge fund/ })
+    const before = wrappedReads()
+    // another tab's top-up took it meanwhile
+    wrapped = hedged({ state: 'paying', bonus: null })
+    fireEvent.click(deal)
+    const dialog = await screen.findByRole('dialog', { name: 'Top up' })
+    await waitFor(() => expect(wrappedReads()).toBeGreaterThan(before))
+    await waitFor(() => expect(dialog.querySelector('.bw-coupon')).toBeNull())
+  })
+
+  it('says nothing more once the bonus has arrived', async () => {
+    wrapped = hedged({ state: 'paid', bonus: 480 }, [
+      {
+        kind: 'hedge',
+        seq: 0,
+        due_at: UNTIL - 10 * DAY,
+        amount: 480,
+        state: 'done',
+      },
+    ])
+    await renderWallet(returning)
+    await screen.findByRole('button', { name: /^Single payments/ })
+    expect(document.querySelector('.bw-pending')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Hedge fund/ })).toBeNull()
   })
 })

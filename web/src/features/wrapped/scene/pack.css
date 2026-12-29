@@ -1510,11 +1510,146 @@
   align-items: center;
   gap: 8px;
 }
-.wp .fx-close {
+.wp .fx-acts {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 12px);
   right: clamp(16px, 4vw, 40px);
   z-index: 87;
+  display: flex;
+  gap: 8px;
+}
+/* 保存图片: the poster and the seven cards, over the album as the enlarged card is */
+.wp .sv {
+  position: fixed;
+  inset: 0;
+  z-index: 86;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: calc(env(safe-area-inset-top) + 68px) 16px
+    calc(env(safe-area-inset-bottom) + 32px);
+  background: rgba(10, 10, 12, 0.94);
+  animation: wp-fadeIn 240ms ease both;
+}
+@keyframes wp-fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+.wp .sv-in {
+  width: min(680px, 100%);
+}
+.wp .sv h2 {
+  margin: 0 0 24px;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+.wp .sv-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px 16px;
+}
+.wp .sv-tile {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.wp .sv-tile:focus-visible {
+  outline: 2px solid #a8c7fa;
+  outline-offset: 6px;
+}
+.wp .sv-tile[aria-disabled='true'] {
+  cursor: default;
+}
+.wp .sv-tile[aria-busy='true'] {
+  opacity: 0.55;
+}
+.wp .sv-pic {
+  display: block;
+  aspect-ratio: 1000 / 1397;
+  overflow: hidden;
+  border-radius: 5.2% / 3.72%;
+  background: #1b1b1d;
+  box-shadow:
+    0 12px 26px -14px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: transform 200ms var(--ease);
+}
+.wp .sv-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (hover: hover) {
+  .wp .sv-tile:not([aria-disabled='true']):hover .sv-pic {
+    transform: translateY(-4px);
+  }
+}
+.wp.rm .sv,
+.wp.rm .sv-pic {
+  animation: none;
+  transition: none;
+}
+.wp .sv-name {
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--iv78);
+}
+@media (max-width: 560px) {
+  .wp .sv-grid {
+    gap: 18px 10px;
+  }
+  .wp .sv-name {
+    font-size: 12px;
+  }
+}
+/* one picture at full size on a phone, to press long */
+.wp .sp {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
+  gap: 16px;
+  padding: calc(env(safe-area-inset-top) + 22px) 16px
+    calc(env(safe-area-inset-bottom) + 24px);
+  background: rgb(10, 10, 12);
+  animation: wp-fadeIn 240ms ease both;
+}
+.wp .sp h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 28px;
+}
+.wp .sp img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  align-self: center;
+  /* the long press has to reach the picture: iOS and WeChat offer 保存图片 */
+  -webkit-touch-callout: default;
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+.wp.rm .sp {
+  animation: none;
 }
 .wp .dock {
   min-height: 48px;

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { SubscriptionPlan } from '@/features/subscriptions/types'
 import type { PaymentMethod } from '@/features/wallet/types'
 
+import type { TopupCoupon } from './coupon'
 import { quote, type FirstRule, type PayRules, type Quote } from './rules'
 
 /** What the top-up dialog can sell this user */
@@ -33,6 +34,8 @@ export interface TopupOffer {
   isNew: boolean
   /** The user has not had the 新人礼包 yet (once per account) */
   canGetStarter: boolean
+  /** The 对冲基金 the next top-up takes, or null */
+  coupon: TopupCoupon | null
   /** "小熊（GitHub 登录）" for the account line, or null */
   account: { name: string; method: string | null } | null
 }

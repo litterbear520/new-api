@@ -201,6 +201,7 @@ export function RewardOverlay(props: {
             round={round}
             open={props.state.open}
             endsAt={claimEnd(props.state) / 1000}
+            terms={props.state.hedge_terms}
             active={active}
             keep={keep}
             reread={reread}

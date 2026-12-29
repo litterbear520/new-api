@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Refused, toRound, type Outcome, type WrappedRound } from '../api'
 import {
   mountReward,
+  setHedgeTerms,
   type RewardOptions,
   type RewardUi,
 } from '../scene/reward.js'
@@ -265,14 +266,126 @@ describe('the claimed panel', () => {
     expect(body).toContain('使用日已得 $2 · $2 待发放')
   })
 
-  test('an open hedge says until when a top-up counts', () => {
+  test('an open hedge says what the next top-up gets and until when', () => {
     const r = round(
       picked(PRISM, 'hedge', 1, {
         hedge: { state: 'open', until: S + 13 * DAY, bonus: null },
       }),
       [atPick('credit', 20, 1)]
     )
-    expect(show(r).body()).toContain('截至 1月16日，下一笔充值送 10 倍')
+    expect(show(r).body()).toContain(
+      '已到账 · 下一笔充值送 10 倍 · 最多 $500 · 截至 1月16日'
+    )
+    // an older pay-bridge does not say how long the bonus lasts
+    expect(show(r).body()).not.toContain('天有效')
+  })
+
+  test('a hedge whose top-up bonus lasts longer says so, before and after the top-up', () => {
+    const terms = { mult: 10, cap: 500, bonus_days: 180 }
+    const open = show(
+      round(
+        picked(PRISM, 'hedge', 1, {
+          hedge: { state: 'open', until: S + 13 * DAY, bonus: null, ...terms },
+        }),
+        [atPick('credit', 20, 1)]
+      )
+    )
+    expect(open.body()).toContain(
+      '下一笔充值送 10 倍 · 最多 $500 · 180 天有效 · 截至 1月16日'
+    )
+    expect(open.root.querySelector('[data-r="foot"]')?.textContent).toBe(
+      '$20 为 30 天限时额度'
+    )
+    const taken = show(
+      round(
+        picked(PRISM, 'hedge', 3, {
+          hedge: { state: 'paying', until: S + 11 * DAY, bonus: 480, ...terms },
+        }),
+        [
+          atPick('credit', 20, 3),
+          { ...atPick('hedge', 480, 1, 'scheduled'), kind: 'hedge' },
+        ]
+      )
+    )
+    expect(taken.body()).toContain('充值加赠 $480')
+    expect(taken.body()).toContain('180 天有效')
+  })
+
+  describe('with pay-bridge’s own terms', () => {
+    const USUAL = {
+      mult: 10,
+      cap_usd: 500,
+      min_pay: 0,
+      bonus_days: 30,
+      days: 14,
+    }
+    afterEach(() => setHedgeTerms(USUAL))
+    const openHedge = () =>
+      show(
+        round(
+          picked(PRISM, 'hedge', 1, {
+            hedge: { state: 'open', until: S + 13 * DAY, bonus: null },
+          }),
+          [atPick('credit', 20, 1)]
+        )
+      )
+    const offerCard = () => {
+      const s = show(round(PRISM))
+      const k = s.faces().indexOf('对冲基金')
+      return s.slots()[k].textContent ?? ''
+    }
+
+    test('the offer card says how long the top-up bonus lasts before the pick', () => {
+      expect(offerCard()).not.toContain('天有效')
+      setHedgeTerms({ ...USUAL, bonus_days: 180 })
+      const card = offerCard()
+      expect(card).toContain('14 天内下一笔充值送 10 倍 · 最多 $500')
+      expect(card).toContain('加赠 180 天有效 · 该笔充值不退款')
+    })
+
+    test('a smallest top-up that reaches the cap reads as pay this much, get that much', () => {
+      setHedgeTerms({ ...USUAL, min_pay: 50, bonus_days: 180 })
+      const card = offerCard()
+      expect(card).toContain('送$500')
+      expect(card).toContain('14 天内单笔充值满 ¥50 送 $500')
+      expect(card).not.toContain('倍')
+      expect(openHedge().body()).toContain(
+        '已到账 · 单笔充值满 ¥50 送 $500 · 截至 1月16日'
+      )
+    })
+
+    test('a smaller smallest top-up keeps the multiplier', () => {
+      setHedgeTerms({ ...USUAL, min_pay: 20 })
+      expect(offerCard()).toContain('单笔充值满 ¥20 送 10 倍 · 最多 $500')
+    })
+
+    test('an older pay-bridge that sends no terms leaves the card as it is', () => {
+      setHedgeTerms({ ...USUAL, min_pay: 50 })
+      setHedgeTerms(null)
+      expect(offerCard()).toContain('单笔充值满 ¥50 送 $500')
+    })
+  })
+
+  test('a hedge whose bonus lasts the usual days keeps the usual footer', () => {
+    const s = show(
+      round(
+        picked(PRISM, 'hedge', 1, {
+          hedge: {
+            state: 'open',
+            until: S + 13 * DAY,
+            bonus: null,
+            mult: 10,
+            cap: 500,
+            bonus_days: 30,
+          },
+        }),
+        [atPick('credit', 20, 1)]
+      )
+    )
+    expect(s.body()).not.toContain('天有效')
+    expect(s.root.querySelector('[data-r="foot"]')?.textContent).toBe(
+      '均为 30 天限时额度'
+    )
   })
 })
 

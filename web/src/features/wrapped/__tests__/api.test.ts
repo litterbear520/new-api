@@ -86,6 +86,21 @@ describe('parseState', () => {
     ).toThrow()
   })
 
+  test('the 对冲基金 card reads its terms from pay-bridge, and none from an older one', () => {
+    const terms = { mult: 10, cap: 500, min_pay: 50, bonus_days: 180, days: 14 }
+    expect(parseState(makeWire({ hedge_terms: terms })).hedge_terms).toEqual({
+      mult: 10,
+      cap_usd: 500,
+      min_pay: 50,
+      bonus_days: 180,
+      days: 14,
+    })
+    expect(parseState(makeWire({})).hedge_terms).toBeNull()
+    expect(
+      parseState(makeWire({ hedge_terms: { ...terms, cap: 0 } })).hedge_terms
+    ).toBeNull()
+  })
+
   test('eligible without a report is not offered', () => {
     expect(parseState(makeWire({ report: null })).eligible).toBe(false)
   })
@@ -294,6 +309,8 @@ describe('the payouts after the pick', () => {
     hedge: { until: T + 2 * WEEK, ...hedge },
   })
   const first = { kind: 'credit', seq: 0, due_at: T, amount: 20, state: 'done' }
+  /** What an older pay-bridge leaves out */
+  const NO_TERMS = { mult: null, cap_usd: null, bonus_days: null, min_pay: 0 }
 
   test('对冲基金 before a top-up has only its open window', () => {
     const round = toRound(
@@ -306,8 +323,25 @@ describe('the payouts after the pick', () => {
       until: T + 2 * WEEK,
       bonus_usd: null,
       paid: null,
+      ...NO_TERMS,
     })
     expect(round?.later).toEqual([])
+  })
+
+  test('对冲基金 says its terms when pay-bridge sends them', () => {
+    const terms = (over: Record<string, unknown>) =>
+      toRound(hedgePick({ state: 'open', bonus: null, ...over }), [first], NOW)
+        ?.hedge
+    expect(terms({ mult: 10, cap: 500, bonus_days: 180 })).toMatchObject({
+      mult: 10,
+      cap_usd: 500,
+      bonus_days: 180,
+    })
+    expect(terms({ min_pay: 50 })?.min_pay).toBe(50)
+    // a number that is not a positive one is no term at all
+    expect(terms({ mult: 0, cap: '500', bonus_days: -1 })).toMatchObject(
+      NO_TERMS
+    )
   })
 
   test('对冲基金’s bonus comes later as its own payout', () => {
@@ -323,6 +357,7 @@ describe('the payouts after the pick', () => {
       until: T + 2 * WEEK,
       bonus_usd: 480,
       paid: 'waiting',
+      ...NO_TERMS,
     })
     expect(at('paying')?.paid).toBe('paying')
     expect(at('done')?.paid).toBe('done')
@@ -342,6 +377,7 @@ describe('the payouts after the pick', () => {
       until: T + 2 * WEEK,
       bonus_usd: 0,
       paid: 'none',
+      ...NO_TERMS,
     })
   })
 

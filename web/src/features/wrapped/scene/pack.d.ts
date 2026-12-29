@@ -33,7 +33,7 @@ export interface PackUi {
   who: boolean
   /** The album's bar: the reward, 保存图片 and 再拆一次 */
   album: boolean
-  /** A card is open in the focus view: 关闭 shows */
+  /** A card is open in the focus view: 保存图片 and 关闭 show */
   focus: boolean
 }
 
@@ -52,14 +52,39 @@ export interface PackOptions {
   start?: 'pack' | 'album'
 }
 
+/** One card as 保存图片 lists it */
+export interface CardFace {
+  /** Its place among the cards: what save() takes */
+  i: number
+  name: string
+  /** Its whole face; blank while the card font is still loading */
+  src: string
+  /** For the picture's data-k: the scene fills a blank face in by it */
+  key: string
+}
+
 export interface PackScene {
   tear: () => void
   advance: () => void
   keep: () => void
   skip: () => void
   again: () => void
-  /** true once the PNG is handed to the browser */
-  save: () => Promise<boolean>
+  /**
+   * Downloads the poster of all seven cards, or card i alone: true once the
+   * PNG is handed to the browser
+   */
+  save: (i?: number) => Promise<boolean>
+  /**
+   * The same picture as a data URL, for a phone to show and press long;
+   * null if it cannot be drawn
+   */
+  show: (i?: number) => Promise<string | null>
+  /** The place of the card open in the focus view, or null */
+  focused: () => number | null
+  /** The seven cards 保存图片 offers, the legend first */
+  faces: () => CardFace[]
+  /** The poster as an object URL to show small, or null if it cannot be drawn */
+  poster: () => Promise<string | null>
   closeFocus: () => void
   setRewardOpen: (open: boolean) => void
   destroy: () => void

@@ -32,9 +32,13 @@ import { AlbumBar } from './album-bar'
 import { BrandMark } from './brand'
 import { useRewardHistory } from './reward-history'
 import { RewardOverlay } from './reward-overlay'
+import { SavePicture, SaveSheet, type SaveTarget } from './save-sheet'
 import { PRIMARY, QUIET } from './tint'
 
 import '../scene/pack.css'
+
+/** A phone or tablet: no pointer that hovers, a finger that presses */
+const TOUCH = '(hover: none) and (pointer: coarse)'
 
 const FIRST_UI: PackUi = {
   phase: 'pack',
@@ -66,7 +70,14 @@ export function PackScene(props: {
   const [rewardOpen, openReward, closeReward] = useRewardHistory()
   const closing = useRef(closeReward)
   closing.current = closeReward
-  const [saving, setSaving] = useState(false)
+  // what is being saved now: one card, the poster of all seven, or nothing
+  const [saving, setSaving] = useState<SaveTarget | null>(null)
+  const [picking, setPicking] = useState(false)
+  // the picture just saved (its button says 已保存 for a moment), and on a
+  // phone the picture shown to press long
+  const [saved, setSaved] = useState<SaveTarget | null>(null)
+  const savedTimer = useRef(0)
+  const [shown, setShown] = useState<{ src: string; name: string } | null>(null)
   // the album stops rendering under the overlay once the overlay has faded in
   const [covered, setCovered] = useState(false)
   // the scene is drawn once from the first report; later answers only move the round
@@ -122,14 +133,76 @@ export function PackScene(props: {
     else if (ui.keep) s.keep()
   }
 
-  const save = async () => {
-    if (!scene.current || saving) return
-    setSaving(true)
-    const ok = await scene.current.save()
-    setSaving(false)
-    if (ok) toast.success('已保存')
-    else toast.error('保存失败')
+  // A picture takes a moment to draw. Its result counts only while the view
+  // that asked for it is still the one open: closing the sheet or the card,
+  // or opening another, makes it late.
+  const saveTurn = useRef(0)
+  const save = async (target: SaveTarget) => {
+    const s = scene.current
+    if (!s || saving !== null) return
+    const open = target === 'open' ? s.focused() : null
+    if (target === 'open' && open === null) return
+    const place = target === 'all' ? undefined : (open ?? (target as number))
+    const turn = saveTurn.current
+    setSaving(target)
+    setSaved(null)
+    // a phone shows the picture to press long; a computer downloads it
+    if (window.matchMedia(TOUCH).matches) {
+      const src = await s.show(place)
+      setSaving(null)
+      if (turn !== saveTurn.current) return
+      if (!src) {
+        toast.error('保存失败')
+        return
+      }
+      const name =
+        place === undefined
+          ? '全套七张'
+          : (s.faces().find((face) => face.i === place)?.name ?? '')
+      setShown({ src, name })
+      return
+    }
+    const ok = await s.save(place)
+    setSaving(null)
+    if (!ok) {
+      toast.error('保存失败')
+      return
+    }
+    if (turn !== saveTurn.current) return
+    setSaved(target)
+    window.clearTimeout(savedTimer.current)
+    savedTimer.current = window.setTimeout(() => setSaved(null), 1600)
   }
+  useEffect(() => () => window.clearTimeout(savedTimer.current), [])
+  // the focus view's own 保存图片 forgets 已保存 with the card it was for
+  useEffect(() => {
+    saveTurn.current += 1
+    if (!ui.focus) setSaved((was) => (was === 'open' ? null : was))
+  }, [ui.focus])
+  useEffect(() => {
+    saveTurn.current += 1
+  }, [picking])
+
+  // The sheet is modal like the enlarged card: the album the scene owns goes
+  // out of reach with the rest, and the focus returns to 保存图片 after it.
+  const saveFrom = useRef<HTMLElement | null>(null)
+  const openPicker = () => {
+    saveFrom.current = document.activeElement as HTMLElement | null
+    setPicking(true)
+  }
+  useEffect(() => {
+    const album = root.current?.querySelector<HTMLElement>('[data-wp="album"]')
+    if (!album || !picking) return
+    album.inert = true
+    return () => {
+      album.inert = false
+      if (saveFrom.current?.isConnected) {
+        saveFrom.current.focus({ preventScroll: true })
+      }
+      saveFrom.current = null
+    }
+  }, [picking])
+  const away = ui.focus || picking || shown !== null
 
   const round = props.state.round
   const picked = !!round?.picked
@@ -149,7 +222,7 @@ export function PackScene(props: {
         <div className='bg' aria-hidden='true' />
         <div className='warm' data-wp='warm' aria-hidden='true' />
         {/* the enlarged card is modal: the page around it is out of reach */}
-        <header className='top' inert={ui.focus}>
+        <header className='top' inert={away}>
           <Link
             to='/dashboard'
             className='brand'
@@ -177,7 +250,7 @@ export function PackScene(props: {
           className='stage'
           data-wp='stage'
           aria-label='年度卡包'
-          inert={ui.focus}
+          inert={away}
         >
           <div className='bloom' data-wp='bloom' />
         </main>
@@ -186,16 +259,46 @@ export function PackScene(props: {
         <section className='album' data-wp='album' aria-label='卡册' />
         <div className='focus' data-wp='focus' />
         {ui.focus && (
-          <GlassButton
-            material='tinted'
-            size='md'
-            className={`fx-close ${QUIET}`}
-            onClick={() => scene.current?.closeFocus()}
-          >
-            关闭
-          </GlassButton>
+          <div className='fx-acts' inert={shown !== null}>
+            <GlassButton
+              material='tinted'
+              size='md'
+              className={PRIMARY}
+              aria-disabled={saving !== null || undefined}
+              onClick={() => void save('open')}
+            >
+              <span aria-live='polite'>
+                {saved === 'open' ? '已保存' : '保存图片'}
+              </span>
+            </GlassButton>
+            <GlassButton
+              material='tinted'
+              size='md'
+              className={QUIET}
+              onClick={() => scene.current?.closeFocus()}
+            >
+              关闭
+            </GlassButton>
+          </div>
         )}
-        <nav className='dock' aria-label='卡包操作' inert={ui.focus}>
+        {picking && scene.current && (
+          <SaveSheet
+            scene={scene.current}
+            saving={saving}
+            saved={saved}
+            under={shown !== null}
+            onSave={(target) => void save(target)}
+            onClose={() => setPicking(false)}
+          />
+        )}
+        {shown && (
+          <SavePicture
+            src={shown.src}
+            name={shown.name}
+            onClose={() => setShown(null)}
+          />
+        )}
+        <nav className='dock' aria-label='卡包操作' inert={away}>
           {hasPrimary && (
             <GlassButton
               ref={primary}
@@ -211,9 +314,8 @@ export function PackScene(props: {
             <AlbumBar
               reward={canClaim}
               claimed={picked}
-              saving={saving}
               onReward={openReward}
-              onSave={() => void save()}
+              onSave={openPicker}
               onAgain={() => scene.current?.again()}
               rewardOpen={rewardOpen}
             />

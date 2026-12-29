@@ -9463,6 +9463,20 @@
     "Ursa Minor · 2026 card pack": "小熊座 · 2026 年度卡包",
     "7 cards · 1 legendary": "7 张 · 含 1 张传说",
     "Tear it open": "撕开",
-    "Annual reward": "年度奖励"
+    "Annual reward": "年度奖励",
+    "The starter pack does not use the hedge fund: it stays for your next top-up.": "新人礼包不占用对冲基金，留至下一笔",
+    "This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.": "本笔充值赠送更高，对冲基金不加赠，仍会消耗",
+    "This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.": "对冲基金仅限一笔，充 {{pay}} 拿满 {{cap}}",
+    "Hedge fund": "对冲基金",
+    "Until {{date}}": "截至 {{date}}",
+    "Valid for {{days}} days": "{{days}} 天有效",
+    "One payment of <g>{{min}}</g> or more gets <g>{{cap}}</g>": "单笔满 <g>{{min}}</g> 送 <g>{{cap}}</g>",
+    "One payment of <g>{{min}}</g> or more gets <g>{{mult}}×</g>, up to <g>{{cap}}</g>": "单笔满 <g>{{min}}</g> 送 <g>{{mult}} 倍</g> · 最多 <g>{{cap}}</g>",
+    "Next top-up only: <g>{{mult}}×</g> bonus, up to <g>{{cap}}</g>": "仅下一笔 · 送 <g>{{mult}} 倍</g> · 最多 <g>{{cap}}</g>",
+    "Hedge fund bonus <b>{{bonus}}</b> on its way": "对冲基金加赠 <b>{{bonus}}</b> 发放中",
+    "Hedge fund bonus on its way": "对冲基金加赠发放中",
+    "Expected within 24 hours": "预计 24 小时内到账",
+    "Arrives at once": "即时到账",
+    "No refund on that top-up": "该笔不退款"
   }
 }

@@ -1116,11 +1116,13 @@ export function mountPack(root, opts) {
   // The enlarged card is modal: the album behind it is inert, the focus
   // moves onto the card (read out as its text) and back where it came from.
   let focusFrom = null
+  let focusI = null
   function openFocus(i) {
     if (focusOn) {
       return
     }
     focusOn = true
+    focusI = i
     ui.focus = true
     emit()
     focusFrom = document.activeElement
@@ -1252,23 +1254,22 @@ export function mountPack(root, opts) {
     ctx.stroke()
     ctx.restore()
   }
-  async function drawShare() {
-    const Wc = 1080,
-      Hc = 1440,
-      c = document.createElement('canvas')
+  const Wc = 1080,
+    Hc = 1440
+  const loadLogo = () =>
+    loadImg(
+      svgURL(L.logoSVG().replace('class="logo" ', 'width="96" height="96" '))
+    )
+  const loadFace = (i) =>
+    loadImg(
+      svgURL(L.cardSVG(i, 'full', { frozen: true, stamp: CARDS[i].legend }))
+    )
+  /* the ground every saved picture stands on: the glow, the brand and the name */
+  function shareGround(logo) {
+    const c = document.createElement('canvas')
     c.width = Wc
     c.height = Hc
-    const ctx = c.getContext('2d'),
-      F = L.fmt
-    const [leg, logo, ...fan] = await Promise.all([
-      loadImg(svgURL(L.cardSVG(LEG, 'full', { frozen: true, stamp: true }))),
-      loadImg(
-        svgURL(L.logoSVG().replace('class="logo" ', 'width="96" height="96" '))
-      ),
-      ...[0, 1, 2, 3, 4, 5].map((i) =>
-        loadImg(svgURL(L.cardSVG(i, 'full', { frozen: true })))
-      ),
-    ])
+    const ctx = c.getContext('2d')
     const g = ctx.createRadialGradient(Wc / 2, 620, 60, Wc / 2, 680, 1000)
     g.addColorStop(0, L.TH.share.bg[0])
     g.addColorStop(0.5, L.TH.share.bg[1])
@@ -1288,6 +1289,27 @@ export function mountPack(root, opts) {
     ctx.fillText(R.name, Wc - 60, 69)
     ctx.globalAlpha = 1
     ctx.textAlign = 'left'
+    return [c, ctx]
+  }
+  function shareFoot(ctx) {
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = L.TH.share.txt2
+    ctx.font = `500 22px ${L.MONO}`
+    ctx.fillText(
+      `小熊座 · LB26 · ${L.serial} · api.little-bear.app`,
+      Wc / 2,
+      1408
+    )
+  }
+  async function drawShare() {
+    const F = L.fmt
+    const [leg, logo, ...fan] = await Promise.all([
+      loadFace(LEG),
+      loadLogo(),
+      ...[0, 1, 2, 3, 4, 5].map(loadFace),
+    ])
+    const [c, ctx] = shareGround(logo)
     const DX = [-330, -230, -130, 130, 230, 330],
       DY = [70, 36, 12, 12, 36, 70],
       ROT = [-12, -8, -4, 4, 8, 12]
@@ -1317,28 +1339,78 @@ export function mountPack(root, opts) {
       ctx.fillStyle = L.TH.share.txt2
       ctx.fillText(lab, x, 1352)
     })
-    ctx.textAlign = 'center'
-    ctx.fillStyle = L.TH.share.txt2
-    ctx.font = `500 22px ${L.MONO}`
-    ctx.fillText(
-      `小熊座 · LB26 · ${L.serial} · api.little-bear.app`,
-      Wc / 2,
-      1408
-    )
+    shareFoot(ctx)
     return c
   }
-  /* 保存图片: resolves true once the PNG is handed to the browser, false when it could not be drawn */
-  async function save() {
+  /* one card alone: upright and as large as the ground lets it be */
+  async function drawOne(i) {
+    const [face, logo] = await Promise.all([loadFace(i), loadLogo()])
+    const [c, ctx] = shareGround(logo)
+    drawCard(ctx, face, Wc / 2, 734, 820, 0)
+    shareFoot(ctx)
+    return c
+  }
+  /* What 保存图片 offers, the legend first: each card's place, name and
+     whole face. key goes on the <img> as data-k: a face asked for before the
+     font is in is blank, and the scene fills such pictures in by that key. */
+  const faces = () =>
+    [LEG, 0, 1, 2, 3, 4, 5].map((i) => ({
+      i,
+      name: CARDS[i].name,
+      src: fullSrc(i),
+      key: fullKey(i),
+    }))
+  /* The poster of all seven, drawn once: an object URL to show small, or
+     null when it could not be drawn. Saving it uses the same picture. */
+  let posterBlob = null,
+    posterURL = null
+  async function poster() {
     try {
       await fontWait
-      const c = await drawShare()
-      const b = await new Promise((r) => c.toBlob(r, 'image/png'))
-      if (!b) {
+      if (!posterBlob) {
+        const c = await drawShare()
+        posterBlob = await new Promise((r) => c.toBlob(r, 'image/png'))
+      }
+      if (posterBlob && !posterURL && !gone) {
+        posterURL = URL.createObjectURL(posterBlob)
+      }
+      return posterURL
+    } catch {
+      return null
+    }
+  }
+  /* The picture 保存图片 hands out, with its file name: the poster of all
+     seven, or card i alone. Null when it could not be drawn. */
+  async function picture(i) {
+    await fontWait
+    const one = Number.isInteger(i) && CARDS[i]
+    let blob = one ? null : posterBlob
+    if (!blob) {
+      const c = await (one ? drawOne(i) : drawShare())
+      blob = await new Promise((r) => c.toBlob(r, 'image/png'))
+      if (!one) {
+        posterBlob = blob
+      }
+    }
+    if (!blob) {
+      return null
+    }
+    const name = one
+      ? `小熊API-2026-${one.name}-${R.name}.png`
+      : `小熊API-2026-小熊座-${R.name}.png`
+    return { blob, name }
+  }
+  /* 保存图片 on a computer: resolves true once the PNG is handed to the
+     browser, false when it could not be drawn. */
+  async function save(i) {
+    try {
+      const pic = await picture(i)
+      if (!pic) {
         return false
       }
       const a = document.createElement('a')
-      a.href = URL.createObjectURL(b)
-      a.download = `小熊API-2026-小熊座-${R.name}.png`
+      a.href = URL.createObjectURL(pic.blob)
+      a.download = pic.name
       document.body.appendChild(a)
       a.click()
       a.remove()
@@ -1346,6 +1418,25 @@ export function mountPack(root, opts) {
       return true
     } catch {
       return false
+    }
+  }
+  /* 保存图片 on a phone: the same picture as a data URL, to show full size
+     and press long. In-app browsers (WeChat) take no download, and their
+     long press saves a data URL where it may refuse a blob one. */
+  async function showPicture(i) {
+    try {
+      const pic = await picture(i)
+      if (!pic) {
+        return null
+      }
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.addEventListener('load', () => resolve(reader.result))
+        reader.addEventListener('error', reject)
+        reader.readAsDataURL(pic.blob)
+      })
+    } catch {
+      return null
     }
   }
 
@@ -1391,6 +1482,9 @@ export function mountPack(root, opts) {
     cancelAnimationFrame(rz)
     offs.forEach((off) => off())
     Object.values(bmp).forEach((u) => URL.revokeObjectURL(u))
+    if (posterURL) {
+      URL.revokeObjectURL(posterURL)
+    }
     pack.remove()
     els.forEach((el) => el.remove())
     stage.querySelectorAll('.spark').forEach((el) => el.remove())
@@ -1406,6 +1500,10 @@ export function mountPack(root, opts) {
     skip,
     again,
     save,
+    show: showPicture,
+    focused: () => (focusOn ? focusI : null),
+    faces,
+    poster,
     closeFocus,
     setRewardOpen,
     destroy,

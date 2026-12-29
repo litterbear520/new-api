@@ -52,6 +52,20 @@ function taipeiDay(s) {
 // a midnight, so its last day is the day before) and that it is final
 const pickHint = (endsAt) =>
   (endsAt ? taipeiDay(endsAt - 1) + '前选定 · ' : '') + '选定后不能更改'
+// 对冲基金 with a smallest top-up that already reaches the cap: every top-up
+// that takes it gets all of it, so the offer reads "满 ¥50 送 $500".
+const hedgeFlat = (p) => p.min > 0 && p.min * p.mult >= p.cap
+// The offer in one phrase; marked: with the card's {…} highlights
+function hedgeOffer(p, marked) {
+  const m = (s) => (marked ? `{${s}}` : s)
+  if (hedgeFlat(p)) {
+    return `单笔充值满 ${m(`¥${p.min}`)} 送 ${m(`$${p.cap}`)}`
+  }
+  const top = ` · 最多 ${m(`$${p.cap}`)}`
+  return p.min > 0
+    ? `单笔充值满 ${m(`¥${p.min}`)} 送 ${m(`${p.mult} 倍`)}${top}`
+    : `下一笔充值送 ${m(`${p.mult} 倍`)}${top}`
+}
 export const POOL = [
   /* ---- Prismatic (彩色) ---- */
   {
@@ -70,12 +84,19 @@ export const POOL = [
     name: '对冲基金',
     sub: '杠杆拉满',
     icon: 'chart',
-    p: { credit: 20, mult: 10, cap: 500, days: 14 },
-    value: (p) => ({ pre: '送', main: '×' + p.mult }),
+    // min: the smallest top-up, in yuan, that takes it (0: any does);
+    // bonusDays: how long the top-up's bonus lasts when not VALID_DAYS.
+    // pay-bridge's own numbers replace these through setHedgeTerms.
+    p: { credit: 20, mult: 10, cap: 500, days: 14, min: 0, bonusDays: 0 },
+    value: (p) =>
+      hedgeFlat(p)
+        ? { pre: '送', main: '$' + p.cap }
+        : { pre: '送', main: '×' + p.mult },
     lines: (p) => [
       '立刻到账 {$' + p.credit + '}',
-      p.days + ' 天内下一笔充值送 {' + p.mult + ' 倍}',
-      '最多送 {$' + p.cap + '} · 该笔充值不退款',
+      p.days + ' 天内' + hedgeOffer(p, true),
+      (p.bonusDays ? '加赠 {' + p.bonusDays + ' 天}有效 · ' : '') +
+        '该笔充值不退款',
     ],
   },
   {
@@ -204,6 +225,23 @@ export const POOL = [
     ],
   },
 ]
+const HEDGE = POOL.find((a) => a.id === 'hedge')
+/**
+ * 对冲基金's numbers as pay-bridge holds them ({mult, cap_usd, min_pay,
+ * bonus_days, days}), for the offer card and the lines after the pick.
+ * Without them the card keeps the numbers above.
+ */
+export function setHedgeTerms(terms) {
+  if (!terms) return
+  HEDGE.p = {
+    ...HEDGE.p,
+    mult: terms.mult,
+    cap: terms.cap_usd,
+    min: terms.min_pay || 0,
+    days: terms.days || HEDGE.p.days,
+    bonusDays: terms.bonus_days !== VALID_DAYS ? terms.bonus_days : 0,
+  }
+}
 const OFFER_SIZE = 3
 const FREE_REFRESHES = 1
 
@@ -2003,7 +2041,11 @@ export function mountReward(root, opts) {
   // After the pick: the odds no longer matter, the footer only states the validity.
   function markPicked() {
     els.odds.classList.add('gone')
-    els.foot.textContent = FOOT_DONE
+    // 对冲基金: its top-up bonus may last longer than everything else
+    const days = cur && cur.picked === 'hedge' && hedgeDays(cur.hedge)
+    els.foot.textContent = days
+      ? '$' + HEDGE.p.credit + ' 为 ' + VALID_DAYS + ' 天限时额度'
+      : FOOT_DONE
   }
   // Jump to the end state of the intro without animation.
   function introEndState() {
@@ -2354,16 +2396,23 @@ export function mountReward(root, opts) {
     return '待发放'
   }
   const paidWord = (st) => wordOf(st.paid)
-  // 对冲基金 after its top-up: the bonus, a payout of its own
+  // 对冲基金: how long its top-up bonus lasts, when that is not the usual days
+  const hedgeDays = (h) =>
+    h && h.bonus_days && h.bonus_days !== VALID_DAYS ? h.bonus_days : 0
+  // 对冲基金 after its top-up: the bonus, a payout of its own, as the parts of a line
   function hedgeLine(h) {
-    if (h.state === 'expired') return '充值加赠已过期'
+    if (h.state === 'expired') return ['充值加赠已过期']
     // the top-up's own bonus was larger: the hedge is used up, nothing more comes
     if (h.paid === 'none' || h.bonus_usd === 0) {
-      return '这笔充值的赠送已超过对冲基金，不再加赠'
+      return ['这笔充值的赠送已超过对冲基金，不再加赠']
     }
     const bonus = h.bonus_usd == null ? '' : ' $' + h.bonus_usd
     const paid = h.paid || (h.state === 'paid' ? 'done' : 'waiting')
-    return '充值加赠' + bonus + ' · ' + wordOf(paid)
+    const days = hedgeDays(h)
+    return [
+      '充值加赠' + bonus + ' · ' + wordOf(paid),
+      days ? days + ' 天有效' : '',
+    ]
   }
   const dayOf = taipeiDay
   // A line's parts, joined so that it breaks only between them
@@ -2450,13 +2499,15 @@ export function mountReward(root, opts) {
           '">$0</div>' +
           tag(st) +
           '</div></div>' +
-          '<div class="rs-box"><div class="rs-line">下一笔充值送 ' +
-          p.mult +
-          ' 倍<br><span class="s">最多送 $' +
-          p.cap +
-          ' · ' +
-          p.days +
-          ' 天内</span></div>' +
+          '<div class="rs-box"><div class="rs-line">' +
+          hedgeOffer(p, false).split(' · ')[0] +
+          '<br><span class="s">' +
+          parts(
+            hedgeFlat(p) ? '' : '最多 $' + p.cap,
+            p.bonusDays ? p.bonusDays + ' 天有效' : '',
+            p.days + ' 天内'
+          ) +
+          '</span></div>' +
           WALLET_SLOT +
           '</div>' +
           '<div class="rs-line s">该笔充值不退款</div>'
@@ -2620,16 +2671,14 @@ export function mountReward(root, opts) {
       case 'hedge': {
         const h = r && r.hedge
         if (h && h.state !== 'open') {
-          line = parts(paidWord(st), hedgeLine(h))
+          line = parts(paidWord(st), ...hedgeLine(h))
           break
         }
         line = parts(
           paidWord(st),
-          (h && h.until ? '截至 ' + dayOf(h.until) + '，' : p.days + ' 天内') +
-            '下一笔充值送 ' +
-            p.mult +
-            ' 倍',
-          '最多送 $' + p.cap
+          ...hedgeOffer(p, false).split(' · '),
+          hedgeDays(h) ? hedgeDays(h) + ' 天有效' : '',
+          h && h.until ? '截至 ' + dayOf(h.until) : p.days + ' 天内'
         )
         extra = '<div class="rs-act">' + WALLET_SLOT + '</div>'
         break

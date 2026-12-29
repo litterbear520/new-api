@@ -34,7 +34,6 @@ import { ALBUM, CLAIMED, REWARD } from './tint'
 export function AlbumBar(props: {
   reward: boolean
   claimed: boolean
-  saving: boolean
   rewardOpen: boolean
   onReward: () => void
   onSave: () => void
@@ -76,7 +75,6 @@ export function AlbumBar(props: {
         <GlassButtonGroup className={ALBUM}>
           <GlassButtonGroupItem
             className='font-semibold'
-            disabled={props.saving}
             onClick={props.onSave}
           >
             保存图片

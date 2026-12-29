@@ -85,6 +85,35 @@ async function album() {
 }
 
 describe('the album', () => {
+  test('保存图片 lists the legend first, then the six cards, each by its name', async () => {
+    const a = await album()
+    const faces = a.scene.faces()
+    expect(faces.map((face) => face.i)).toEqual([6, 0, 1, 2, 3, 4, 5])
+    expect(faces.map((face) => face.name)).toEqual([
+      '年度称号',
+      '总调用',
+      '主力模型',
+      '最忙的一天',
+      '夜猫指数',
+      '全年省下',
+      '年度排名',
+    ])
+    expect(faces.every((face) => face.src.length > 0)).toBe(true)
+  })
+
+  test('the scene says which card is open, for 保存图片 in the focus view', async () => {
+    const a = await album()
+    expect(a.ui().focus).toBe(false)
+    expect(a.scene.focused()).toBeNull()
+    a.part('album')
+      .querySelector<HTMLElement>('.alb-legend .card')
+      ?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      )
+    expect(a.ui().focus).toBe(true)
+    expect(a.scene.focused()).toBe(6)
+  })
+
   test('the legend is a button that opens with the keyboard, and the focus comes back', async () => {
     const a = await album()
     expect(a.ui().phase).toBe('album')

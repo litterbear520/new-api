@@ -31,24 +31,31 @@ import {
   estimateRunOut,
   summarizeUsage,
 } from '@/features/bear-overview/lib/usage'
+import { wrappedKey } from '@/features/wrapped/api'
+import { useWrapped } from '@/features/wrapped/use-wrapped'
 import { useStatus } from '@/hooks/use-status'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { CodeDialog } from './components/code-dialog'
-import { DealStrip } from './components/deal-strip'
+import { CouponPendingLine, DealStrip } from './components/deal-strip'
 import { HistoryPanel } from './components/history-panel'
 import { PaidBanner } from './components/paid-banner'
 import { TopupDialog } from './components/topup-dialog'
 import { WalletStats } from './components/wallet-stats'
 import { EPAY_TYPES, walletKeys, type WalletTab } from './constants'
 import { useWalletData } from './hooks/use-wallet-data'
+import { couponPending, topupCoupon } from './lib/coupon'
 import { loginMethod } from './lib/format'
 import { starterOffer, type TopupOffer } from './lib/offer'
 import { activePacks, giftOffer, packsLeft, starterOpen } from './lib/packs'
 import { NO_RULES } from './lib/rules'
 
 import './bear-wallet.css'
+
+/** After a payment, how often and how long the page asks whether it took the 对冲基金 */
+const COUPON_POLL_MS = 3000
+const COUPON_POLLS = 20
 
 export interface BearWalletProps {
   initialTab?: WalletTab
@@ -72,6 +79,9 @@ export function BearWallet(props: BearWalletProps) {
   const authUser = useAuthStore((state) => state.auth.user)
   const { status } = useStatus()
   const data = useWalletData(authUser)
+  // The 年度奖励's round, already asked for by the console: its 对冲基金 is a
+  // coupon on the next top-up.
+  const wrapped = useWrapped(authUser?.id)
   const [codeOpen, setCodeOpen] = useState(false)
   const [topupOpen, setTopupOpen] = useState(false)
   const [awaitingReturn, setAwaitingReturn] = useState(false)
@@ -90,6 +100,9 @@ export function BearWallet(props: BearWalletProps) {
     [subscriptions, rules]
   )
   const gift = giftOffer(data.plans.data ?? [], subscriptions, rules.giftPlanId)
+  const hedge = wrapped.data?.round?.hedge
+  const coupon = topupCoupon(hedge, nowSeconds)
+  const pending = couponPending(hedge)
   const wallet = Number(user?.quota ?? 0)
   const held = packsLeft(packs)
   const total = wallet + held
@@ -126,11 +139,13 @@ export function BearWallet(props: BearWalletProps) {
   const name = user?.display_name || user?.username || ''
   const isAdmin = Boolean(user?.role && user.role >= ROLE.ADMIN)
 
+  const uid = authUser?.id
   const refresh = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: overviewKeys.self })
     void queryClient.invalidateQueries({ queryKey: walletKeys.subscriptions })
     void queryClient.invalidateQueries({ queryKey: walletKeys.history })
-  }, [queryClient])
+    if (uid) void queryClient.invalidateQueries({ queryKey: wrappedKey(uid) })
+  }, [queryClient, uid])
 
   // After the cashier opens in another tab, refresh whenever the user returns.
   useEffect(() => {
@@ -149,6 +164,32 @@ export function BearWallet(props: BearWalletProps) {
   useEffect(() => {
     if (props.paid) refresh()
   }, [props.paid, refresh])
+
+  // pay-bridge marks the coupon taken as soon as the order is paid, and works
+  // out its part once New API has credited the order and its bonus, a few
+  // seconds later. Ask until the amount is there: back from the cashier while
+  // the coupon still reads open, and on any visit while the amount is unknown.
+  const couponUnsettled =
+    (Boolean(props.paid) && coupon !== null) ||
+    (pending !== null && pending.bonus === null)
+  useEffect(() => {
+    if (!couponUnsettled || !uid) return
+    let polls = 0
+    const timer = window.setInterval(() => {
+      polls += 1
+      void queryClient.invalidateQueries({ queryKey: wrappedKey(uid) })
+      if (polls >= COUPON_POLLS) window.clearInterval(timer)
+    }, COUPON_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [couponUnsettled, uid, queryClient])
+
+  // The dialog sells what the coupon gives: read it again each time it opens,
+  // so one used in another tab is not offered here.
+  useEffect(() => {
+    if (topupOpen && uid) {
+      void queryClient.invalidateQueries({ queryKey: wrappedKey(uid) })
+    }
+  }, [topupOpen, uid, queryClient])
 
   const closePaid = () => {
     void navigate({ to: '/wallet', search: {}, replace: true })
@@ -206,6 +247,7 @@ export function BearWallet(props: BearWalletProps) {
     minTopup: Number(info?.min_topup ?? 1),
     isNew,
     canGetStarter,
+    coupon,
     account: name ? { name, method } : null,
   }
 
@@ -244,10 +286,12 @@ export function BearWallet(props: BearWalletProps) {
                 held={held}
                 packs={packs}
               />
+              {pending && <CouponPendingLine pending={pending} />}
               {ready && methods.length > 0 && (
                 <DealStrip
                   starter={starterOffer(offer)}
                   tiers={rules.tiers}
+                  coupon={coupon}
                   onOpen={() => setTopupOpen(true)}
                 />
               )}

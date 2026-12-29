@@ -37,6 +37,7 @@ const STATE: WrappedState = {
   claim_ends_at: Date.parse('2027-01-08T00:00:00+08:00') / 1000,
   report: makeReport(),
   round: null,
+  hedge_terms: null,
 }
 const NOW_S = NOW / 1000
 const DAY_S = 86_400

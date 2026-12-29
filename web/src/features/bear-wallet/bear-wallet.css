@@ -40,6 +40,7 @@ For commercial licensing, please contact support@quantumnous.com
   --bw-on-accent: var(--primary-foreground);
   --bw-good: #1f7a4d;
   --bw-good-bg: color-mix(in oklab, #1f7a4d 9%, transparent);
+  --bw-warn: #a15c07;
   --bw-bear: #d97757;
   /* 新人礼包 red: the card edge and price, and the tag behind white text */
   --bw-gift: #d93a3d;
@@ -52,6 +53,7 @@ For commercial licensing, please contact support@quantumnous.com
 .dark .bw-dlg {
   --bw-good: #7fd1a5;
   --bw-good-bg: color-mix(in oklab, #7fd1a5 10%, transparent);
+  --bw-warn: #f0b860;
   --bw-gift: #ff6b6b;
   --bw-gift-ink: #ff9592;
 }
@@ -169,6 +171,49 @@ For commercial licensing, please contact support@quantumnous.com
 .bw-deal-gift:hover {
   background: color-mix(in oklab, var(--bw-gift) 9%, var(--bw-s2));
 }
+.bw-deal-coupon {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--bw-good) 45%, transparent);
+  background: color-mix(in oklab, var(--bw-good) 5%, var(--bw-s2));
+}
+.bw-deal-coupon:hover {
+  background: color-mix(in oklab, var(--bw-good) 9%, var(--bw-s2));
+}
+.bw-deal-coupon .bw-deal-ic {
+  width: 22px;
+  height: 22px;
+  margin: 0 4px;
+  color: var(--bw-good);
+}
+.bw-deal-coupon .bw-deal-text b {
+  color: var(--bw-good);
+}
+/* a 对冲基金 bonus a top-up has earned and pay-bridge has not sent yet */
+.bw-pending {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px dashed color-mix(in oklab, var(--bw-good) 45%, transparent);
+  border-radius: 12px;
+  color: var(--bw-ink);
+}
+.bw-pending-text {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+}
+.bw-pending b {
+  color: var(--bw-good);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bw-pending svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--bw-good);
+}
 .bw-deal-ic {
   flex: none;
   width: 30px;
@@ -231,6 +276,56 @@ For commercial licensing, please contact support@quantumnous.com
   margin: 18px 0 8px;
   font-size: 13px;
   color: var(--bw-ink3);
+}
+/* the 对冲基金 while the next top-up can take it: a ticket above the amounts */
+.bw-coupon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  margin-bottom: 8px;
+  padding: 10px 14px 10px 12px;
+  border: 1px dashed color-mix(in oklab, var(--bw-good) 45%, transparent);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--bw-good) 6%, var(--bw-s2));
+  color: var(--bw-ink);
+}
+.bw-coupon-ic {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0 6px;
+  color: var(--bw-good);
+}
+.bw-coupon-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bw-coupon-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bw-coupon-sub {
+  font-size: 12.5px;
+  color: var(--bw-ink2);
+}
+.bw-coupon-sub b {
+  color: var(--bw-good);
+  font-weight: 600;
+}
+.bw-coupon-until {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--bw-ink2);
 }
 .bw-chips {
   display: grid;
@@ -417,6 +512,17 @@ For commercial licensing, please contact support@quantumnous.com
   font-size: 12px;
   color: var(--bw-ink3);
 }
+/* what a bonus is made of: a name, an amount, how long it lasts */
+.bw-coupon-row b {
+  color: var(--bw-good);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* the coupon is spent on a payment that gets less than all of it */
+.bw-fine.bw-warn {
+  color: var(--bw-warn);
+  font-weight: 500;
+}
 .bw-meths {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -510,6 +616,9 @@ For commercial licensing, please contact support@quantumnous.com
     gap: 12px;
   }
   .bw-deal-go {
+    display: none;
+  }
+  .bw-coupon-ic {
     display: none;
   }
 }

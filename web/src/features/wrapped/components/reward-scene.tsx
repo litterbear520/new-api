@@ -32,12 +32,14 @@ import {
   openShop,
   pickAugment,
   refreshRound,
+  type HedgeTerms,
   type Outcome,
   type WrappedRound,
 } from '../api'
 import {
   mountReward,
   REFRESH_ICON,
+  setHedgeTerms,
   type RewardScene as Scene,
   type RewardUi,
 } from '../scene/reward.js'
@@ -75,6 +77,8 @@ export function RewardScene(props: {
   open: boolean
   /** Unix seconds: the claim window's end */
   endsAt: number
+  /** 对冲基金's numbers from pay-bridge; null keeps the scene's own */
+  terms: HedgeTerms | null
   active: () => boolean
   /** Stores a step's answer in the shared cache */
   keep: (round: WrappedRound, open?: boolean) => WrappedRound
@@ -119,6 +123,7 @@ export function RewardScene(props: {
       keep(a.round, a.open)
       return a
     }
+    setHedgeTerms(opts.current.terms)
     const mounted = mountReward(root.current, {
       round: first.round,
       open: first.open,
@@ -279,7 +284,9 @@ export function RewardScene(props: {
       {slots.wallet &&
         createPortal(
           <GlassButton asChild material='tinted' size='md' className={QUIET}>
-            <Link to='/wallet'>去充值</Link>
+            <Link to='/wallet' search={{ tab: 'topup' }}>
+              去充值
+            </Link>
           </GlassButton>,
           slots.wallet
         )}

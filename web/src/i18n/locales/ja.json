@@ -9463,6 +9463,20 @@
     "Ursa Minor · 2026 card pack": "こぐま座 · 2026 年カードパック",
     "7 cards · 1 legendary": "7 枚 · レジェンド 1 枚入り",
     "Tear it open": "開封する",
-    "Annual reward": "年間リワード"
+    "Annual reward": "年間リワード",
+    "The starter pack does not use the hedge fund: it stays for your next top-up.": "スターターパックはヘッジファンドを使いません。次回のチャージに残ります。",
+    "This payment already gets a larger bonus, so the hedge fund adds nothing and is used up.": "このお支払いのボーナスのほうが大きいため、ヘッジファンドからの加算はなく、ヘッジファンドは使用済みになります。",
+    "This payment uses up the hedge fund. Pay {{pay}} to get all {{cap}}.": "このお支払いでヘッジファンドを使い切ります。{{cap}} を満額受け取るには {{pay}} をチャージしてください。",
+    "Hedge fund": "ヘッジファンド",
+    "Until {{date}}": "{{date}} まで",
+    "Valid for {{days}} days": "{{days}} 日間有効",
+    "One payment of <g>{{min}}</g> or more gets <g>{{cap}}</g>": "1 回 <g>{{min}}</g> 以上のチャージで <g>{{cap}}</g>",
+    "One payment of <g>{{min}}</g> or more gets <g>{{mult}}×</g>, up to <g>{{cap}}</g>": "1 回 <g>{{min}}</g> 以上のチャージで <g>{{mult}} 倍</g>、最大 <g>{{cap}}</g>",
+    "Next top-up only: <g>{{mult}}×</g> bonus, up to <g>{{cap}}</g>": "次回のチャージのみ：<g>{{mult}} 倍</g>、最大 <g>{{cap}}</g>",
+    "Hedge fund bonus <b>{{bonus}}</b> on its way": "ヘッジファンドのボーナス <b>{{bonus}}</b> を付与中",
+    "Hedge fund bonus on its way": "ヘッジファンドのボーナスを付与中",
+    "Expected within 24 hours": "24 時間以内に付与予定",
+    "Arrives at once": "即時付与",
+    "No refund on that top-up": "そのチャージは返金不可"
   }
 }
