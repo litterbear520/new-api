@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useLayout } from '@/context/layout-provider'
 import { useSearch } from '@/context/search-provider'
+import { WrappedSidebarRow } from '@/features/wrapped/sidebar-row'
 import { SantaHat } from '@/features/xmas/santa-hat'
 import { useSeason, wearsHat } from '@/features/xmas/season'
 import { SnowSwitch } from '@/features/xmas/snow-switch'
@@ -253,6 +254,7 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className='px-2 pb-2'>
+        <WrappedSidebarRow />
         <SnowSwitch />
         <SidebarCollapse />
       </SidebarFooter>

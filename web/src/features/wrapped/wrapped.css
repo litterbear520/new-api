@@ -1,0 +1,249 @@
+/*
+ * The year in review around its two scenes: the waiting screen, the reward's
+ * overlay (the prototype's .rw) and the console's entry dialog. The scenes'
+ * own rules are in scene/pack.css and scene/reward.css.
+ */
+
+/* GSFlex (Google Sans Flex, SIL OFL 1.1: fonts/OFL.txt) comes from
+   card-font.ts as a FontFace, so the file downloads once for the page and the
+   cards. Chinese stays on the system fonts. */
+
+/* ---- waiting for pay-bridge, or nothing to show ---- */
+.wpw {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  color: #e3e3e3;
+  background:
+    radial-gradient(
+      50% 42% at 50% 44%,
+      rgb(66 110 240 / 0.52) 0%,
+      rgb(52 82 200 / 0.22) 40%,
+      rgb(19 19 20 / 0) 74%
+    ),
+    radial-gradient(
+      46% 34% at 50% 104%,
+      rgb(196 110 170 / 0.14),
+      rgb(19 19 20 / 0) 70%
+    ),
+    #131314;
+  font-family:
+    GSFlex, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', sans-serif;
+  line-height: normal;
+  text-align: left;
+}
+.wpw-bar,
+.wo-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(env(safe-area-inset-top) + 60px);
+  padding: env(safe-area-inset-top) clamp(16px, 4vw, 40px) 0;
+}
+.wpw-brand,
+.wo-brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.wpw-brand:focus-visible {
+  outline: 2px solid #a8c7fa;
+  outline-offset: 4px;
+}
+.wpw-brand svg,
+.wo-brand svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  shape-rendering: crispEdges;
+}
+.wpw-msg,
+.wo-fail {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+}
+.wpw-msg p,
+.wo-fail p {
+  margin: 0;
+}
+
+/* ---- 年度奖励 over the album ---- */
+.wo {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  color: #e3e3e3;
+  font-family:
+    GSFlex, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', sans-serif;
+  line-height: normal;
+  text-align: left;
+  background: #131314;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 300ms var(--ease),
+    visibility 0s 300ms;
+}
+.wo.on {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 300ms var(--ease);
+}
+.wo:focus {
+  outline: none;
+}
+.wo-bar {
+  background: #131314;
+}
+.wo-body {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 60px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  /* lower than the scene's least height (a phone held sideways): it scrolls */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* closed and faded: the scene keeps its state but costs no rendering */
+.wo.asleep .wo-body {
+  content-visibility: hidden;
+}
+/* the album under the open overlay, once it has faded in: nothing of it is
+   seen, so nothing of it is drawn */
+.wp[data-covered] .album,
+.wp[data-covered] .stage {
+  content-visibility: hidden;
+}
+
+/* ---- the console's entry dialog ---- */
+.wd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: center;
+  width: min(340px, calc(100vw - 32px));
+  padding: 32px 24px 28px;
+  color: #e3e3e3;
+  font-family:
+    GSFlex, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', sans-serif;
+  text-align: center;
+  background:
+    radial-gradient(
+      70% 46% at 50% 34%,
+      rgb(66 110 240 / 0.46) 0%,
+      rgb(52 82 200 / 0.2) 42%,
+      rgb(19 19 20 / 0) 76%
+    ),
+    radial-gradient(
+      60% 30% at 50% 104%,
+      rgb(196 110 170 / 0.14),
+      rgb(19 19 20 / 0) 70%
+    ),
+    #131314;
+  border-radius: 24px;
+  box-shadow:
+    0 30px 80px -20px rgb(0 0 0 / 0.7),
+    0 0 0 1px rgb(255 255 255 / 0.1);
+}
+.wd-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: rgb(227 227 227 / 0.78);
+  cursor: pointer;
+  background: rgb(255 255 255 / 0.06);
+  border: 0;
+  border-radius: 99px;
+}
+.wd-close svg {
+  width: 18px;
+  height: 18px;
+}
+.wd-close:focus-visible {
+  outline: 2px solid #a8c7fa;
+  outline-offset: 3px;
+}
+.wd-words {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.wd-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.wd-line {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 22px;
+  color: rgb(227 227 227 / 0.72);
+}
+/* the scene's root, resting in the dialog: not a full-screen page here */
+.wp.wp-mini {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: none;
+  overflow: visible;
+  background: none;
+}
+.wp.wp-mini .pack {
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  scale: var(--MK);
+}
+
+/* The kit's focus ring (blue on white) in the page's own light blue. It shows
+   for the keyboard only: :focus-visible. */
+:is(.wp, .wo, .wpw, .wd-card) :focus-visible {
+  --tw-ring-color: #a8c7fa;
+  --tw-ring-offset-color: #131314;
+}
+/* glass-layer.tsx outlines a glass control: [data-glass-host]:focus-visible */
+:is(.wp, .wo, .wpw, .wd-card) [data-glass-host]:focus-visible {
+  outline-color: #a8c7fa;
+}
+.wrw .wr-slide :has(:focus-visible) {
+  outline-color: #a8c7fa;
+}
+/* 撕开 takes the focus as the dialog opens by itself, which the browser
+   counts as the keyboard's: no ring there until a key is pressed */
+.wd-card:not([data-keys]) :focus-visible,
+.wd-card:not([data-keys]) [data-glass-host]:focus-visible {
+  --tw-ring-color: transparent;
+  --tw-ring-offset-color: transparent;
+  outline-color: transparent;
+}

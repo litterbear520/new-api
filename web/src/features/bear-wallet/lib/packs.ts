@@ -24,7 +24,7 @@ import type {
 
 import type { FirstRule, PayRules } from './rules'
 
-export type PackKind = 'bonus' | 'first' | 'gift' | 'xmas' | 'plan'
+export type PackKind = 'bonus' | 'first' | 'gift' | 'xmas' | 'wrapped' | 'plan'
 
 /** A subscription with quota left, spent before the wallet */
 export interface Pack {
@@ -42,7 +42,7 @@ export interface Pack {
 export function activePacks(
   subscriptions: UserSubscription[],
   rules: Pick<PayRules, 'bonusPlanId' | 'giftPlanId' | 'first'> &
-    Partial<Pick<PayRules, 'xmasPlanId'>>,
+    Partial<Pick<PayRules, 'xmasPlanId' | 'wrappedPlanId'>>,
   nowSeconds: number
 ): Pack[] {
   return subscriptions
@@ -61,6 +61,8 @@ export function activePacks(
       } else if (sub.plan_id === rules.giftPlanId) kind = 'gift'
       else if (rules.xmasPlanId && sub.plan_id === rules.xmasPlanId) {
         kind = 'xmas'
+      } else if (rules.wrappedPlanId && sub.plan_id === rules.wrappedPlanId) {
+        kind = 'wrapped'
       }
       return {
         id: sub.id,

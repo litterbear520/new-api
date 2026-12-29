@@ -38,6 +38,7 @@ export function PacksList(props: { packs: Pack[]; nowSeconds: number }) {
     if (pack.kind === 'first') return t('Starter pack')
     if (pack.kind === 'gift') return t('Gift pack')
     if (pack.kind === 'xmas') return t('Christmas gift')
+    if (pack.kind === 'wrapped') return t('Annual reward')
     return t('Plan credit')
   }
   const daysLeft = (pack: Pack) => {

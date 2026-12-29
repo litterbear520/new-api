@@ -17,6 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 @import 'tailwindcss';
+/* GlassSelect writes this class against a template expression
+   (`bg-white/12${…}`), where Tailwind's scanner cannot see it: without it a
+   highlighted option has no colour in the dark theme. */
+@source inline('dark:data-[highlighted]:bg-white/12');
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/public-sans';

@@ -111,6 +111,8 @@ export function LanguageRow(props: {
         onValueChange={(value) => void change(value)}
         className='-mt-2'
         placeholder={t('Select language')}
+        // the look it had before the kit's default became hybrid
+        surface='liquid'
       />
     </SettingsRow>
   )

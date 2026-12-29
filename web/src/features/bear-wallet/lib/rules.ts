@@ -52,6 +52,8 @@ export interface PayRules {
   giftPlanId: number | null
   /** The plan behind the 圣诞礼物, while pay-bridge hands it out */
   xmasPlanId: number | null
+  /** The plan behind the 年度奖励's payouts, while pay-bridge has it on */
+  wrappedPlanId: number | null
 }
 
 export const NO_RULES: PayRules = {
@@ -62,6 +64,7 @@ export const NO_RULES: PayRules = {
   bonusPlanId: null,
   giftPlanId: null,
   xmasPlanId: null,
+  wrappedPlanId: null,
 }
 
 function finite(value: unknown): number | null {
@@ -100,6 +103,7 @@ export function parseRules(raw: unknown): PayRules {
     bonusPlanId: positiveId(body.bonus_plan_id),
     giftPlanId: positiveId(body.gift_plan_id),
     xmasPlanId: positiveId(body.xmas_plan_id),
+    wrappedPlanId: positiveId(body.wrapped_plan_id),
   }
 }
 

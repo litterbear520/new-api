@@ -49,6 +49,7 @@ describe('parseRules', () => {
       bonus_plan_id: 3,
       gift_plan_id: 4,
       xmas_plan_id: 6,
+      wrapped_plan_id: 8,
     })
     expect(rules).toEqual({
       tiers: [
@@ -61,6 +62,7 @@ describe('parseRules', () => {
       bonusPlanId: 3,
       giftPlanId: 4,
       xmasPlanId: 6,
+      wrappedPlanId: 8,
     })
   })
 
@@ -94,6 +96,7 @@ describe('parseRules', () => {
     expect(parseRules(null).giftPlanId).toBeNull()
     expect(parseRules({ xmas_plan_id: 0 }).xmasPlanId).toBeNull()
     expect(parseRules({ gift_plan_id: 4 }).xmasPlanId).toBeNull()
+    expect(parseRules({ wrapped_plan_id: 0 }).wrappedPlanId).toBeNull()
   })
 })
 

@@ -1,0 +1,198 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { createBuilders } from '../scene/builders.js'
+import { mountPack, type PackUi } from '../scene/pack.js'
+import { makeReport } from './fixture'
+
+const L = createBuilders(makeReport()) as {
+  cardText: (i: number) => string
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  // jsdom draws nothing: the scene keeps its SVG faces
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('the cards read out', () => {
+  test('a card says its numbers, not only its name', () => {
+    const text = L.cardText(0)
+    expect(text).toContain('总调用')
+    expect(text).toContain('2,400 次')
+    expect(text).toContain('Token')
+  })
+
+  test('the legend says the title', () => {
+    expect(L.cardText(6)).toContain('老熟客')
+  })
+})
+
+/** The pack opened and skipped through to the album */
+async function album() {
+  const root = document.createElement('div')
+  root.innerHTML =
+    '<div data-wp="stage"><div data-wp="bloom"></div></div>' +
+    ['warm', 'gflash', 'skyHost', 'album', 'focus']
+      .map((k) => `<div data-wp="${k}"></div>`)
+      .join('')
+  document.body.appendChild(root)
+  let ui: PackUi | null = null
+  const scene = mountPack(root, {
+    report: makeReport(),
+    onUi: (next) => {
+      ui = next
+    },
+    closeReward: vi.fn(),
+  })
+  scene.tear()
+  await vi.advanceTimersByTimeAsync(5000)
+  scene.skip()
+  await vi.advanceTimersByTimeAsync(3000)
+  scene.skip()
+  await vi.advanceTimersByTimeAsync(3000)
+  const part = (k: string) =>
+    root.querySelector<HTMLElement>(`[data-wp="${k}"]`) as HTMLElement
+  return { scene, root, ui: () => ui as unknown as PackUi, part }
+}
+
+describe('the album', () => {
+  test('the legend is a button that opens with the keyboard, and the focus comes back', async () => {
+    const a = await album()
+    expect(a.ui().phase).toBe('album')
+    const legend = a
+      .part('album')
+      .querySelector<HTMLElement>('.alb-legend .card')
+    expect(legend?.getAttribute('role')).toBe('button')
+    expect(legend?.tabIndex).toBe(0)
+    expect(legend?.getAttribute('aria-label')).toBe(L.cardText(6))
+    legend?.focus()
+    legend?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    )
+    expect(a.ui().focus).toBe(true)
+    const big = a.part('focus').querySelector<HTMLElement>('.card')
+    expect(document.activeElement).toBe(big)
+    expect(big?.getAttribute('aria-label')).toBe(L.cardText(6))
+    expect(a.part('album').inert).toBe(true)
+    a.scene.closeFocus()
+    expect(a.part('album').inert).toBe(false)
+    expect(document.activeElement).toBe(legend)
+  })
+
+  test('a thumbnail says its card’s numbers', async () => {
+    const a = await album()
+    const thumb = a.part('album').querySelector('.thumb[data-i="0"]')
+    expect(thumb?.getAttribute('aria-label')).toBe(L.cardText(0))
+  })
+})
+
+/** A pack on a page, not torn yet */
+function pack(over: Partial<Parameters<typeof mountPack>[1]> = {}) {
+  const root = document.createElement('div')
+  root.innerHTML =
+    '<div data-wp="stage"><div data-wp="bloom"></div></div>' +
+    ['warm', 'gflash', 'skyHost', 'album', 'focus']
+      .map((k) => `<div data-wp="${k}"></div>`)
+      .join('')
+  document.body.appendChild(root)
+  let ui: PackUi | null = null
+  const scene = mountPack(root, {
+    report: makeReport(),
+    onUi: (next) => {
+      ui = next
+    },
+    closeReward: vi.fn(),
+    ...over,
+  })
+  const deck = () => [
+    ...root.querySelectorAll<HTMLElement>('[data-wp="stage"] > .card'),
+  ]
+  return { scene, root, deck, ui: () => ui as unknown as PackUi }
+}
+
+describe('the deck', () => {
+  test('no card says anything, or takes the focus, before it is turned face up', async () => {
+    const p = pack()
+    expect(p.deck()).toHaveLength(7)
+    for (const c of p.deck()) {
+      expect(c.getAttribute('aria-hidden')).toBe('true')
+      expect(c.tabIndex).toBe(-1)
+    }
+    p.scene.tear()
+    await vi.advanceTimersByTimeAsync(5000)
+    // out of the pack, face down: still silent
+    for (const c of p.deck()) {
+      expect(c.getAttribute('aria-hidden')).toBe('true')
+    }
+    p.scene.advance()
+    await vi.advanceTimersByTimeAsync(1000)
+    const up = p.deck().filter((c) => c.classList.contains('up'))
+    expect(up).toHaveLength(1)
+    expect(up[0].getAttribute('aria-hidden')).toBeNull()
+    expect(up[0].tabIndex).toBe(0)
+    // the others, the legend among them: still face down, still silent
+    for (const c of p.deck()) {
+      if (c !== up[0]) expect(c.getAttribute('aria-hidden')).toBe('true')
+    }
+  })
+})
+
+describe('the card font', () => {
+  test('the pack shows at once; the faces wait for the font, and so does the tear', async () => {
+    let settle: () => void = () => undefined
+    const fontReady = new Promise<void>((r) => (settle = r))
+    const p = pack({ fontReady })
+    const faces = () =>
+      [...p.root.querySelectorAll<HTMLImageElement>('img[data-k]')].map(
+        (im) => im.getAttribute('src') ?? ''
+      )
+    expect(faces().length).toBeGreaterThan(0)
+    expect(faces().every((src) => src.startsWith('data:image/gif'))).toBe(true)
+    p.scene.tear()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(p.ui().phase).toBe('pack')
+    settle()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(faces().some((src) => src.startsWith('data:image/gif'))).toBe(false)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(p.ui().phase).not.toBe('pack')
+  })
+})
+
+describe('an account that has picked', () => {
+  test('opens on the album, not on the sealed pack', async () => {
+    const p = pack({ start: 'album' })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(p.ui().phase).toBe('album')
+    expect(p.ui().tear).toBe(false)
+  })
+})

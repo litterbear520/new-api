@@ -105,6 +105,14 @@ describe('activePacks', () => {
       'xmas'
     )
   })
+
+  test('names the 年度奖励 payouts once pay-bridge says which plan it is', () => {
+    const reward = [sub({ id: 9, plan_id: 12, amount_total: 30 * DOLLAR })]
+    expect(activePacks(reward, IDS, NOW)[0].kind).toBe('plan')
+    expect(
+      activePacks(reward, { ...IDS, wrappedPlanId: 12 }, NOW)[0].kind
+    ).toBe('wrapped')
+  })
 })
 
 describe('giftOffer', () => {

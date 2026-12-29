@@ -91,8 +91,11 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
  */
 export function SiteBar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  // the first-run setup is not part of the site yet
-  if (pathname.startsWith('/setup')) return null
+  // the first-run setup is not part of the site yet, and the year in
+  // review is a full screen of its own
+  if (pathname.startsWith('/setup') || /^\/wrapped(\/|$)/.test(pathname)) {
+    return null
+  }
   return <Bar pathname={pathname} />
 }
 

@@ -56,6 +56,7 @@ const RULES: PayRules = {
   bonusPlanId: 1,
   giftPlanId: 2,
   xmasPlanId: null,
+  wrappedPlanId: null,
 }
 
 function renderPage(

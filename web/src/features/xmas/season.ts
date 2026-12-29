@@ -38,7 +38,7 @@ export function wearsHat(logo: string): boolean {
 
 /** Pages in the middle of something: the gift waits for the next page */
 const BUSY_PAGES =
-  /^\/(setup|sign-in|sign-up|register|reset|forgot-password|otp|oauth|user)(\/|$)/
+  /^\/(setup|sign-in|sign-up|register|reset|forgot-password|otp|oauth|user|wrapped)(\/|$)/
 
 export function mayInterrupt(pathname: string): boolean {
   return !BUSY_PAGES.test(pathname)
