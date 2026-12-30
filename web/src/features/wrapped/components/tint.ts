@@ -21,17 +21,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
  * The kit takes a tinted control's colour from its bg-* class.
  */
 
-/** The one step forward: 撕开, 收下, 领取, 重试 */
+/** The one step forward: 领取, 重试, 拆开卡包 in the console's dialog */
 export const PRIMARY = 'bg-[#A8C7FA] text-[#062E6F]'
-/** Beside it: 跳过, 关闭, 回到卡册 */
+/** Beside it: 关闭, 返回, 回到控制台 */
 export const QUIET = 'bg-[rgb(255_255_255/.06)] text-[#E3E3E3]'
-/** The album's other actions, over the cards: solid, so no card shows through */
-export const ALBUM = 'bg-[#212123] text-[#E3E3E3]'
-/**
- * 领取年度奖励: B's gradient pill. The kit cannot paint glass over a gradient,
- * so this one button keeps the plain fill.
- */
-export const REWARD =
-  'bg-[linear-gradient(90deg,#4C8DF6,#8B6FD0_55%,#D0687A)] text-white'
-/** 查看奖励, once the reward is in: champagne */
-export const CLAIMED = 'bg-[#29261F] text-[#F2D59B]'

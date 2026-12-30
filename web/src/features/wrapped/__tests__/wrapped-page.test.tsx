@@ -37,8 +37,8 @@ vi.mock('@/stores/auth-store', () => ({
   useAuthStore: (pick: (s: unknown) => unknown) =>
     pick({ auth: { user: { id: 41 } } }),
 }))
-vi.mock('../components/pack-scene', () => ({
-  PackScene: () => <div>pack</div>,
+vi.mock('../components/night-scene', () => ({
+  NightScene: () => <div>pack</div>,
 }))
 
 const NONE = '这个账号没有 2026 年度回顾'

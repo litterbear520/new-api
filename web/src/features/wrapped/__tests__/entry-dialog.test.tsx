@@ -29,7 +29,16 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 describe('EntryDialog', () => {
-  test('the focus ring on 撕开 waits for the first key', async () => {
+  test('it shows 小熊夜车’s pack and opens /wrapped', async () => {
+    render(<EntryDialog open onOpenChange={vi.fn()} />)
+    const card = (await screen.findByRole('dialog')).closest('.wd-card')
+    expect(card?.querySelector('img.wd-pack')).not.toBeNull()
+    expect(
+      screen.getByText('Open the pack').closest('a')?.getAttribute('href')
+    ).toBe('/wrapped')
+  })
+
+  test('the focus ring on 拆开卡包 waits for the first key', async () => {
     render(<EntryDialog open onOpenChange={vi.fn()} />)
     const card = (await screen.findByRole('dialog')).closest('.wd-card')
     expect(card).not.toBeNull()

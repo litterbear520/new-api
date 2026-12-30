@@ -31,8 +31,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-import { cardFontReady } from '../card-font'
-import { MiniPack } from './mini-pack'
+import cover from '../night/assets/cover-mini.webp'
+import { pageFontReady } from '../page-font'
 import { PRIMARY } from './tint'
 
 /**
@@ -47,7 +47,7 @@ function backTo(was: Element | null | undefined): HTMLElement | true {
   return document.querySelector<HTMLElement>('[data-wrapped-row]') ?? true
 }
 
-/** 2026 年度回顾: the sealed pack, and 撕开 into the page */
+/** 2026 年度回顾: 小熊夜车's sealed pack, and 拆开卡包 into the page */
 export function EntryDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -60,9 +60,9 @@ export function EntryDialog(props: {
   // The dialog opens by itself with the focus on 撕开; its ring waits for
   // the first key, so a mouse or a finger never sees it.
   const [keys, setKeys] = useState(false)
-  // the pack's Latin type, the same file /wrapped then reuses
+  // the dialog's Latin type, the same file /wrapped then reuses
   useEffect(() => {
-    if (props.open) void cardFontReady()
+    if (props.open) void pageFontReady()
   }, [props.open])
   useEffect(() => {
     if (!props.open || keys) return
@@ -87,15 +87,23 @@ export function EntryDialog(props: {
           <DialogPrimitive.Close className='wd-close' aria-label={t('Close')}>
             <X aria-hidden='true' />
           </DialogPrimitive.Close>
-          <MiniPack width={150} />
+          {/* the pack's sleeve as /wrapped draws it, without the account's name */}
+          <img
+            className='wd-pack'
+            src={cover}
+            width={150}
+            height={225}
+            alt=''
+            decoding='async'
+          />
           <div className='wd-words'>
             <DialogTitle className='wd-title'>
               {t('2026 Year in Review')}
             </DialogTitle>
             <DialogDescription className='wd-line'>
-              {t('Ursa Minor · 2026 card pack')}
+              {t('Bear Night Train · 2026 cards')}
               <br />
-              {t('7 cards · 1 legendary')}
+              {t('Six tickets')}
             </DialogDescription>
             <GlassButton
               asChild
@@ -104,7 +112,7 @@ export function EntryDialog(props: {
               className={`wd-main ${PRIMARY}`}
             >
               <Link to='/wrapped' data-main='' onClick={close}>
-                {t('Tear it open')}
+                {t('Open the pack')}
               </Link>
             </GlassButton>
           </div>

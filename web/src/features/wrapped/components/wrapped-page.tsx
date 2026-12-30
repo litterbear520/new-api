@@ -22,10 +22,10 @@ import { useEffect } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { cardFontReady } from '../card-font'
+import { pageFontReady } from '../page-font'
 import { useWrapped } from '../use-wrapped'
 import { BrandMark } from './brand'
-import { PackScene } from './pack-scene'
+import { NightScene } from './night-scene'
 import { PRIMARY, QUIET } from './tint'
 
 import '../wrapped.css'
@@ -37,6 +37,10 @@ import '../wrapped.css'
  */
 export function WrappedPage() {
   useTitle(TITLE)
+  // the face of this page's words and of the reward's overlay
+  useEffect(() => {
+    void pageFontReady()
+  }, [])
   return (
     <div className='dark contents'>
       <WrappedBody />
@@ -83,8 +87,14 @@ function WrappedBody() {
     if (unauthorized) void refetch()
   }, [unauthorized, refetch])
   if (uid && state?.eligible && state.report) {
-    // the pack shows at once; its card faces wait for their font
-    return <PackScene uid={uid} state={state} fontReady={cardFontReady()} />
+    return (
+      <NightScene
+        key={uid}
+        uid={uid}
+        state={state}
+        fetchedAt={query.dataUpdatedAt}
+      />
+    )
   }
   let words: string | null = null
   if (query.isError) {

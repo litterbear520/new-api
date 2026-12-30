@@ -19,16 +19,16 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { WrappedPage } from '@/features/wrapped/components/wrapped-page'
-import { fetchCardFonts } from '@/features/wrapped/font-fetch'
+import { prefetchNight } from '@/features/wrapped/night/files'
 import { resolveAuthentication } from '@/lib/auth-session'
 import { useAuthStore } from '@/stores/auth-store'
 
 /** 2026 年度回顾: full screen, outside the console's layout */
 export const Route = createFileRoute('/wrapped')({
   beforeLoad: async ({ location }) => {
-    // the cards' font, as early as can be: on the link's hover or touch
-    // (preload on intent) and at once on a load of /wrapped
-    void fetchCardFonts().catch(() => undefined)
+    // the tickets' faces and paintings, as early as can be: on the link's
+    // hover or touch (preload on intent) and at once on a load of /wrapped
+    prefetchNight()
     // as /_authenticated does: a public page may have skipped the refresh
     await resolveAuthentication()
     const { auth } = useAuthStore.getState()

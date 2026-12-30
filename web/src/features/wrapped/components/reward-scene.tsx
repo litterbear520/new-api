@@ -277,7 +277,7 @@ export function RewardScene(props: {
             disabled={ui.busy}
             onClick={props.onClose}
           >
-            回到卡册
+            返回
           </GlassButton>
         )}
       </nav>

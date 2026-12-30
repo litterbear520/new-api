@@ -1,12 +1,12 @@
 /*
  * The year in review around its two scenes: the waiting screen, the reward's
  * overlay (the prototype's .rw) and the console's entry dialog. The scenes'
- * own rules are in scene/pack.css and scene/reward.css.
+ * own rules are in night/night.css and scene/reward.css.
  */
 
 /* GSFlex (Google Sans Flex, SIL OFL 1.1: fonts/OFL.txt) comes from
-   card-font.ts as a FontFace, so the file downloads once for the page and the
-   cards. Chinese stays on the system fonts. */
+   page-font.ts as a FontFace, so the file downloads once for the dialog, the
+   page and the reward. Chinese stays on the system fonts. */
 
 /* ---- waiting for pay-bridge, or nothing to show ---- */
 .wpw {
@@ -132,12 +132,6 @@
 .wo.asleep .wo-body {
   content-visibility: hidden;
 }
-/* the album under the open overlay, once it has faded in: nothing of it is
-   seen, so nothing of it is drawn */
-.wp[data-covered] .album,
-.wp[data-covered] .stage {
-  content-visibility: hidden;
-}
 
 /* ---- the console's entry dialog ---- */
 .wd-card {
@@ -210,30 +204,26 @@
   line-height: 22px;
   color: rgb(227 227 227 / 0.72);
 }
-/* the scene's root, resting in the dialog: not a full-screen page here */
-.wp.wp-mini {
-  position: relative;
-  inset: auto;
-  z-index: auto;
+/* 小熊夜车's sleeve, resting in the dialog */
+.wd-pack {
+  display: block;
   flex: none;
-  overflow: visible;
-  background: none;
-}
-.wp.wp-mini .pack {
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-  scale: var(--MK);
+  width: 150px;
+  height: 225px;
+  border-radius: 8px;
+  box-shadow:
+    0 18px 30px -12px rgb(0 0 0 / 0.75),
+    0 0 0 1px rgb(246 215 157 / 0.28);
 }
 
 /* The kit's focus ring (blue on white) in the page's own light blue. It shows
    for the keyboard only: :focus-visible. */
-:is(.wp, .wo, .wpw, .wd-card) :focus-visible {
+:is(.wo, .wpw, .wd-card) :focus-visible {
   --tw-ring-color: #a8c7fa;
   --tw-ring-offset-color: #131314;
 }
 /* glass-layer.tsx outlines a glass control: [data-glass-host]:focus-visible */
-:is(.wp, .wo, .wpw, .wd-card) [data-glass-host]:focus-visible {
+:is(.wo, .wpw, .wd-card) [data-glass-host]:focus-visible {
   outline-color: #a8c7fa;
 }
 .wrw .wr-slide :has(:focus-visible) {

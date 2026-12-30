@@ -247,6 +247,8 @@ export interface WrappedReport {
   latestCall?: { time: string; date: string; model: string }
   lateNights?: number
   busiestDay: { date: string; requests: number; tokens: number }
+  /** The largest single request of the year */
+  biggestRequest?: { tokens: number; model: string; date: string } | null
   daily: { date: string; requests: number; tokens: number }[]
   models: ModelUse[]
   mainModel: ModelUse | null
