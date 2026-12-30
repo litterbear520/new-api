@@ -39,21 +39,25 @@ const pictures = (over: Parameters<typeof makeReport>[0] = {}) => {
   ]
 }
 const broken = /NaN|undefined|Infinity/
-const rank = (place: number, of: number) => ({
-  value: 1,
+const rank = (place: number, of: number, value = 1) => ({
+  value,
   beat: 1 - place / of,
   place,
   of,
 })
+/** A picture's words, without its markup */
+const words = (svg: string) =>
+  svg.replace(/<style>.*?<\/style>/s, '').replaceAll(/<[^>]+>/g, '')
+const fields = (c: { cells: { k: string }[] }) => c.cells.map((x) => x.k)
 
 describe('the seven plates', () => {
   test('six dark plates and the gold one, turned last', () => {
     const b = createBuilders(makeReport())
     expect(b.CARDS.map((c) => c.name)).toEqual([
+      '全年 Token',
       '总调用',
       '主力模型',
-      '最忙的一天',
-      '夜猫指数',
+      '最晚一次',
       '全年省下',
       '年度排名',
       '年度称号',
@@ -70,22 +74,37 @@ describe('the seven plates', () => {
     for (const svg of pictures()) expect(svg).not.toMatch(broken)
   })
 
-  test('a year of one call draws too', () => {
+  test('a year of one call draws too, and its plates leave out what says nothing', () => {
     const day = { date: '2026-12-30', requests: 1, tokens: 12 }
-    const svgs = pictures({
+    const over = {
       requests: 1,
       tokens: 12,
+      promptTokens: 10,
+      completionTokens: 2,
+      cacheTokens: 0,
+      activeDays: 1,
+      streak: 1,
       since: day.date,
       daily: [day],
       busiestDay: day,
-      hours: Array.from({ length: 24 }, (_, h) => (h === 3 ? 1 : 0)),
-      nightShare: 1,
+      hours: Array.from({ length: 24 }, (_, h) => (h === 15 ? 1 : 0)),
+      peakHour: 15,
+      nightShare: 0,
+      weekendShare: 0,
+      latestCall: { time: '15:02', date: day.date, model: 'gpt-5.5' },
+      lateNights: 0,
       models: [],
       mainModel: null,
       money: { spentCny: 0, officialCny: 0, savedCny: 0 },
       title: null,
-    })
-    for (const svg of svgs) expect(svg).not.toMatch(broken)
+    }
+    for (const svg of pictures(over)) expect(svg).not.toMatch(broken)
+    // no 活跃 1 天, 连续 1 天, 凌晨 0%, 熬夜 0 晚
+    expect(fields(card('总调用', over))).toEqual(['首次', '高峰', '模型'])
+    expect(fields(card('最晚一次', over))).toEqual(['模型', '高峰'])
+    // paid nothing: the price is the saving, so the plate does not say it twice
+    expect(fields(card('全年省下', over))).toEqual(['Token', '调用', '模型'])
+    expect(fields(card('全年 Token', over))).toEqual(['输入', '输出'])
   })
 
   test('a whole year of heavy use draws too, and its headline is set smaller to fit', () => {
@@ -97,6 +116,7 @@ describe('the seven plates', () => {
     const over = {
       siteOpened: '2026-01-01',
       since: '2026-01-01',
+      activeDays: 365,
       requests: 13_456_789,
       tokens: 1_460_000_000_000,
       daily,
@@ -104,25 +124,184 @@ describe('the seven plates', () => {
     for (const svg of pictures(over)) expect(svg).not.toMatch(broken)
     const total = card('总调用', over)
     expect(total.hero).toBe('13,456,789')
-    expect(total.sub).toBe('1.46 万亿 Token')
-    expect(total.svg).not.toContain('font-size="232"')
-    expect(card('总调用').svg).toContain('font-size="232"')
+    expect(total.svg).not.toContain('font-size="200"')
+    expect(card('总调用').svg).toContain('font-size="200"')
+    expect(card('全年 Token', over).text).toMatch(
+      /^全年 Token，1\.46 万亿，1,460,000,000,000，/
+    )
   })
 
-  test('a card is read out with its numbers', () => {
-    expect(card('年度排名').text).toBe(
-      '年度排名，第 5 名，Token 用量，共 40 位活跃用户'
+  test('a card is read out with its numbers and its fields', () => {
+    expect(card('总调用').text).toBe(
+      '总调用，2,400 次，日均 80 次，活跃 30天，连续 30天，11.20 最忙 180次'
     )
+  })
+
+  test('every plate says whose it is and carries the account’s number struck in four figures', () => {
+    const b = createBuilders(makeReport({ name: '测试小熊', userNumber: 12 }))
+    for (let i = 0; i < 7; i++) {
+      const said = words(b.cardSVG(i))
+      expect(said).toContain('测试小熊')
+      expect(said).toContain('No.0012')
+      expect(said).toContain(`0${i + 1}/07`)
+    }
+  })
+
+  test('the words stand over the emblem on four of the dark plates', () => {
+    const b = createBuilders(makeReport())
+    // in a nine-picture post these are the four beside and above the gold plate
+    expect(b.CARDS.map((c) => !!c.flip)).toEqual([
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+    ])
+    // the emblem and its mask move down together
+    expect(b.cardSVG(0)).toContain('transform="translate(0 426)"')
+    expect(b.etchSVG(0)).toContain('transform="translate(0 426)"')
+    expect(b.cardSVG(1)).not.toContain('translate(0 426)')
+  })
+
+  test('all but the maker’s and the owner’s lines sit inside the square a nine-picture post shows', () => {
+    // rows 180 to 1260 of the 1440; the lowest thing in it is the band's bottom rule
+    for (let i = 0; i < 7; i++) {
+      const svg = createBuilders(makeReport()).cardSVG(i)
+      const rules = [...svg.matchAll(/<path d="M84 ([\d.]+)L996 \1"/g)].map(
+        (m) => +m[1]
+      )
+      expect(rules).toHaveLength(2)
+    }
+    const upright = createBuilders(makeReport()).cardSVG(1)
+    expect(upright).toContain('<path d="M84 1098L996 1098"')
+    expect(upright).toContain('<path d="M84 1226L996 1226"')
+  })
+
+  test('the figures of one band are of one size', () => {
+    const svg = card('年度称号', {
+      title: { id: 'sprinter', name: '冲刺手' },
+      busiestDay: { date: '2026-11-20', requests: 123_456_789_012, tokens: 1 },
+    }).svg
+    const band = svg.slice(svg.indexOf('M84 1098L996 1098'))
+    const sizes = [
+      ...band.matchAll(/font-weight="600" font-size="(\d+)">[\d,]+<\/tspan>/g),
+    ].map((m) => m[1])
+    expect(sizes.length).toBeGreaterThan(1)
+    expect(new Set(sizes).size).toBe(1)
+    expect(+sizes[0]).toBeLessThan(58)
+  })
+})
+
+describe('the 全年 Token plate', () => {
+  test('rounds a large count in its headline and writes it in full beside the name', () => {
+    const c = card('全年 Token', {
+      tokens: 5_307_948_646,
+      promptTokens: 5_286_716_851,
+      completionTokens: 21_231_795,
+      cacheTokens: 4_969_513_840,
+    })
+    expect(c.text).toBe(
+      '全年 Token，53.08 亿，5,307,948,646，输入 52.87亿，输出 2,123万，缓存命中 94%'
+    )
+  })
+
+  test('writes a count under ten million in full, once', () => {
+    const c = card('全年 Token', {
+      tokens: 754_698,
+      promptTokens: 724_510,
+      completionTokens: 30_188,
+      cacheTokens: 0,
+    })
+    expect(c.text).toBe('全年 Token，754,698，输入 724,510，输出 30,188')
+  })
+})
+
+describe('a report without the parts of its tokens', () => {
+  test('says the sum alone, never 输入 0', () => {
+    const c = card('全年 Token', {
+      promptTokens: undefined,
+      completionTokens: undefined,
+      cacheTokens: undefined,
+    })
+    expect(c.text).toBe('全年 Token，5,100,000')
+  })
+})
+
+describe('a call the report names in part', () => {
+  test('a latest call with no day or no such time is left out, and the plate shows the night’s share', () => {
+    for (const latestCall of [
+      { time: '28:90', date: '', model: 'gpt-5.5' },
+      { time: '03:41', date: '', model: 'gpt-5.5' },
+      { time: '03:41', date: '2026-13-01', model: 'gpt-5.5' },
+      { time: '03:41', date: '2026-02-30', model: 'gpt-5.5' },
+    ]) {
+      const b = createBuilders(makeReport({ latestCall }))
+      expect(b.CARDS[3].name).toBe('夜猫指数')
+      for (const i of b.ORDER) expect(b.cardSVG(i)).not.toMatch(broken)
+    }
+  })
+
+  test('a first call with no day leaves the cover its other fields', () => {
+    const b = createBuilders(
+      makeReport({
+        firstRequest: { time: '21:08', model: 'gpt-5.5' } as never,
+      })
+    )
+    expect(words(b.coverSVG())).toContain('首次')
+    expect(words(b.coverSVG())).not.toContain('首次调用')
+    expect(b.coverSVG()).not.toMatch(broken)
+  })
+
+  test('a first call with no model leaves that field out', () => {
+    const b = createBuilders(
+      makeReport({
+        firstRequest: { time: '21:08', date: '2026-10-20' } as never,
+      })
+    )
+    expect(words(b.coverSVG())).toContain('首次调用')
+    expect(words(b.coverSVG())).not.toContain('模型')
+    expect(b.coverSVG()).not.toMatch(broken)
+  })
+})
+
+describe('the 最晚一次 plate', () => {
+  test('its headline is the clock time of the latest call, with the day and the model', () => {
+    expect(card('最晚一次').text).toBe(
+      '最晚一次，03:41，11 月 14 日 周六，凌晨 12%，熬夜 9晚，模型 gpt-5.5'
+    )
+  })
+
+  test('the gold hand stands at that time on the 24-hour dial', () => {
+    // 03:41 is 221 minutes of 1440 round a dial about (540, 508); the needle ends 6 inside the hours' ring at 242
+    const svg = card('最晚一次').svg
+    const a = (221 / 1440) * 2 * Math.PI
+    const tip = [540 + 236 * Math.sin(a), 508 - 236 * Math.cos(a)]
+    const needle =
+      svg.match(
+        /<path d="M[\d. ]+L([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)L[\d. ]+Z" fill="url\(#foil\)"\/>/
+      ) ?? []
+    expect(needle).toHaveLength(5)
+    expect((+needle[1] + +needle[3]) / 2).toBeCloseTo(tip[0], 0)
+    expect((+needle[2] + +needle[4]) / 2).toBeCloseTo(tip[1], 0)
+  })
+
+  test('a report built before the latest call was counted shows the night’s share', () => {
+    const b = createBuilders(
+      makeReport({ latestCall: undefined, lateNights: undefined })
+    )
+    expect(b.CARDS[3].name).toBe('夜猫指数')
+    expect(b.cardText(3)).toBe(
+      '夜猫指数，12% 在凌晨，高峰 22:00，周末 30%，活跃 30天'
+    )
+    expect(b.cardSVG(3)).not.toMatch(broken)
   })
 })
 
 describe('the 全年省下 plate', () => {
   const money = (spentCny: number, officialCny: number) => ({
     money: { spentCny, officialCny, savedCny: officialCny - spentCny },
-  })
-
-  test('a share just short of all reads 99.9%, not a rounded 100%', () => {
-    expect(card('全年省下', money(2.23, 2962)).sub).toBe('比官方价省 99.9%')
   })
 
   test('a large saving is in whole yuan, a small one keeps its cents', () => {
@@ -132,8 +311,30 @@ describe('the 全年省下 plate', () => {
 
   test('the yuan sign is set smaller than the figures and read out with them', () => {
     const saved = card('全年省下', money(48, 2962.4))
-    expect(saved.text).toBe('全年省下（估算），¥2,914，比官方价省 98%')
-    expect(saved.svg).toMatch(/font-size="139.2" dy="-[\d.]+">¥<\/tspan>/)
+    expect(saved.text).toBe(
+      '全年省下（估算），¥2,914，Token 5,100,000，官方价 ¥2,962，实付 ¥48'
+    )
+    expect(saved.svg).toMatch(
+      /font-size="120" letter-spacing="0" dy="-[\d.]+">¥<\/tspan>/
+    )
+  })
+
+  test('the price less the payment is the saving, in the figures as the plate writes them', () => {
+    // Codex: ¥100 less ¥99.60 beside a saving of ¥0.80
+    expect(card('全年省下', money(99.6, 100.4)).text).toBe(
+      '全年省下（估算），¥0.80，Token 5,100,000，官方价 ¥100.40，实付 ¥99.60'
+    )
+    expect(
+      card('全年省下', {
+        money: { spentCny: 50.4, officialCny: 200.6, savedCny: 150.2 },
+      }).text
+    ).toBe('全年省下（估算），¥150，Token 5,100,000，官方价 ¥200，实付 ¥50')
+    // nothing saved: the price stands as the report gives it
+    expect(
+      card('全年省下', {
+        money: { spentCny: 120, officialCny: 80, savedCny: 0 },
+      }).text
+    ).toBe('全年省下（估算），¥0，Token 5,100,000，官方价 ¥80.00，实付 ¥120.00')
   })
 
   test('says on the card, on the picture of all seven and when read out that the saving is an estimate', () => {
@@ -144,11 +345,18 @@ describe('the 全年省下 plate', () => {
     expect(b.cardText(i)).toMatch(/^全年省下（估算），¥/)
   })
 
-  test('a year with no priced use says ¥0.00 and 0%', () => {
+  test('a year with no priced use says ¥0 and draws', () => {
     const none = card('全年省下', money(0, 0))
-    expect(none.text).toContain('¥0.00')
-    expect(none.sub).toBe('比官方价省 0%')
+    expect(none.text).toBe(
+      '全年省下（估算），¥0，Token 5,100,000，调用 2,400次，模型 2个'
+    )
     expect(none.svg).not.toMatch(broken)
+  })
+
+  test('its coin reads 小熊通宝 round a square hole', () => {
+    const b = createBuilders(makeReport())
+    const emblem = words(b.etchSVG(4))
+    expect(emblem).toBe('小熊通宝')
   })
 })
 
@@ -156,7 +364,8 @@ describe('the 年度排名 plate', () => {
   test('counts every account that called when the report has that place', () => {
     const all = card('年度排名', { ranksAll: { tokens: rank(9, 134) } })
     expect(all.hero).toBe('9')
-    expect(all.sub).toBe('Token 用量，共 134 位用户')
+    expect(all.aside).toBe('共 134 位')
+    expect(all.text).toMatch(/^年度排名（Token 用量），第 9 名，共 134 位，/)
   })
 
   test('draws a dot an account, the account’s own in gold', () => {
@@ -164,6 +373,8 @@ describe('the 年度排名 plate', () => {
     const emblem = b.etchSVG(b.CARDS.findIndex((c) => c.name === '年度排名'))
     // 39 others, and the account's own dot with the ring that sets it apart
     expect(emblem.match(/<circle/g)).toHaveLength(41)
+    // the four ahead of it are solid, the 35 behind it are rings
+    expect(emblem.match(/<circle [^>]*fill="none"/g)).toHaveLength(35)
   })
 
   test('the first and the last place both draw', () => {
@@ -174,6 +385,28 @@ describe('the 年度排名 plate', () => {
       expect(svg).not.toMatch(broken)
     }
   })
+
+  test('its fields are the account’s share of the site and its better places, never a place in the lower half', () => {
+    const c = card('年度排名', {
+      site: { share: 0.28 },
+      ranksAll: {
+        tokens: rank(2, 35),
+        requests: rank(3, 35),
+        activeDays: rank(30, 35),
+        streak: rank(4, 35),
+        models: rank(20, 35),
+        nightShare: rank(1, 35, 0),
+      },
+    })
+    expect(
+      c.cells.map((x) => `${x.k} ${x.pre ?? ''}${x.v}${x.u ?? ''}`)
+    ).toEqual(['占全站 28%', '调用 第3名', '连续 第4名'])
+    const low = card('年度排名', {
+      site: { share: 0.001 },
+      ranksAll: { tokens: rank(31, 35), requests: rank(28, 35) },
+    })
+    expect(fields(low)).toEqual(['用户', '首次', '模型'])
+  })
 })
 
 describe('the 主力模型 plate', () => {
@@ -183,10 +416,13 @@ describe('the 主力模型 plate', () => {
   }
 
   test('a model’s name is set as its id writes it, on one line when it is short', () => {
-    expect(model('gpt-5.5').svg).toContain('>gpt-5.5</text>')
+    expect(words(model('gpt-5.5').svg)).toContain('gpt-5.5')
+    expect(model('gpt-5.5').svg).toMatch(
+      />gpt<tspan [^>]+>-<\/tspan>5\.5<\/text>/
+    )
   })
 
-  test('the main model’s share of the tokens is its count of the hundred marks', () => {
+  test('the main model’s share of the tokens is its count of the hundred marks, and stands in figures in the ring', () => {
     const models = [
       { name: 'a', family: 'x', tokens: 62, days: 3 },
       { name: 'b', family: 'x', tokens: 30, days: 3 },
@@ -195,19 +431,85 @@ describe('the 主力模型 plate', () => {
     const b = createBuilders(
       makeReport({ models, mainModel: models[0], tokens: 100 })
     )
-    const emblem = b.cardSVG(1)
+    const emblem = b.cardSVG(2)
     expect(
       emblem.match(/stroke="url\(#foil\)" stroke-width="8"/g)
     ).toHaveLength(62)
     expect(
       emblem.match(/L[\d. ]+" stroke="#EFEBE0" stroke-width="4"/g)
     ).toHaveLength(38)
+    expect(emblem).toMatch(/font-size="112" letter-spacing="-2">62<\/tspan>/)
+    // Codex: a model with a tenth of the calls and most of the tokens read as 87% of the calls
+    expect(words(emblem)).toContain('占 Token')
+    expect(words(b.posterSVG())).toContain('占 Token')
+    // the second and third models are fields, each under its own name
+    // and the card read out says the share the ring shows
+    expect(b.cardText(2)).toBe(
+      '主力模型，a，占 Token 62%，用了 3 天，b 30%，c 8%，模型 3个'
+    )
+  })
+
+  test('the shares the fields say are the marks the ring draws, and a model under a hundredth has no field', () => {
+    const split = (...tokens: number[]) => {
+      const models = tokens.map((n, k) => ({
+        name: 'abc'[k],
+        family: 'x',
+        tokens: n,
+        days: 3,
+      }))
+      return createBuilders(
+        makeReport({
+          models,
+          mainModel: models[0],
+          tokens: tokens.reduce((sum, n) => sum + n, 0),
+        })
+      )
+    }
+    // 50.5 and 49.5 hundredths: 51 marks and 49, never 51% beside 50%
+    const even = split(101, 99)
+    expect(even.cardText(2)).toBe(
+      '主力模型，a，占 Token 51%，用了 3 天，b 49%，模型 2个，Token 101'
+    )
+    expect(
+      even.cardSVG(2).match(/stroke="url\(#foil\)" stroke-width="8"/g)
+    ).toHaveLength(51)
+    expect(split(99_999, 1).cardText(2)).toBe(
+      '主力模型，a，占 Token 100%，用了 3 天，模型 2个，Token 99,999'
+    )
+  })
+
+  test('an account of one model shows that model’s own counts, and its days once', () => {
+    const main = {
+      name: 'a',
+      family: 'x',
+      requests: 40,
+      tokens: 9000,
+      days: 3,
+    }
+    const b = createBuilders(
+      makeReport({ models: [main], mainModel: main, tokens: 9000 })
+    )
+    expect(b.cardText(2)).toBe(
+      '主力模型，a，占 Token 100%，用了 3 天，模型 1个，调用 40次，Token 9,000'
+    )
+  })
+
+  test('a year without tokens draws the ring with no share in it', () => {
+    const main = { name: 'a', family: 'image', tokens: 0, days: 1 }
+    const b = createBuilders(
+      makeReport({ models: [main], mainModel: main, tokens: 0 })
+    )
+    expect(b.cardSVG(2)).not.toMatch(/font-size="112"/)
+    expect(b.cardSVG(2)).not.toMatch(broken)
+    expect(b.cardText(2)).toBe('主力模型，a，模型 1个')
   })
 
   test('a long name breaks once, after a hyphen, into two lines of like length', () => {
+    const said = words(model('claude-opus-5-5-20261101-thinking').svg)
+    expect(said).toContain('claude-opus-5-5-20261101-thinking')
     const svg = model('claude-opus-5-5-20261101-thinking').svg
-    expect(svg).toContain('>claude-opus-5-5-</text>')
-    expect(svg).toContain('>20261101-thinking</text>')
+    expect(svg.match(/font-size="\d+" fill="#F5F2E9">claude/g)).toHaveLength(1)
+    expect(svg).toMatch(/fill="#F5F2E9">20261101<tspan/)
   })
 
   test('a name is written as text, never as markup', () => {
@@ -216,19 +518,51 @@ describe('the 主力模型 plate', () => {
 })
 
 describe('the 年度称号 plate', () => {
-  test('says the title and the figure that earned it', () => {
+  test('says the title and the account’s own figures that earned it, never a place', () => {
     const title = card('年度称号', {
       title: { id: 'nightShift', name: '守夜人' },
-      nightShare: 0.252,
+      hours: Array.from({ length: 24 }, (_, h) => (h < 5 ? 120 : 60)),
+      ranksAll: { tokens: rank(5, 40), nightShare: rank(7, 40) },
     })
     expect(title.hero).toBe('守夜人')
-    expect(title.sub).toBe('25% 的调用在凌晨')
+    expect(title.text).toBe(
+      '年度称号，守夜人，第 12 号用户，凌晨 600次，熬夜 9晚，最晚 03:41'
+    )
+    expect(card('年度称号').text).toBe(
+      '年度称号，老熟客，第 12 号用户，连续 30天，活跃 30天，日均 80次'
+    )
+  })
+
+  test('a title won on an account’s only day still says that day’s calls', () => {
+    const day = { date: '2026-12-23', requests: 500, tokens: 9000 }
+    const sprint = card('年度称号', {
+      title: { id: 'sprinter', name: '冲刺手' },
+      activeDays: 1,
+      requests: 500,
+      daily: [day],
+      busiestDay: day,
+    })
+    expect(sprint.text).toBe(
+      '年度称号，冲刺手，第 12 号用户，12.23 最忙 500次，调用 500次'
+    )
   })
 
   test('an account with no title is 小熊伙伴', () => {
     const none = card('年度称号', { title: null })
     expect(none.hero).toBe('小熊伙伴')
-    expect(none.sub).toBe('这一年，小熊记得你')
+    expect(fields(none)).toEqual(['首次', '调用', '模型'])
+  })
+
+  test('its Dipper is turned about the pole star to the hour of the latest call', () => {
+    const at = (time: string) =>
+      createBuilders(
+        makeReport({ latestCall: { time, date: '2026-11-14', model: 'm' } })
+      ).etchSVG(6)
+    expect(at('03:41')).not.toBe(at('15:41'))
+    // the pole star stays in the middle of the dial
+    for (const svg of [at('03:41'), at('15:41')]) {
+      expect(svg).toMatch(/<path d="M540 444\.64L/)
+    }
   })
 })
 
@@ -245,45 +579,56 @@ describe('the pictures for a post', () => {
     expect(poster.match(/<style>/g)).toHaveLength(1)
     expect(poster.match(/<linearGradient id="plp\d"/g)).toHaveLength(7)
     expect(poster).toContain('viewBox="0 0 1080 1080"')
+    expect(poster).toContain('>api.little-bear.app</text>')
   })
 
-  test('the cover says the year and the account, the closing plate the site', () => {
+  test('the cover says the year, the account and how its year began; the closing plate the title and the site', () => {
     const b = createBuilders(makeReport({ name: '测试<小熊>' }))
     expect(b.coverSVG()).toContain('>2026</text>')
     expect(b.coverSVG()).toContain('>测试&lt;小熊&gt;</text>')
+    expect(words(b.coverSVG())).toContain('首次调用11.01时间21:08模型gpt-5.5')
+    expect(b.endSVG()).toContain('>老熟客</text>')
     expect(b.endSVG()).toContain('>api.little-bear.app</text>')
   })
 
-  test('a long account name is cut to the plate’s width with an ellipsis', () => {
+  test('the closing plate lists the year in six lines, and a place only from the upper half', () => {
+    const lines = (over: Parameters<typeof makeReport>[0]) =>
+      [
+        ...createBuilders(makeReport(over))
+          .endSVG()
+          .matchAll(/letter-spacing="4">([^<]+)<\/text>/g),
+      ].map((m) => m[1])
+    // the saving is an estimate on this picture too: it is posted alone
+    expect(lines({})).toEqual([
+      'Token',
+      '调用',
+      '活跃',
+      '主力',
+      '最晚',
+      '估算省下',
+    ])
+    expect(lines({ activeDays: 1, latestCall: undefined })).toEqual([
+      'Token',
+      '调用',
+      '主力',
+      '估算省下',
+      '排名',
+      '模型',
+    ])
+    expect(
+      lines({
+        activeDays: 1,
+        latestCall: undefined,
+        ranksAll: { tokens: rank(31, 35) },
+      })
+    ).toEqual(['Token', '调用', '主力', '估算省下', '模型', '首次'])
+  })
+
+  test('a long account name is set smaller, then cut to the plate’s width with an ellipsis', () => {
     const b = createBuilders(makeReport({ name: 'x'.repeat(48) }))
     for (const svg of [b.coverSVG(), b.cardSVG(b.LEG), b.posterSVG()]) {
       expect(svg).toMatch(/>x{5,40}…<\/text>/)
       expect(svg).not.toContain('x'.repeat(48))
     }
-  })
-
-  test('the account’s name is on the cover and the gold plate, not on the dark ones', () => {
-    const b = createBuilders(makeReport({ name: '测试小熊' }))
-    expect(b.cardSVG(b.LEG)).toContain('>测试小熊</text>')
-    expect(b.cardSVG(0)).not.toContain('测试小熊')
-  })
-
-  test('a card’s name, headline and hallmark sit inside the square a nine-picture post shows', () => {
-    const svg = createBuilders(makeReport()).cardSVG(0)
-    // rows 180 to 1260 of the 1440
-    expect(svg).toContain('y="986" font-family="LBSong')
-    expect(svg).toContain('y="1192" fill=')
-  })
-})
-
-describe('the 夜猫指数 plate', () => {
-  test('marks on its dial the hours its share counts, 0 to 5 o’clock', () => {
-    // a 24-hour dial of radius 350 about (540, 590); the second line runs at 334
-    const svg = card('夜猫指数').svg
-    const end = [
-      540 + 334 * Math.sin((5 / 24) * 2 * Math.PI),
-      590 - 334 * Math.cos((5 / 24) * 2 * Math.PI),
-    ].map((v) => String(Math.round(v * 100) / 100))
-    expect(svg).toContain(`M540 256A334 334 0 0 1 ${end.join(' ')}"`)
   })
 })

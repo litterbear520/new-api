@@ -32,22 +32,42 @@ export function makeReport(over: Partial<WrappedReport> = {}): WrappedReport {
     requests: 40 + i * 3,
     tokens: 90_000 + i * 4_000,
   }))
-  const model = { name: 'gpt-5.5', family: 'gpt', tokens: 4_200_000, days: 28 }
+  const model = {
+    name: 'gpt-5.5',
+    family: 'gpt',
+    requests: 2_000,
+    tokens: 4_200_000,
+    days: 28,
+  }
+  const other = {
+    name: 'claude-opus-5',
+    family: 'claude',
+    requests: 400,
+    tokens: 900_000,
+    days: 9,
+  }
   return {
     name: '测试小熊',
     userNumber: 12,
     since: '2026-11-01',
     lastRequest: '2026-11-30 21:10',
+    firstRequest: { date: '2026-11-01', time: '21:08', model: 'gpt-5.5' },
     requests: 2_400,
     tokens: 5_100_000,
-    streak: 17,
+    promptTokens: 5_000_000,
+    completionTokens: 100_000,
+    cacheTokens: 4_500_000,
+    activeDays: 30,
+    streak: 30,
     peakHour: 22,
     hours: Array.from({ length: 24 }, (_, h) => (h === 22 ? 300 : 60)),
     nightShare: 0.12,
     weekendShare: 0.3,
+    latestCall: { time: '03:41', date: '2026-11-14', model: 'gpt-5.5' },
+    lateNights: 9,
     busiestDay: { date: '2026-11-20', requests: 180, tokens: 400_000 },
     daily,
-    models: [model, { ...model, name: 'claude-opus-5', family: 'claude' }],
+    models: [model, other],
     mainModel: model,
     money: { spentCny: 48, paidCny: 60, officialCny: 900, savedCny: 852 },
     ranks: {

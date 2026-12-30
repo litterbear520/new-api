@@ -145,11 +145,11 @@ describe('the nine pictures of a nine-grid post', () => {
     const scene = album()
     expect(scene.nineFaces().map((face) => face.name)).toEqual([
       '封面',
+      '全年 Token',
       '总调用',
       '主力模型',
-      '最忙的一天',
       '年度称号',
-      '夜猫指数',
+      '最晚一次',
       '全年省下',
       '年度排名',
       '封底',

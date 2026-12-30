@@ -202,9 +202,19 @@ interface Rank {
 interface ModelUse {
   name: string
   family: string
+  requests?: number
   tokens: number
   days: number
 }
+
+type RankKey =
+  | 'requests'
+  | 'tokens'
+  | 'peakDay'
+  | 'streak'
+  | 'models'
+  | 'nightShare'
+  | 'weekendShare'
 
 /** The fields of the year's report the pages read (pay-bridge sends more) */
 export interface WrappedReport {
@@ -212,17 +222,30 @@ export interface WrappedReport {
   userNumber: number
   /** The year the report is of; a report without it is 2026's */
   year?: number
-  /** The day the site opened: the 总调用 card's groove starts there */
+  /** The day the site opened: the 全年 Token card's record starts there */
   siteOpened?: string
   since: string
+  /** The account's first call: the cover says when it was and to which model */
+  firstRequest?: { date: string; time: string; model: string }
   lastRequest: string
   requests: number
   tokens: number
+  /** Input, output and cached input, of which tokens is the first two */
+  promptTokens?: number
+  completionTokens?: number
+  cacheTokens?: number
+  activeDays?: number
   streak: number
   peakHour: number
   hours: number[]
   nightShare: number
   weekendShare: number
+  /**
+   * The call furthest into any night, and the days with a call in the small
+   * hours. A report built before pay-bridge counted them has neither.
+   */
+  latestCall?: { time: string; date: string; model: string }
+  lateNights?: number
   busiestDay: { date: string; requests: number; tokens: number }
   daily: { date: string; requests: number; tokens: number }[]
   models: ModelUse[]
@@ -234,18 +257,10 @@ export interface WrappedReport {
     officialCny: number
     savedCny: number
   }
-  ranks: Record<
-    | 'requests'
-    | 'tokens'
-    | 'peakDay'
-    | 'streak'
-    | 'models'
-    | 'nightShare'
-    | 'weekendShare',
-    Rank
-  >
+  ranks: Record<RankKey, Rank> & { activeDays?: Rank }
   /** The same places among every account that called, not only the active ones */
-  ranksAll?: { tokens: Rank }
+  ranksAll?: { tokens: Rank } & Partial<Record<RankKey | 'activeDays', Rank>>
+  /** This account's share of the whole site's tokens */
   site: { share: number }
   title: { id: string; name: string } | null
 }

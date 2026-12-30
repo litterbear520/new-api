@@ -30,18 +30,40 @@ export const UMI_LINES: [string, string][]
 export const STAR_OF: string[]
 
 export type CardFontKey = 'num' | 'text' | 'song'
-/** The cards' four faces: the CSS family and weight each file is known by */
+/** The cards' three faces: the CSS family and weight each file is known by */
 export const CARD_FONTS: { key: CardFontKey; family: string; weight: string }[]
 /** The cards' faces as data URLs (see card-font.ts); before it, the system fonts */
 export function setCardFonts(urls: Partial<Record<CardFontKey, string>>): void
+
+/** One stamped field of a card: a name over a figure */
+export interface CardField {
+  /** The field's name; a model's id where the field is a model's share */
+  k: string
+  /** The figure */
+  v: string
+  /** What stands before the figure (¥, 第) and after it (天, 次, 亿) */
+  pre?: string
+  u?: string
+  /** k is a model's id */
+  id?: boolean
+}
 
 export interface Card {
   name: string
   /** What qualifies the name on the card: 估算 on 全年省下 */
   note?: string
-  /** The headline: a number, a model's name or the year's title */
+  /** The headline: a number, a clock time, a model's name or the year's title */
   hero: string
-  sub: string
+  /** What stands before the headline (¥, 第) and after it (次, 亿, 名) */
+  pre?: string
+  unit?: string
+  /** A fact at the far end of the name's row, or of the headline's (aside) */
+  side?: string
+  aside?: string
+  /** The band of fields under the headline, three at most */
+  cells: CardField[]
+  /** The words stand over the emblem, not under it */
+  flip?: boolean
   /** 0: a dark plate; 2: the gold one */
   tier: 0 | 2
   legend: boolean

@@ -44,9 +44,9 @@ afterEach(() => {
 describe('the cards read out', () => {
   test('a card says its numbers, not only its name', () => {
     const text = L.cardText(0)
-    expect(text).toContain('总调用')
-    expect(text).toContain('2,400 次')
-    expect(text).toContain('Token')
+    expect(text).toContain('全年 Token')
+    expect(text).toContain('5,100,000')
+    expect(text).toContain('缓存命中 90%')
   })
 
   test('the legend says the title', () => {
@@ -89,10 +89,10 @@ describe('the album', () => {
     expect(faces.map((face) => face.i)).toEqual([6, 0, 1, 2, 3, 4, 5])
     expect(faces.map((face) => face.name)).toEqual([
       '年度称号',
+      '全年 Token',
       '总调用',
       '主力模型',
-      '最忙的一天',
-      '夜猫指数',
+      '最晚一次',
       '全年省下',
       '年度排名',
     ])
