@@ -143,9 +143,15 @@ export function mountPack(root, opts) {
     }
     return cur
   }
+  const spent = []
   async function keep(key, canvas) {
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'))
     if (blob && !gone) {
+      /* A picture asked for again while it was being made is made twice.
+         The first may still be on show, so it is let go with the scene. */
+      if (bmp[key]) {
+        spent.push(bmp[key])
+      }
       bmp[key] = URL.createObjectURL(blob)
       root.querySelectorAll(`img[data-k="${key}"]`).forEach((el) => {
         el.src = bmp[key]
@@ -201,6 +207,28 @@ export function mountPack(root, opts) {
       [nineKey(i), Math.min(NW, FW)],
     ])
   const thumbSrc = (i) => bmp[thumbKey(i)] || fullSrc(i)
+  /* The nine pictures of the year, in the order of a nine-picture post: the
+     cover, the cards with the gold plate in the middle of the three rows of
+     three, the closing plate. The album shows these nine and 保存图片 saves
+     them. A card is its place among the cards (i); the cover and the closing
+     plate have a key. */
+  const NINE = [
+    { key: 'cover', name: '封面', svg: () => L.coverSVG() },
+    ...[0, 1, 2, LEG, 3, 4, 5].map((i) => ({ i })),
+    { key: 'end', name: '封底', svg: () => L.endSVG() },
+  ]
+  const plateOf = (key) => NINE.find((p) => p.svg && p.key === key)
+  /* The cover and the closing plate small, as the cards are: one bitmap for
+     the album and the sheet's single pictures, a smaller one for the sheet's
+     nine-picture tiles. The large one is made when the plate is opened. */
+  const plateKey = (p) => `t${p.key}`,
+    plateNineKey = (p) => `n${p.key}`,
+    plateFullKey = (p) => `f${p.key}`
+  const plateSrc = (p) =>
+    face(plateKey(p), p.svg, Math.min(TBW, FW), [
+      [plateNineKey(p), Math.min(NW, FW)],
+    ])
+  const plateFullSrc = (p) => face(plateFullKey(p), p.svg, FW)
   /* the gold card's back is gold */
   const backKey = (i) => (CARDS[i].legend ? 'backg' : 'back')
   const backSrc = (i) => face(backKey(i), () => L.backSVG(CARDS[i].legend), FW)
@@ -368,6 +396,14 @@ export function mountPack(root, opts) {
     el.dataset.i = i
     el.innerHTML = `<i class="shadow"></i><div class="tilt"><div class="flip">${solo ? '' : `<div class="face back"><img alt="" data-k="${backKey(i)}" src="${backSrc(i)}" draggable="false"><i class="tell"></i></div>`}
     <div class="face front"><img alt="${esc(c.name)}" data-k="${fullKey(i)}" src="${fullSrc(i)}" draggable="false"><i class="shine"></i><i class="glare"></i><i class="sweepband"></i>${c.legend ? '<i class="band"></i>' : ''}</div></div></div>`
+    return el
+  }
+  /* The cover or the closing plate enlarged: a plate with the glare under the
+     pointer. It has no back to turn and no engraved glint. */
+  function makePlate(p) {
+    const el = document.createElement('div')
+    el.className = 'card r0 solo'
+    el.innerHTML = `<i class="shadow"></i><div class="tilt"><div class="flip"><div class="face front"><img alt="${esc(p.name)}" data-k="${plateFullKey(p)}" src="${plateFullSrc(p)}" draggable="false"><i class="glare"></i></div></div></div>`
     return el
   }
   /* A card is read out, and reached by Tab, only once it is face up and on
@@ -980,31 +1016,35 @@ export function mountPack(root, opts) {
   let albumLegend = null,
     focusOn = false
   const albumGeom = () => albumFit(VW, VH)
-  /* desktop album (legend left, 3 x 2 grid right) from 900 px wide, scaled to fit the height above the bottom bar.
-   Below 860 px tall the header is compact (matches the CSS media query). Thumbnails stay >= 150 px so their text stays >= 12 px. */
+  /* desktop album (legend left, 4 x 2 grid right: the cover, six cards, the closing plate) from 900 px wide,
+   scaled to fit the height above the bottom bar. Below 860 px tall the header is compact (matches the CSS
+   media query). Thumbnails stay >= 150 px so their text stays >= 12 px, except in a window too narrow
+   for four of them beside the legend. */
   function albumFit(vw, vh) {
     if (vw >= 900) {
       const compact = vh < 860,
         top = compact ? 76 + 107 + 16 : 88 + 143 + 20,
         bot = compact ? 108 : 130,
         AH = vh - top - bot
+      const cols = 4,
+        TG = 20
       let LW = Math.floor(AH / RATIO),
-        TW = Math.floor((AH - 20) / 2 / RATIO)
-      const room = vw - 48 - 48 - 40
-      if (LW + 3 * TW > room) {
-        const k = room / (LW + 3 * TW)
+        TW = Math.floor((AH - TG) / 2 / RATIO)
+      const room = vw - 48 - 48 - (cols - 1) * TG
+      if (LW + cols * TW > room) {
+        const k = room / (LW + cols * TW)
         LW = Math.floor(LW * k)
         TW = Math.floor(TW * k)
       }
-      TW = Math.max(150, TW)
-      LW = Math.max(220, Math.min(LW, room - 3 * TW))
+      TW = Math.max(Math.min(150, Math.floor((room - 220) / cols)), TW)
+      LW = Math.max(220, Math.min(LW, room - cols * TW))
       return {
         stack: false,
         LW,
         TW,
-        cols: 3,
-        TG: 20,
-        AW: LW + 48 + 3 * TW + 40,
+        cols,
+        TG,
+        AW: LW + 48 + cols * TW + (cols - 1) * TG,
       }
     }
     const LW2 = Math.round(Math.min(260, vw * 0.62)),
@@ -1033,11 +1073,14 @@ export function mountPack(root, opts) {
     }
   }
   function buildAlbum() {
-    const thumbs = [0, 1, 2, 3, 4, 5]
-      .map(
-        (i, k) =>
-          `<button class="thumb rise" style="--d:${200 + k * 60}ms" data-i="${i}" aria-label="${esc(L.cardText(i))}"><img alt="" data-k="${thumbKey(i)}" src="${thumbSrc(i)}"><i class="tsweep"></i></button>`
-      )
+    /* beside the gold plate, the other eight of the nine in their order */
+    const thumbs = NINE.filter((p) => p.i !== LEG)
+      .map((p, k) => {
+        const rise = `class="thumb rise" style="--d:${200 + k * 60}ms"`
+        return p.svg
+          ? `<button ${rise} data-p="${p.key}" aria-label="${esc(L.plateText(p.key))}"><img alt="" data-k="${plateKey(p)}" src="${plateSrc(p)}"><i class="tsweep"></i></button>`
+          : `<button ${rise} data-i="${p.i}" aria-label="${esc(L.cardText(p.i))}"><img alt="" data-k="${thumbKey(p.i)}" src="${thumbSrc(p.i)}"><i class="tsweep"></i></button>`
+      })
       .join('')
     album.innerHTML = `<div class="alb-wrap"><div class="alb-head rise"><div class="alb-ttl"><h1>2026 年度卡包</h1></div>${skySVG('alb-sky', true, 'album')}</div>
     <div class="alb-body"><div class="alb-legend rise" style="--d:80ms"></div><div class="alb-thumbs">${thumbs}</div></div></div>`
@@ -1047,7 +1090,9 @@ export function mountPack(root, opts) {
     album
       .querySelectorAll('.thumb')
       .forEach((b) =>
-        b.addEventListener('click', () => openFocus(+b.dataset.i))
+        b.addEventListener('click', () =>
+          openFocus(b.dataset.p || +b.dataset.i)
+        )
       )
     // the legend is a button too, for the keyboard and for screen readers
     albumLegend.setAttribute('role', 'button')
@@ -1139,8 +1184,15 @@ export function mountPack(root, opts) {
       setLive(albumLegend)
     }
   }
+  /* the enlarged card as large as the window lets it be; set again when the window changes */
+  function sizeFocus(el) {
+    const fw = Math.round(Math.min(440, VW * 0.88, (VH - 120) / RATIO))
+    el.style.width = fw + 'px'
+    el.style.height = Math.round(fw * RATIO) + 'px'
+  }
   // The enlarged card is modal: the album behind it is inert, the focus
   // moves onto the card (read out as its text) and back where it came from.
+  // i is a card's place, or 'cover' or 'end' for the two plates.
   let focusFrom = null
   let focusI = null
   function openFocus(i) {
@@ -1152,19 +1204,18 @@ export function mountPack(root, opts) {
     ui.focus = true
     emit()
     focusFrom = document.activeElement
-    const fw = Math.round(Math.min(440, VW * 0.88, (VH - 120) / RATIO))
-    const el = makeCard(i, true)
+    const plate = plateOf(i)
+    const el = plate ? makePlate(plate) : makeCard(i, true)
     el.classList.add('inflow')
-    el.style.width = fw + 'px'
-    el.style.height = Math.round(fw * RATIO) + 'px'
+    sizeFocus(el)
     el.setAttribute('role', 'img')
-    el.setAttribute('aria-label', L.cardText(i))
+    el.setAttribute('aria-label', plate ? L.plateText(i) : L.cardText(i))
     el.tabIndex = -1
     focusEl.innerHTML = ''
     focusEl.appendChild(el)
     focusEl.setAttribute('role', 'dialog')
     focusEl.setAttribute('aria-modal', 'true')
-    focusEl.setAttribute('aria-label', CARDS[i].name)
+    focusEl.setAttribute('aria-label', plate ? plate.name : CARDS[i].name)
     el.addEventListener('click', (e) => e.stopPropagation())
     focusEl.classList.add('on')
     album.inert = true
@@ -1291,12 +1342,6 @@ export function mountPack(root, opts) {
     file: file('全套合图'),
     blob: () => jpeg('poster', () => L.posterSVG(), CARD_W * 2, CARD_W * 2),
   })
-  /* a nine-picture post, in the order to post it: the gold plate is the middle of the three rows of three */
-  const NINE = [
-    { key: 'cover', name: '封面', svg: () => L.coverSVG() },
-    ...[0, 1, 2, LEG, 3, 4, 5].map((i) => ({ i })),
-    { key: 'end', name: '封底', svg: () => L.endSVG() },
-  ]
   /* the cover or the closing plate alone */
   const platePic = (p) => ({
     name: p.name,
@@ -1348,7 +1393,7 @@ export function mountPack(root, opts) {
     if (target === 'grid') {
       return [gridPic()]
     }
-    const plate = NINE.find((p) => p.svg && p.key === target)
+    const plate = plateOf(target)
     if (plate) {
       return [platePic(plate)]
     }
@@ -1370,14 +1415,6 @@ export function mountPack(root, opts) {
     }
     return pics.map((pic, k) => ({ ...pic, blob: blobs[k] }))
   }
-  /* The cover and the closing plate small, as the cards are: one bitmap
-     for the sheet's single pictures, a smaller one for its nine-picture tiles */
-  const plateKey = (p) => `t${p.key}`,
-    plateNineKey = (p) => `n${p.key}`
-  const plateSrc = (p) =>
-    face(plateKey(p), p.svg, Math.min(TBW, FW), [
-      [plateNineKey(p), Math.min(NW, FW)],
-    ])
   /* What 保存图片 offers one by one: the nine of a post in their order, so
      that each stands where the nine-picture tile shows it. target is what
      save() takes: a card's place, 'cover' or 'end'. key goes on the <img> as
@@ -1495,6 +1532,10 @@ export function mountPack(root, opts) {
       if (phase === 'album') {
         layoutAlbum()
       }
+      const open = focusOn && focusEl.querySelector('.card')
+      if (open) {
+        sizeFocus(open)
+      }
       requestAnimationFrame(() =>
         els.forEach((e) => e.classList.remove('instant'))
       )
@@ -1523,7 +1564,7 @@ export function mountPack(root, opts) {
     cancelAnimationFrame(raf)
     cancelAnimationFrame(rz)
     offs.forEach((off) => off())
-    Object.values(bmp).forEach((u) => URL.revokeObjectURL(u))
+    ;[...Object.values(bmp), ...spent].forEach((u) => URL.revokeObjectURL(u))
     if (posterURL) {
       URL.revokeObjectURL(posterURL)
     }

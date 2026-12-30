@@ -52,6 +52,28 @@ describe('the cards read out', () => {
   test('the legend says the title', () => {
     expect(L.cardText(6)).toContain('老熟客')
   })
+
+  test('the cover and the closing plate say their figures too', () => {
+    const cover = L.plateText('cover')
+    expect(cover.startsWith('封面，2026 年度回顾，')).toBe(true)
+    expect(cover).toContain(makeReport().name)
+    const end = L.plateText('end')
+    expect(end.startsWith('封底，老熟客，')).toBe(true)
+    expect(end).toContain('5,100,000')
+    // what is read out is what the picture shows
+    const shown = (svg: string) =>
+      svg.replace(/<style>.*?<\/style>/s, '').replaceAll(/<[^>]+>/g, '')
+    for (const part of cover.split('，').slice(2)) {
+      for (const word of part.split(' ')) {
+        expect(shown(L.coverSVG())).toContain(word)
+      }
+    }
+    for (const part of end.split('，').slice(1)) {
+      for (const word of part.split(' ')) {
+        expect(shown(L.endSVG())).toContain(word)
+      }
+    }
+  })
 })
 
 /** The pack opened and skipped through to the album */
@@ -153,6 +175,124 @@ describe('the album', () => {
     const a = await album()
     const thumb = a.part('album').querySelector('.thumb[data-i="0"]')
     expect(thumb?.getAttribute('aria-label')).toBe(L.cardText(0))
+  })
+
+  test('the album shows the nine pictures 保存图片 offers, in the same order, the gold plate large', async () => {
+    const a = await album()
+    const nine = a.scene.faces().map((face) => face.target)
+    const legend = a
+      .part('album')
+      .querySelector<HTMLElement>('.alb-legend .card')
+    expect(Number(legend?.dataset.i)).toBe(6)
+    const thumbs = [
+      ...a.part('album').querySelectorAll<HTMLElement>('.thumb'),
+    ].map((thumb) => thumb.dataset.p ?? Number(thumb.dataset.i))
+    expect(thumbs).toEqual(['cover', 0, 1, 2, 3, 4, 5, 'end'])
+    expect(thumbs).toEqual(nine.filter((target) => target !== 6))
+    // each picture stands in the album once
+    expect(new Set([6, ...thumbs]).size).toBe(9)
+  })
+
+  test('the eight beside the gold plate stand four in a row on a wide window and two on a narrow one, inside the window', async () => {
+    const a = await album()
+    const style = a.part('album').style
+    const px = (name: string) => Number.parseFloat(style.getPropertyValue(name))
+    const resize = async (width: number, height: number) => {
+      vi.stubGlobal('innerWidth', width)
+      vi.stubGlobal('innerHeight', height)
+      window.dispatchEvent(new Event('resize'))
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    for (const [width, height] of [
+      [900, 800],
+      [1024, 768],
+      [1280, 720],
+      [1440, 900],
+      [1920, 1080],
+    ]) {
+      await resize(width, height)
+      expect(px('--cols')).toBe(4)
+      // the gold plate, the gap, four thumbs and their three gaps
+      const wide = px('--LW') + 48 + 4 * px('--TW') + 3 * px('--TGa')
+      expect(px('--AW')).toBe(wide)
+      expect(wide).toBeLessThanOrEqual(width - 48)
+      expect(px('--LW')).toBeGreaterThan(px('--TW'))
+    }
+    for (const [width, height] of [
+      [899, 800],
+      [390, 844],
+    ]) {
+      await resize(width, height)
+      expect(px('--cols')).toBe(2)
+      expect(px('--AW')).toBeLessThanOrEqual(width - 48)
+    }
+  })
+
+  test('a picture left open while the window changes is sized for the new window', async () => {
+    const a = await album()
+    vi.stubGlobal('innerWidth', 390)
+    vi.stubGlobal('innerHeight', 844)
+    window.dispatchEvent(new Event('resize'))
+    await vi.advanceTimersByTimeAsync(100)
+    a.part('album').querySelector<HTMLElement>('.thumb[data-p="end"]')?.click()
+    const big = a.part('focus').querySelector<HTMLElement>('.card')
+    const size = () => [
+      Number.parseFloat(big?.style.width ?? ''),
+      Number.parseFloat(big?.style.height ?? ''),
+    ]
+    expect(size()).toEqual([343, 457])
+    // the phone is turned on its side
+    vi.stubGlobal('innerWidth', 844)
+    vi.stubGlobal('innerHeight', 390)
+    window.dispatchEvent(new Event('resize'))
+    await vi.advanceTimersByTimeAsync(100)
+    const [width, height] = size()
+    expect(height).toBeLessThanOrEqual(390 - 120 + 1)
+    expect(Math.abs(height / width - 4 / 3)).toBeLessThan(0.01)
+    expect(a.scene.focused()).toBe('end')
+  })
+
+  test('the cover and the closing plate say what they show', async () => {
+    const a = await album()
+    const label = (key: string) =>
+      a
+        .part('album')
+        .querySelector(`.thumb[data-p="${key}"]`)
+        ?.getAttribute('aria-label')
+    expect(label('cover')).toBe(L.plateText('cover'))
+    expect(label('end')).toBe(L.plateText('end'))
+  })
+
+  test('the cover and the closing plate open like a card, and the scene says which is open', async () => {
+    const a = await album()
+    for (const [key, name] of [
+      ['cover', '封面'],
+      ['end', '封底'],
+    ] as const) {
+      const thumb = a
+        .part('album')
+        .querySelector<HTMLElement>(`.thumb[data-p="${key}"]`)
+      thumb?.focus()
+      thumb?.click()
+      expect(a.ui().focus).toBe(true)
+      expect(a.scene.focused()).toBe(key)
+      const focus = a.part('focus')
+      expect(focus.getAttribute('role')).toBe('dialog')
+      expect(focus.getAttribute('aria-label')).toBe(name)
+      const big = focus.querySelector<HTMLElement>('.card')
+      expect(big?.getAttribute('role')).toBe('img')
+      expect(big?.getAttribute('aria-label')).toBe(L.plateText(key))
+      expect(document.activeElement).toBe(big)
+      // a plate has no back to turn and no engraved glint
+      expect(big?.querySelector('.back')).toBeNull()
+      expect(big?.querySelector('.shine')).toBeNull()
+      expect(a.part('album').inert).toBe(true)
+      a.scene.closeFocus()
+      expect(a.scene.focused()).toBeNull()
+      expect(a.part('album').inert).toBe(false)
+      expect(document.activeElement).toBe(thumb)
+      await vi.advanceTimersByTimeAsync(500)
+    }
   })
 })
 

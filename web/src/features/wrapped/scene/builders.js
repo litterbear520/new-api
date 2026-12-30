@@ -2026,6 +2026,42 @@ export function createBuilders(R) {
   }
   /* the two plates that open and close a nine-picture post */
   const first = called(R.firstRequest)
+  /* their fields, for the pictures and for reading them out */
+  const coverCells = first
+    ? pick(
+        3,
+        { k: '首次调用', v: dot(first.date) },
+        { k: '时间', v: first.time },
+        first.model && { k: '模型', v: String(first.model) }
+      )
+    : pick(3, F.first, F.active, F.models)
+  const endTitle = (R.title && R.title.name) || '小熊伙伴'
+  const endRows = pick(
+    6,
+    F.tokens,
+    F.calls,
+    F.active,
+    { k: '主力', v: String(main.name) },
+    F.latest,
+    /* an estimate wherever it is said: this picture is posted alone too */
+    { k: '估算省下', pre: '¥', v: yuan(m.savedCny) },
+    place.place * 2 <= place.of && {
+      k: '排名',
+      pre: '第',
+      v: String(place.place),
+      u: '名',
+    },
+    F.models,
+    F.first
+  )
+  /* a plate read out, as a card is: 'cover' or 'end' */
+  const plateText = (key) =>
+    (key === 'cover'
+      ? ['封面', `${year} 年度回顾`, R.name, ...coverCells.map(cellText)]
+      : ['封底', endTitle, ...endRows.map(cellText)]
+    )
+      .filter(Boolean)
+      .join('，')
   /* the first: whose year it is, and how it began */
   const coverSVG = () =>
     once('cover', () =>
@@ -2059,20 +2095,7 @@ export function createBuilders(R) {
               S.text,
               'text-anchor="middle" letter-spacing="3"'
             ) +
-            band(
-              first
-                ? pick(
-                    3,
-                    { k: '首次调用', v: dot(first.date) },
-                    { k: '时间', v: first.time },
-                    first.model && { k: '模型', v: String(first.model) }
-                  )
-                : pick(3, F.first, F.active, F.models),
-              M,
-              W - M,
-              ROW.band,
-              S
-            ) +
+            band(coverCells, M, W - M, ROW.band, S) +
             maker(S) +
             owner(S, 'v', `${dot(R.since || d.siteOpened)} – 12.31`)
           )
@@ -2087,52 +2110,31 @@ export function createBuilders(R) {
       blank(
         'n',
         SKINS.night,
-        (S) => {
-          const rows = pick(
-            6,
-            F.tokens,
-            F.calls,
-            F.active,
-            { k: '主力', v: String(main.name) },
-            F.latest,
-            /* an estimate wherever it is said: this picture is posted alone too */
-            { k: '估算省下', pre: '¥', v: yuan(m.savedCny) },
-            place.place * 2 <= place.of && {
-              k: '排名',
-              pre: '第',
-              v: String(place.place),
-              u: '名',
-            },
-            F.models,
-            F.first
-          )
-          return (
-            dipperMark(540, 404, 270, S.ink, 'url(#foil)') +
-            text(
-              540,
-              716,
-              (R.title && R.title.name) || '小熊伙伴',
-              ZH,
-              900,
-              132,
-              S.text,
-              'text-anchor="middle" letter-spacing="10"'
-            ) +
-            list(rows, 812, 70, S) +
-            maker(S) +
-            text(
-              M,
-              ROW.foot,
-              'api.little-bear.app',
-              TXT,
-              500,
-              SIZE.line,
-              'url(#foil)',
-              'letter-spacing="2"'
-            ) +
-            serial(W - M - 10, ROW.foot, S, 'n')
-          )
-        },
+        (S) =>
+          dipperMark(540, 404, 270, S.ink, 'url(#foil)') +
+          text(
+            540,
+            716,
+            endTitle,
+            ZH,
+            900,
+            132,
+            S.text,
+            'text-anchor="middle" letter-spacing="10"'
+          ) +
+          list(endRows, 812, 70, S) +
+          maker(S) +
+          text(
+            M,
+            ROW.foot,
+            'api.little-bear.app',
+            TXT,
+            500,
+            SIZE.line,
+            'url(#foil)',
+            'letter-spacing="2"'
+          ) +
+          serial(W - M - 10, ROW.foot, S, 'n'),
         8
       )
     )
@@ -2197,6 +2199,7 @@ export function createBuilders(R) {
     R,
     CARDS,
     cardText,
+    plateText,
     ORDER,
     LEG,
     cardSVG,

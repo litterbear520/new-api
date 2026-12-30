@@ -84,6 +84,8 @@ export interface Builders {
   CARDS: Card[]
   /** Card i read out */
   cardText: (i: number) => string
+  /** The cover ('cover') or the closing plate ('end') read out, as cardText reads a card */
+  plateText: (key: 'cover' | 'end') => string
   /** The order the cards are turned in, the gold one last */
   ORDER: number[]
   /** The gold card's place */

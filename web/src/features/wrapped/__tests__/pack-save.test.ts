@@ -187,6 +187,69 @@ describe('保存图片 on a computer', () => {
     expect(clicks).toHaveLength(0)
   })
 
+  test('the cover opened from the album is saved from there as the cover', async () => {
+    const scene = album()
+    document.querySelector<HTMLElement>('.thumb[data-p="cover"]')?.click()
+    const open = scene.focused()
+    expect(open).toBe('cover')
+    const saved = scene.save(open ?? undefined)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await saved).toBe(true)
+    expect(clicks.map((click) => click.name)).toEqual([
+      `小熊API-2026-封面-${makeReport().name}.jpg`,
+    ])
+  })
+
+  test('a plate opened again while its large picture is being made leaves no picture behind when the page is left', async () => {
+    const live = new Set<string>()
+    let made = 0
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL() {
+          const url = `blob:live-${made++}`
+          live.add(url)
+          return url
+        }
+        static revokeObjectURL(url: string) {
+          live.delete(url)
+        }
+      }
+    )
+    // the large picture's decode is held back until it is let go
+    const held: (() => void)[] = []
+    let hold = false
+    vi.stubGlobal(
+      'Image',
+      class {
+        decode() {
+          return hold
+            ? new Promise<void>((resolve) => held.push(resolve))
+            : Promise.resolve()
+        }
+      }
+    )
+    const scene = album()
+    await vi.advanceTimersByTimeAsync(5000)
+    hold = true
+    const cover = () =>
+      document.querySelector<HTMLElement>('.thumb[data-p="cover"]')?.click()
+    cover()
+    await vi.advanceTimersByTimeAsync(50)
+    scene.closeFocus()
+    cover()
+    await vi.advanceTimersByTimeAsync(50)
+    hold = false
+    while (held.length) {
+      held.shift()?.()
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(live.size).toBeGreaterThan(0)
+    scene.destroy()
+    expect([...live]).toEqual([])
+  })
+
   test('a phone gets the nine on one picture as one picture to press long', async () => {
     const scene = album()
     const shown = scene.show('grid')

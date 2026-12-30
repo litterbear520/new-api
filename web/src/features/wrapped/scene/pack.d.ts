@@ -90,8 +90,11 @@ export interface PackScene {
   show: (
     target?: SavedPicture
   ) => Promise<{ name: string; src: string }[] | null>
-  /** The place of the card open in the focus view, or null */
-  focused: () => number | null
+  /**
+   * What is open in the focus view: a card by its place, the cover or the
+   * closing plate; null when nothing is
+   */
+  focused: () => number | 'cover' | 'end' | null
   /** The nine single pictures 保存图片 offers, in the order of a nine-grid post */
   faces: () => CardFace[]
   /** The same nine smaller, for the tiles that show all nine at once */
