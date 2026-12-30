@@ -42,8 +42,16 @@ function sheet(
         i: PLACES[k],
         name,
         src: `face-${k}`,
-        key: `f${PLACES[k]}`,
+        key: `t${PLACES[k]}`,
       })),
+    nineFaces: () =>
+      ['ncover', 'n6', 'n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'nend'].map(
+        (key) => ({
+          name: key,
+          src: `nine-${key}`,
+          key,
+        })
+      ),
     poster: vi.fn(async () => 'blob:poster'),
   } as unknown as PackScene
   const onSave = vi.fn()
@@ -64,12 +72,13 @@ function sheet(
 afterEach(cleanup)
 
 describe('保存图片', () => {
-  test('offers the poster of all seven and then each card by its name', () => {
+  test('offers the two sets and then each card by its name', () => {
     sheet()
     const dialog = screen.getByRole('dialog', { name: '保存图片' })
     const tiles = [...dialog.querySelectorAll('.sv-tile')]
     expect(tiles.map((tile) => tile.textContent)).toEqual([
-      '全套七张',
+      '全套合图',
+      '九宫格',
       ...NAMES,
     ])
     expect(document.activeElement).toBe(tiles[0])
@@ -80,7 +89,21 @@ describe('保存图片', () => {
     const keys = [...document.querySelectorAll('.sv-tile img')].map((img) =>
       img.getAttribute('data-k')
     )
-    expect(keys).toEqual([null, 'f6', 'f0', 'f1'])
+    const nine = ['ncover', 'n6', 'n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'nend']
+    const cards = ['t6', 't0', 't1']
+    expect(keys).toEqual([null, ...nine, ...cards])
+  })
+
+  test('the nine of a post show in their order, the cover first and the closing plate last', () => {
+    sheet()
+    const nine = screen.getByRole('button', { name: '九宫格' })
+    const shown = [...nine.querySelectorAll('img')].map((img) =>
+      img.getAttribute('src')
+    )
+    expect(shown).toHaveLength(9)
+    expect(shown[0]).toBe('nine-ncover')
+    expect(shown[1]).toBe('nine-n6')
+    expect(shown[8]).toBe('nine-nend')
   })
 
   test('a press saves that card, and the sheet stays for the next', () => {
@@ -89,14 +112,16 @@ describe('保存图片', () => {
     expect(onSave).toHaveBeenLastCalledWith(1)
     fireEvent.click(screen.getByRole('button', { name: '年度称号' }))
     expect(onSave).toHaveBeenLastCalledWith(6)
-    fireEvent.click(screen.getByRole('button', { name: '全套七张' }))
+    fireEvent.click(screen.getByRole('button', { name: '全套合图' }))
     expect(onSave).toHaveBeenLastCalledWith('all')
+    fireEvent.click(screen.getByRole('button', { name: '九宫格' }))
+    expect(onSave).toHaveBeenLastCalledWith('nine')
     expect(onClose).not.toHaveBeenCalled()
   })
 
   test('the poster tile shows the poster once it is drawn', async () => {
     sheet()
-    const tile = screen.getByRole('button', { name: '全套七张' })
+    const tile = screen.getByRole('button', { name: '全套合图' })
     await vi.waitFor(() =>
       expect(tile.querySelector('img')?.getAttribute('src')).toBe('blob:poster')
     )
@@ -106,7 +131,7 @@ describe('保存图片', () => {
     const { onSave } = sheet({ saving: 0 })
     const busy = screen.getByRole('button', { name: '总调用' })
     expect(busy.getAttribute('aria-busy')).toBe('true')
-    for (const name of ['总调用', '主力模型', '全套七张']) {
+    for (const name of ['总调用', '主力模型', '全套合图', '九宫格']) {
       const tile = screen.getByRole('button', { name })
       expect(tile.getAttribute('aria-disabled')).toBe('true')
       // a disabled button would drop the keyboard's focus
@@ -120,7 +145,8 @@ describe('保存图片', () => {
     sheet({ saved: 1 })
     const tiles = [...document.querySelectorAll('.sv-tile')]
     expect(tiles.map((tile) => tile.textContent)).toEqual([
-      '全套七张',
+      '全套合图',
+      '九宫格',
       '年度称号',
       '总调用',
       '已保存',
@@ -155,18 +181,33 @@ describe('保存图片', () => {
 })
 
 describe('长按保存', () => {
+  test('the nine of a post show one under another, each to press long', () => {
+    const names = ['封面', '总调用', '主力模型']
+    render(
+      <SavePicture
+        pictures={names.map((name) => ({ src: `data:,${name}`, name }))}
+        onClose={vi.fn()}
+      />
+    )
+    const list = document.querySelector('.sp-many')
+    expect(
+      [...(list?.querySelectorAll('img') ?? [])].map((img) =>
+        img.getAttribute('alt')
+      )
+    ).toEqual(names)
+  })
+
   test('shows the picture by its name, with the focus on 关闭', () => {
     render(
       <SavePicture
-        src='data:image/png;base64,AA'
-        name='主力模型'
+        pictures={[{ src: 'data:image/jpeg;base64,AA', name: '主力模型' }]}
         onClose={vi.fn()}
       />
     )
     const dialog = screen.getByRole('dialog', { name: '长按保存' })
     const img = screen.getByRole('img', { name: '主力模型' })
     expect(dialog.contains(img)).toBe(true)
-    expect(img.getAttribute('src')).toBe('data:image/png;base64,AA')
+    expect(img.getAttribute('src')).toBe('data:image/jpeg;base64,AA')
     expect(document.activeElement).toBe(
       screen.getByRole('button', { name: '关闭' })
     )
@@ -177,7 +218,10 @@ describe('长按保存', () => {
     document.body.appendChild(opener)
     opener.focus()
     const shown = render(
-      <SavePicture src='data:,' name='总调用' onClose={vi.fn()} />
+      <SavePicture
+        pictures={[{ src: 'data:,', name: '总调用' }]}
+        onClose={vi.fn()}
+      />
     )
     expect(document.activeElement).not.toBe(opener)
     shown.unmount()
@@ -187,7 +231,12 @@ describe('长按保存', () => {
 
   test('Escape, 关闭 and a press beside the picture close it; a press on the picture does not', () => {
     const onClose = vi.fn()
-    render(<SavePicture src='data:,' name='总调用' onClose={onClose} />)
+    render(
+      <SavePicture
+        pictures={[{ src: 'data:,', name: '总调用' }]}
+        onClose={onClose}
+      />
+    )
     fireEvent.click(screen.getByRole('img'))
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.keyDown(document.body, { key: 'Escape' })

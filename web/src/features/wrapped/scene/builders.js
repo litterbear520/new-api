@@ -17,363 +17,126 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 /*
- * The 年度卡包's card faces, ported from the approved prototype
- * (f1-pack.html of 2026-12-29, its "builders" script) with only the
- * data source changed: one account's report in, SVG strings out. No DOM
- * besides an optional canvas for measuring text.
+ * The 年度卡包's cards: one account's report in, SVG strings out. Each card is
+ * one picture of 1080 x 1440 and the picture is the plate: six dark anodised
+ * plates and one gold plate, each with an emblem engraved from the account's
+ * own numbers. WeChat shows a picture of a nine-picture post as its centre
+ * square (rows 180 to 1260): the emblem, the card's name, its headline and
+ * the hallmark all sit inside that square. No DOM besides an optional canvas
+ * for measuring text.
  */
-/* The look (B 微光): every colour of the cards and the art comes from here */
-export const TH = {
-  scheme: 'dark',
-  rond: 0,
-  rx: 52,
-  winRx: 26,
-  plateRx: 46,
-  ruleK: 0.12,
-  nameW: 600,
-  holoK: 0.35,
-  glowBlur: 10,
-  metal: [
-    ['#5F6368', '#C4C7C5', '#8E918F'],
-    ['#4C8DF6', '#B69CFF', '#E58CA8'],
-    ['#B8894A', '#FFF1CC', '#E8C27E'],
-  ],
-  holo: ['#8AB4F8', '#B69CFF', '#F2A7C0', '#8AB4F8', '#B69CFF'],
-  tier: [
-    {
-      txt: '#E3E3E3',
-      stock: ['#1F2023', '#161618'],
-      frame: [{ i: 22, w: 2, c: '#FFFFFF', k: 0.1 }],
-      plate: ['#26272B', '#1E1F22'],
-      plateLine: '#FFFFFF',
-      plateLineK: 0.07,
-      plateLineW: 2,
-      logoMono: '#8E918F',
-      winLine: '#FFFFFF',
-      winLineK: 0.08,
-    },
-    {
-      txt: '#E8EAED',
-      stock: ['#1D2030', '#15161C'],
-      frame: [
-        { i: 20, w: 6, c: 'url(#metal)', k: 0.7, glow: true },
-        { i: 20, w: 3, c: 'url(#metal)' },
-        { i: 30, w: 1.5, c: '#FFFFFF', k: 0.1 },
-      ],
-      plate: ['#262838', '#1D1F2A'],
-      plateLine: 'url(#metal)',
-      plateLineK: 0.5,
-      plateLineW: 2,
-      logoMono: 'url(#metal)',
-      winLine: 'url(#metal)',
-      winLineK: 0.45,
-    },
-    {
-      txt: '#F4F1EA',
-      stock: ['#1F1A16', '#141110'],
-      frame: [
-        { i: 20, w: 8, c: 'url(#metal)', k: 0.75, glow: true },
-        { i: 20, w: 4, c: 'url(#metal)' },
-        { i: 31, w: 1.5, c: '#FFF1CC', k: 0.5 },
-      ],
-      plate: ['#2A231C', '#1C1814'],
-      plateLine: 'url(#metal)',
-      logoMono: 'url(#metal)',
-    },
-  ],
-  chip: {
-    bg: '#0E0E10',
-    bgK: 0.62,
-    line: '#FFFFFF',
-    lineK: 0.14,
-    txt: '#E3E3E3',
-    txtK: 0.92,
-  },
-  art: {
-    main: '#5B8DEF',
-    mainL: '#A8C7FA',
-    mainC: '#E8EAED',
-    mainK: '#0B0C10',
-    hi: '#F2D59B',
-    hiL: '#FFF6E0',
-    hiD: '#9A7234',
-    hiTxt: '#2A1F0A',
-    cool: '#B69CFF',
-    ink: '#E3E3E3',
-    paper: '#F1F3F4',
-    alt: '#C4C7C5',
-    moon: '#E8EAED',
-    star: '#FFFFFF',
-    starK: 1,
-    shade: '#000000',
-    shadeK: 1,
-    win: '#0B0C10',
-    sky: '#4C7DFF',
-    skyK: 0.18,
-    fl0: '#1A1D28',
-    fl0K: 0.75,
-    fl1: '#050507',
-    fl1K: 0.95,
-    lineK: 0.2,
-    ringK: 0.13,
-  },
-  legend: {
-    txt: '#F4F1EA',
-    accent: '#F2D59B',
-    stock: ['#120B1A', '#0B0A10'],
-    night: ['#11163A', '#2A0E2E', '#0D0A12'],
-    star: '#FFFFFF',
-    starK: 1,
-    trail: (k, n, peak) =>
-      peak
-        ? '#FFF1CC'
-        : TH.mix(['#7CACF8', '#B69CFF', '#F2A7C0'], k / Math.max(1, n - 1)),
-    polaris: '#FFF6E0',
-    core: '#FFFFFF',
-    polRing: '#F2D59B',
-    polGlow: '#F6E2B8',
-    dip: '#E3E3E3',
-    dipK: 0.5,
-    dipStar: '#F1F3F4',
-    gsh: ['#E8C27E', '#FFF6E0'],
-    scrim: '#0C0A12',
-    scrimK: [0.9, 0.96],
-    tscrimK: 0.55,
-    title: ['#FFF6E0', '#F2D59B', '#C9984F'],
-    titleKey: '#0C0A12',
-    shadow: '#000000',
-    shadowK: 0.65,
-    titleHiK: 0.6,
-    stampBg: '#0E0E10',
-    stampBgK: 0.85,
-    stampLine: '#F2D59B',
-    stampTxt: '#F2D59B',
-    plateFill: '#0C0A12',
-    plateK: 0.55,
-    plateLine: 'url(#metal)',
-    plateLineK: 0.8,
-    plateLineW: 2,
-    logoMono: 'url(#metal)',
-  },
-
-  scal: (cx, cy, r, n, amp, rot) => {
-    let d = ''
-    for (let k = 0; k <= 120; k++) {
-      const a = (k / 120) * Math.PI * 2 + (rot || 0),
-        rr = (r * (1 + amp * Math.cos(n * a))) / (1 + amp)
-      d +=
-        (k ? 'L' : 'M') +
-        f(cx + Math.cos(a) * rr) +
-        ' ' +
-        f(cy + Math.sin(a) * rr)
-    }
-    return d + 'Z'
-  },
-  arcs: (cx, cy, r, w, cols, gap) =>
-    cols
-      .map((c, k) => {
-        const g = gap == null ? 0.07 : gap,
-          a0 = -Math.PI / 2 + (k * Math.PI * 2) / cols.length + g,
-          a1 = a0 + (Math.PI * 2) / cols.length - 2 * g
-        return `<path d="M${f(cx + Math.cos(a0) * r)} ${f(cy + Math.sin(a0) * r)}A${r} ${r} 0 0 1 ${f(cx + Math.cos(a1) * r)} ${f(cy + Math.sin(a1) * r)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`
-      })
-      .join(''),
-  mix: (stops, t) => {
-    t = Math.max(0, Math.min(1, t))
-    const seg = (stops.length - 1) * t,
-      i = Math.min(stops.length - 2, Math.floor(seg)),
-      u = seg - i
-    const h = (c) => [1, 3, 5].map((j) => parseInt(c.slice(j, j + 2), 16))
-    const A = h(stops[i]),
-      B = h(stops[i + 1])
-    return (
-      '#' +
-      A.map((v, j) =>
-        Math.round(v + (B[j] - v) * u)
-          .toString(16)
-          .padStart(2, '0')
-      ).join('')
-    )
-  },
-
-  gem: (cx, cy, tier, s) => {
-    if (tier === 0) {
-      return `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(s * 0.3)}" fill="none" stroke="url(#metal)" stroke-width="${f(s * 0.1)}"/>`
-    }
-    if (tier === 1) {
-      return `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(s * 0.4)}" fill="url(#metal)"/><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(s * 0.62)}" fill="none" stroke="url(#metal)" stroke-opacity=".35" stroke-width="${f(s * 0.06)}"/>`
-    }
-    return `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(s * 0.62)}" fill="url(#metal)" fill-opacity=".22"/><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(s * 0.4)}" fill="url(#metal)"/>`
-  },
-  back: {
-    stock: ['#17171A', '#0F0F11'],
-    lat: '#FFFFFF',
-    latK: 0.03,
-    glow: '#3D63D8',
-    glowK: 0.3,
-    noise: 0,
-    frame: [{ i: 30, w: 2, c: '#FFFFFF', k: 0.1 }],
-    corner: null,
-    defs: `<linearGradient id="bring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4C8DF6"/><stop offset=".5" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient><filter id="bblur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="16"/></filter>`,
-    under: (cx, cy) =>
-      `<circle cx="${cx}" cy="${cy}" r="306" fill="none" stroke="url(#bring)" stroke-width="26" opacity=".6" filter="url(#bblur)"/><circle cx="${cx}" cy="${cy}" r="306" fill="none" stroke="url(#bring)" stroke-width="3"/>`,
-    dip: '#E3E3E3',
-    dipK: 0.35,
-    dipStar: '#F1F3F4',
-    dipStarK: 0.85,
-    medal: (cx, cy) =>
-      `<circle cx="${cx}" cy="${cy}" r="226" fill="#101012" stroke="#FFFFFF" stroke-opacity=".1" stroke-width="2"/>`,
-    txt: '#C4C7C5',
-    txtK: 0.85,
-  },
-  glitter: [255, 228, 27, 190, 50],
-  share: {
-    bg: ['#1D2547', '#121318', '#0B0B0D'],
-    card: '#1E1F22',
-    shadow: 'rgba(0,0,0,.6)',
-    edge: 'rgba(255,255,255,.12)',
-    txt: '#E3E3E3',
-    txt2: 'rgba(227,227,227,.7)',
-  },
-}
-
-/* Ranks are over the accounts with at least 100 requests in 2026 */
-const PW = '位活跃用户'
-
-/* ---------- format ---------- */
-const nf = new Intl.NumberFormat('zh-CN')
-function big(n) {
-  if (n >= 1e8) {
-    return { v: (n / 1e8).toFixed(n >= 1e9 ? 1 : 2), u: '亿' }
-  }
-  if (n >= 1e4) {
-    return { v: (n / 1e4).toFixed(n >= 1e6 ? 0 : 1), u: '万' }
-  }
-  return { v: nf.format(n), u: '' }
-}
-const bigS = (n) => {
-  const b = big(n || 0)
-  return b.v + (b.u ? ' ' + b.u : '')
-}
-const yuan = (n) =>
-  '¥' + (n >= 100 ? nf.format(Math.round(n)) : (n || 0).toFixed(2))
-const pct = (x) => Math.round((x || 0) * 100) + '%'
-/* a share just short of all: 99.9%, never a rounded-up 100% */
-const pctBelow = (x) =>
-  x >= 0.995 && x < 1 ? (Math.floor(x * 1000) / 10).toFixed(1) + '%' : pct(x)
-function md(d) {
-  const [, m, dd] = d.split('-')
-  return +m + ' 月 ' + +dd + ' 日'
-}
-function wk(d) {
-  return '周' + '日一二三四五六'[new Date(d + 'T12:00:00Z').getUTCDay()]
-}
-function prettyModel(name) {
-  const out = []
-  for (const p of String(name || '—').split('-')) {
-    if (
-      /^\d+(\.\d+)?$/.test(p) &&
-      out.length &&
-      /^\d+(\.\d+)?$/.test(out.at(-1))
-    ) {
-      out[out.length - 1] += '.' + p
-    } else {
-      out.push(p)
-    }
-  }
-  const cap = out.map((p) => {
-    if (p === 'gpt') return 'GPT'
-    return /^\d/.test(p) ? p : p[0].toUpperCase() + p.slice(1)
-  })
-  if (cap[0] === 'GPT' && /^\d/.test(cap[1] || '')) {
-    cap.splice(0, 2, 'GPT-' + cap[1])
-  }
-  return cap.join(' ')
-}
-const D = '零一二三四五六七八九'
-function cn(n) {
-  n = Math.floor(n)
-  if (n < 0 || n > 99) {
-    return String(n)
-  }
-  if (n < 10) {
-    return D[n]
-  }
-  if (n < 20) {
-    return '十' + (n % 10 ? D[n % 10] : '')
-  }
-  return D[Math.floor(n / 10)] + '十' + (n % 10 ? D[n % 10] : '')
-}
-/* 四千多次 / 两千次: 两 before 百, 千 and 万; 多 only when n is not an exact multiple of the unit */
-function approxTimes(n) {
-  n = Math.floor(n)
-  const lead = (k) => (k === 2 ? '两' : cn(k)),
-    more = (base) => (n % base ? '多' : '')
-  if (n >= 1e6) {
-    return nf.format(Math.floor(n / 1e4)) + ' 万' + more(1e4) + '次'
-  }
-  if (n >= 1e4) {
-    return lead(Math.floor(n / 1e4)) + '万' + more(1e4) + '次'
-  }
-  if (n >= 1000) {
-    return lead(Math.floor(n / 1000)) + '千' + more(1000) + '次'
-  }
-  if (n >= 100) {
-    return lead(Math.floor(n / 100)) + '百' + more(100) + '次'
-  }
-  if (n >= 20) {
-    return cn(Math.floor(n / 10) * 10) + more(10) + '次'
-  }
-  return cn(n) + '次'
-}
+export const CARD_W = 1080
+export const CARD_H = 1440
+const W = CARD_W,
+  H = CARD_H,
+  M = 84,
+  TAU = Math.PI * 2,
+  DEG = Math.PI / 180
+/* where an emblem sits */
+const C = { x: 540, y: 590, R: 350 }
+/* the rows of a card's words: its name, its headline's baseline, the line under it */
+const ROW = { name: 986, hero: 1192, sub: 1276 }
+/* the three line weights of the set */
+const HAIR = 2,
+  LINE = 4,
+  BOLD = 8
+const f = (n) => String(Math.round(n * 100) / 100)
 const esc = (s) =>
-  String(s)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-const f = (n) => (Math.round(n * 100) / 100).toString()
-/* the 年度排名 card's line, by place */
-function stairsFlavor(place) {
-  if (place === 1) return '站上最高那级，风声都不一样。'
-  return place <= 3 ? '离最高那级，只差几步。' : '台阶一步步爬，今年没白忙。'
+  String(s).replaceAll(
+    /[&<>"]/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]
+  )
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
+/* a = 0 at the top, clockwise */
+const P = (cx, cy, r, a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)]
+const pt = (p) => f(p[0]) + ' ' + f(p[1])
+const line = (a, b, attr) => `<path d="M${pt(a)}L${pt(b)}" ${attr}/>`
+const circle = (cx, cy, r, attr) =>
+  `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" ${attr}/>`
+const arc = (cx, cy, r, a0, a1) => {
+  const p0 = P(cx, cy, r, a0),
+    p1 = P(cx, cy, r, a1)
+  return `M${pt(p0)}A${f(r)} ${f(r)} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(p1)}`
 }
-/* a rough em width per glyph, where no canvas can measure */
-function glyphWidth(c, ch) {
-  if (c > 0x2e80) return 1
-  if (/[0-9]/.test(ch)) return 0.6
-  if (/[A-Z]/.test(ch)) return 0.66
-  if (/[a-z]/.test(ch)) return 0.54
-  return ch === ' ' ? 0.3 : 0.5
+
+/* ---------- plates ---------- */
+const SKINS = {
+  night: {
+    plate: ['#2C2B31', '#131216'],
+    ink: '#EFEBE0',
+    ink2: 'rgba(239,235,224,.6)',
+    ink3: 'rgba(239,235,224,.3)',
+    accent: 'url(#foil)',
+    turn: 'rgba(58,36,6,.36)',
+    text: '#F5F2E9',
+    sub: 'rgba(245,242,233,.74)',
+    mark: 'rgba(245,242,233,.6)',
+    hole: '#060607',
+    shade: ['#000', 0.9],
+    lip: ['#fff', 0.24],
+    brush: [0.17, 0.34],
+    sheen: 0.11,
+    vig: ['#000', 0.34],
+    edge: [0.3, 0.6],
+  },
+  gold: {
+    plate: ['#E3C06C', '#BC9443'],
+    ink: '#33210A',
+    ink2: 'rgba(51,33,10,.64)',
+    ink3: 'rgba(51,33,10,.38)',
+    accent: '#33210A',
+    turn: 'rgba(51,33,10,.3)',
+    text: '#33210A',
+    sub: 'rgba(51,33,10,.84)',
+    mark: 'rgba(51,33,10,.66)',
+    hole: '#1B1306',
+    shade: ['#4A300B', 0.5],
+    lip: ['#FFF6D6', 0.8],
+    brush: [0.42, 0.26],
+    sheen: 0.34,
+    vig: ['#5A3A0A', 0.46],
+    edge: [0.6, 0.4],
+  },
+  /* an emblem alone, as the mask of the light that runs along its lines */
+  etch: {
+    ink: '#fff',
+    ink2: 'rgba(255,255,255,.6)',
+    ink3: 'rgba(255,255,255,.3)',
+    accent: '#fff',
+    turn: 'rgba(0,0,0,.3)',
+    hole: '#fff',
+  },
 }
-function hash(s) {
-  let h = 2166136261
-  for (const ch of String(s)) {
-    h ^= ch.codePointAt(0)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
-function rng(seed) {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-const CJK = /[\u3400-\u9fff]/
 
 /* ---------- type ---------- */
-const ZH =
-  "'PingFang SC','Hiragino Sans GB','Microsoft YaHei UI','Microsoft YaHei',sans-serif"
-const NUM =
-  "GSFlex,-apple-system,system-ui,'Segoe UI Variable Display','Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif"
-const MONO =
-  "GSFlex,ui-sans-serif,-apple-system,system-ui,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif"
-const SERIF = TH.serif || ZH
+/* The three card faces (fonts/OFL.txt). An SVG drawn as an image cannot load
+   a file, so each picture carries them as data URLs; until setCardFonts runs
+   the system's serifs stand in. */
+const NUM = "LBNum,'Bodoni 72',Didot,Georgia,serif",
+  NUM_W = 600
+const SONG =
+  "'Songti SC','Noto Serif CJK SC','Source Han Serif SC',STSong,SimSun,serif"
+const ZH = 'LBSong,' + SONG
+/* one Latin and numeral face for everything under headline size, ahead of the Chinese face */
+const TXT = 'LBText,LBSong,Georgia,' + SONG
+/* an account's name may hold any character: the Chinese face's few glyphs would mix with the system's */
+const NAME = 'LBText,Georgia,' + SONG
+const SIZE = { mark: 30, sub: 38, name: 48, unit: 72, hero: 232, zh: 200 }
+export const CARD_FONTS = [
+  { key: 'num', family: 'LBNum', weight: '600' },
+  { key: 'text', family: 'LBText', weight: '500' },
+  { key: 'song', family: 'LBSong', weight: '500 900' },
+]
+let FONT_CSS = ''
+/* urls: {num, text, song}, each a data URL */
+export function setCardFonts(urls) {
+  FONT_CSS = CARD_FONTS.filter((face) => urls && urls[face.key])
+    .map(
+      (face) =>
+        `@font-face{font-family:${face.family};src:url(${urls[face.key]}) format("woff2");font-weight:${face.weight}}`
+    )
+    .join('')
+}
 let mctx = null
 try {
   if (typeof document !== 'undefined' && document.createElement) {
@@ -383,137 +146,71 @@ try {
 } catch {
   mctx = null
 }
-function measure(s, size, weight, fam, ls) {
-  const n = [...s].length,
-    extra = (ls || 0) * n
-  if (mctx) {
-    mctx.font = `${weight} ${size}px ${fam}`
-    return mctx.measureText(s).width + extra
+/* a rough em width per glyph, where no canvas can measure */
+function roughEm(ch, family) {
+  if (ch.codePointAt(0) > 0x2e80) {
+    return 1
   }
+  if (/[,.]/.test(ch)) {
+    return 0.26
+  }
+  return family === NUM ? 0.62 : 0.53
+}
+function width(text, family, weight, size, track) {
+  const n = [...text].length
   let w = 0
-  for (const ch of s) {
-    const c = ch.codePointAt(0)
-    w += glyphWidth(c, ch)
+  if (mctx) {
+    mctx.font = `${weight} ${size}px ${family}`
+    w = mctx.measureText(text).width
+  } else {
+    for (const ch of text) w += roughEm(ch, family) * size
   }
-  return w * size + extra
+  return w + (track || 0) * Math.max(n - 1, 0)
 }
-/* fit a text to a width: returns {size, w, ls, squeeze} */
-function fit(s, o) {
-  const fam = o.fam || ZH,
-    w = o.w || 400
-  let size = o.size,
-    ls = o.lsEm ? o.lsEm * size : o.ls || 0,
-    mw = measure(s, size, w, fam, ls)
-  if (o.max) {
-    const min = o.min || size
-    while (mw > o.max && size > min) {
-      size = Math.max(min, size * 0.95)
-      ls = o.lsEm ? o.lsEm * size : ls
-      mw = measure(s, size, w, fam, ls)
-    }
+/* how far right of its origin a line's first glyph starts to ink */
+function bearing(text, family, weight, size) {
+  if (!mctx) {
+    return 0
   }
-  return {
-    size,
-    ls,
-    w: o.max ? Math.min(mw, o.max) : mw,
-    squeeze: !!(o.max && mw > o.max),
+  mctx.font = `${weight} ${size}px ${family}`
+  const left = mctx.measureText(text).actualBoundingBoxLeft
+  return Number.isFinite(left) ? -left : 0
+}
+/* a line no wider than max: what does not fit ends in an ellipsis */
+function fitted(s, family, weight, size, track, max) {
+  const chars = [...String(s)]
+  if (width(chars.join(''), family, weight, size, track) <= max) {
+    return chars.join('')
   }
-}
-function T(x, y, str, o) {
-  const s = String(str),
-    fam = o.fam || ZH,
-    w = o.w || 400,
-    F = fit(s, o)
-  const svg =
-    `<text x="${f(x)}" y="${f(y)}" font-family="${fam}" font-size="${f(F.size)}" font-weight="${w}" fill="${o.fill || TXT}"` +
-    (fam === MONO ? ` data-mono="1"` : '') +
-    (o.op != null ? ` fill-opacity="${o.op}"` : '') +
-    (o.anchor ? ` text-anchor="${o.anchor}"` : '') +
-    (F.ls ? ` letter-spacing="${f(F.ls)}"` : '') +
-    (o.attrs || '') +
-    (F.squeeze
-      ? ` textLength="${f(o.max)}" lengthAdjust="spacingAndGlyphs"`
-      : '') +
-    `>${esc(s)}</text>`
-  return { svg, w: F.w, size: F.size }
-}
-const t = (x, y, s, o) => T(x, y, s, o).svg
-
-/* An SVG drawn as an image cannot load a font file, so each card carries GSFlex as a data URL. Until setCardFont runs, the cards use the system stack. */
-const fontCSS = (url) =>
-  `<style>${url ? `@font-face{font-family:GSFlex;src:url(${url}) format("woff2");font-weight:400 800}` : ''}text{font-variation-settings:'ROND' ${TH.rond || 0}}</style>`
-let FONT_CSS = fontCSS('')
-export function setCardFont(url) {
-  FONT_CSS = fontCSS(url)
+  while (
+    chars.length > 1 &&
+    width(chars.join('') + '…', family, weight, size, track) > max
+  ) {
+    chars.pop()
+  }
+  return chars.join('') + '…'
 }
 
-/* ---------- palette ---------- */
-const IV = TH.tier[0].txt
-let TXT = IV
-/* the logo keeps its brand colours; everything else comes from the theme */
-const LOGO_C = ['#D97757', '#EFA585', '#FBE9DA', '#1F1A17']
-const METAL = TH.metal
-let STAMP,
-  MAIN,
-  MAIN_L,
-  MAIN_C,
-  MAIN_K,
-  HI,
-  HI_L,
-  HI_D,
-  HI_TXT,
-  COOL,
-  A_INK,
-  A_PAPER,
-  A_ALT,
-  MOON,
-  STAR,
-  STAR_K,
-  SHADE,
-  SHADE_K,
-  WIN,
-  SKY,
-  SKY_K,
-  FL0,
-  FL0_K,
-  FL1,
-  FL1_K,
-  LINE_K,
-  RING_K
-function applyPalette(i) {
-  const p = { ...TH.art, ...TH.cardArt?.[i] }
-  STAMP = p.stamp || null
-  MAIN = p.main
-  MAIN_L = p.mainL
-  MAIN_C = p.mainC
-  MAIN_K = p.mainK
-  HI = p.hi
-  HI_L = p.hiL
-  HI_D = p.hiD
-  HI_TXT = p.hiTxt
-  COOL = p.cool
-  A_INK = p.ink
-  A_PAPER = p.paper
-  A_ALT = p.alt
-  MOON = p.moon
-  STAR = p.star
-  STAR_K = p.starK
-  SHADE = p.shade
-  SHADE_K = p.shadeK
-  WIN = p.win
-  SKY = p.sky
-  SKY_K = p.skyK
-  FL0 = p.fl0
-  FL0_K = p.fl0K
-  FL1 = p.fl1
-  FL1_K = p.fl1K
-  LINE_K = p.lineK
-  RING_K = p.ringK
+/* ---------- numbers and words ---------- */
+const nf = new Intl.NumberFormat('en-US')
+const trim = (n) => n.toFixed(2).replace(/\.?0+$/, '')
+const big = (n) => {
+  if (n >= 1e12) return trim(Math.round(n / 1e10) / 100) + ' 万亿'
+  if (n >= 1e8) return trim(Math.round(n / 1e6) / 100) + ' 亿'
+  if (n >= 1e4) return Math.round(n / 1e4) + ' 万'
+  return nf.format(n)
 }
-applyPalette(0)
-const TIER = ['普通', '稀有', '传说']
+/* an amount without its sign: whole yuan from a hundred up */
+const yuan = (n) => (n >= 100 ? nf.format(Math.round(n)) : (n || 0).toFixed(2))
+const pct = (x) => Math.round((x || 0) * 100) + '%'
+/* a share just short of all: 99.9%, never a rounded-up 100% */
+const pctBelow = (x) =>
+  x >= 0.995 && x < 1 ? (Math.floor(x * 1000) / 10).toFixed(1) + '%' : pct(x)
+const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const dayNo = (s) => Math.round(Date.parse(s + 'T00:00:00Z') / 864e5)
 
 /* ---------- logo (exact brand paths) ---------- */
+const LOGO_C = ['#D97757', '#EFA585', '#FBE9DA', '#1F1A17']
 const LOGO = {
   body: 'M0 11.95H3V4.5H4.5V3H7.5V4.5H9V6H15V4.5H16.5V3H19.5V4.5H21V11.95H24V15.05H21V18.08H19.5V21H16.5V18.08H7.5V21H4.5V18.08H3V15.05H0Z',
   ears: 'M4.5 4.5H7.5V6H4.5ZM16.5 4.5H19.5V6H16.5Z',
@@ -524,15 +221,11 @@ function logoPaths(mono) {
   const c = mono ? [mono, mono, mono, mono] : LOGO_C
   return `<path d="${LOGO.body}" fill="${c[0]}"/><path d="${LOGO.ears}" fill="${c[1]}"/><path d="${LOGO.muzzle}" fill="${c[2]}"/><path d="${LOGO.ink}" fill="${c[3]}"/>`
 }
-/* the logo sprite: (x,y) is the top-left of its 24-unit square; the bear's feet sit at y + size * 21/24 */
-const logoG = (x, y, size, mono) =>
-  `<g transform="translate(${f(x)} ${f(y)}) scale(${f(size / 24)})" shape-rendering="crispEdges">${logoPaths(mono)}</g>`
-const bearOn = (cx, ground, size) =>
-  logoG(cx - size / 2, ground - (size * 21) / 24, size)
-const logoSVG = (mono) =>
+export const logoSVG = (mono) =>
   `<svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">${logoPaths(mono)}</svg>`
 
 /* ---------- 小熊座: the Little Dipper's stars (7 stars = 7 cards) ---------- */
+/* the scene's own drawing of it, in the pack's face and the sky behind the cards */
 export const UMI = {
   a: [0, 0],
   d: [0.27, 0.1],
@@ -553,1275 +246,831 @@ export const UMI_LINES = [
 ]
 export const STAR_OF = ['d', 'e', 'z', 'h', 'g', 'b', 'a']
 
-/* ---------- data ---------- */
-export function createBuilders(R) {
-  const rk = R.ranks
-  const lastDay = String(R.lastRequest || R.since).slice(0, 10)
-  const days = (R.daily || []).filter(
-    (d) => d.date >= R.since && d.date <= lastDay
-  )
-  const main = R.mainModel ||
-    (R.models && R.models[0]) || { name: '—', tokens: 0, days: 0 }
-  const m = R.money || { spentCny: 0, officialCny: 0, savedCny: 0 }
-  const savedRatio = m.officialCny > 0 ? m.savedCny / m.officialCny : 0
-  const zhe = m.officialCny > 0 ? (m.spentCny / m.officialCny) * 10 : 10
-  /* an account that ran mostly on free credit pays next to nothing: the stamp says 不到 0.1 折, never 0.0 折 */
-  const zheTiny = zhe < 0.1
-  const rankTxt = (r) => (r ? `${r.of} ${PW}中第 ${r.place} 名` : '')
-  /* the rank chip, same pattern on every card: 第 6 / 11 名 */
-  const chipRank = (r) => (r ? `第 ${r.place} / ${r.of} 名` : '')
-  const tierOf = (b) => (b >= 0.75 ? 1 : 0)
-  const TITLE_RANK = {
-    sprinter: 'peakDay',
-    nightShift: 'nightShare',
-    weekend: 'weekendShare',
-    taster: 'models',
-    regular: 'streak',
-  }
-  const titleR = rk[TITLE_RANK[R.title && R.title.id]] || rk.requests
-  const titleLine =
-    {
-      sprinter: `最忙那天冲了 ${nf.format(R.busiestDay.requests)} 次`,
-      nightShift: `${pct(R.nightShare)} 的调用在凌晨`,
-      weekend: `${pct(R.weekendShare)} 的调用在周末`,
-      taster: `用过 ${rk.models.value} 个模型`,
-      regular: `连续 ${R.streak} 天没断`,
-    }[R.title && R.title.id] || ''
-  const titleFlavor =
-    {
-      sprinter: '那一天，你把油门踩到了底。',
-      nightShift: '城市睡了，你和模型还在说话。',
-      weekend: '周末也不打烊，小熊一直在线。',
-      taster: '每个新模型，你都想先尝一口。',
-      regular: '一天不落，小熊每天都等你。',
-    }[R.title && R.title.id] || '这一年，小熊记得你。'
-  const share = R.site && R.site.share ? R.site.share : 0
-  const sharePct =
-    share * 100 < 0.01 ? '<0.01%' : (share * 100).toFixed(2) + '%'
-  const serial = 'No.' + String(R.userNumber).padStart(3, '0')
-  const modelName = prettyModel(main.name)
-  const modelSplit =
-    modelName.length > 9 ? modelName.match(/^(\S+?)[- ](.+)$/) : null
-
-  const CARDS = [
-    {
-      name: '总调用',
-      star: 'δ UMi',
-      accent: TH.art.main,
-      tier: tierOf(rk.requests.beat),
-      art: artMosaic,
-      type: '全年调用',
-      chip: chipRank(rk.requests),
-      hero: nf.format(R.requests),
-      unit: '次',
-      sub: `${bigS(R.tokens)} Token · 占全站 ${sharePct}`,
-      flavor: `${approxTimes(R.requests)}敲门，小熊每次都在。`,
-    },
-    {
-      name: '主力模型',
-      star: 'ε UMi',
-      accent: TH.art.main,
-      tier: tierOf(rk.models.beat),
-      art: artOrbit,
-      type: 'Token 最多',
-      chip: `用过 ${rk.models.value} 个模型`,
-      hero: modelSplit ? modelSplit[2] : modelName,
-      heroTop: modelSplit ? modelSplit[1] : '',
-      unit: '',
-      sub: `占你 ${pct(main.tokens / Math.max(R.tokens, 1))} 的 Token · 用了 ${main.days || 0} 天`,
-      flavor: '认准一颗星，就一直跟着走。',
-    },
-    {
-      name: '最忙的一天',
-      star: 'ζ UMi',
-      accent: TH.art.main,
-      tier: tierOf(rk.peakDay.beat),
-      art: artRidge,
-      type: '单日最高',
-      chip: chipRank(rk.peakDay),
-      hero: nf.format(R.busiestDay.requests),
-      unit: '次',
-      sub: `${md(R.busiestDay.date)} ${wk(R.busiestDay.date)} · ${bigS(R.busiestDay.tokens)} Token`,
-      flavor: '那一天，请求排成了山。',
-    },
-    {
-      name: '夜猫指数',
-      star: 'η UMi',
-      accent: TH.art.main,
-      tier: tierOf(rk.nightShare.beat),
-      art: artDial,
-      type: '0–5 点',
-      chip: chipRank(rk.nightShare),
-      hero: pct(R.nightShare),
-      unit: '在凌晨',
-      sub: `全天最忙在 ${R.peakHour} 点`,
-      flavor:
-        R.nightShare >= 0.15
-          ? '凌晨的屏幕，比路灯还亮。'
-          : '天黑就收工，作息比小熊还规律。',
-    },
-    {
-      name: '全年省下',
-      star: 'γ UMi',
-      accent: TH.art.main,
-      tier: savedRatio >= 0.8 ? 1 : 0,
-      art: artJar,
-      type: '全年账单',
-      chip: '估算',
-      hero: yuan(m.savedCny),
-      unit: '',
-      sub: `比官方价省 ${pctBelow(savedRatio)} · 实付 ${yuan(m.spentCny)}`,
-      flavor:
-        m.savedCny >= 30
-          ? '省下的钱，够买很多罐蜂蜜。'
-          : '省一点是一点，小熊帮你记着。',
-    },
-    {
-      name: '年度排名',
-      star: 'β UMi',
-      accent: TH.art.main,
-      tier: tierOf(rk.tokens.beat),
-      art: artStairs,
-      type: 'Token 排名',
-      chip: `${rk.tokens.of} ${PW}`,
-      hero: `第 ${rk.tokens.place}`,
-      unit: '名',
-      sub: `调用第 ${rk.requests.place} · 单日最高第 ${rk.peakDay.place} · 连续使用第 ${rk.streak.place}`,
-      flavor: stairsFlavor(rk.tokens.place),
-    },
-    {
-      name: '年度称号',
-      star: 'α UMi',
-      accent: TH.legend.accent,
-      tier: 2,
-      legend: true,
-      type: '2026 年度',
-      chip: serial,
-      hero: (R.title && R.title.name) || '小熊伙伴',
-      unit: '',
-      sub: [titleLine, rankTxt(titleR)].filter(Boolean).join(' · '),
-      flavor: titleFlavor,
-    },
-  ]
-  const LEG = 6
-  /* a card read out: its numbers are pixels of an image, so they are also this text */
-  const cardText = (i) => {
-    const c = CARDS[i]
-    const hero = [c.heroTop, c.hero, c.unit].filter(Boolean).join(' ')
-    return [c.name, c.type + ' ' + hero, c.sub, c.chip, c.flavor]
-      .filter(Boolean)
-      .join('，')
-  }
-  /* reveal order: commons first, rares later, the legend last (stable by collector number) */
-  const ORDER = [
-    ...[0, 1, 2, 3, 4, 5].sort(
-      (a, b) => CARDS[a].tier - CARDS[b].tier || a - b
-    ),
-    LEG,
-  ]
-
-  /* ---------- shared bits ---------- */
-  const AWW = 920,
-    AWH = 650
-  const artCache = {}
-  const chipBox =
-    {} /* art-space box of the chip per card, so art can avoid it */
-  function polyFrom(d) {
-    return d
-      .replaceAll('Z', '')
-      .split(/(?=[MHV])/)
-      .reduce((pts, cmd) => {
-        const v = cmd.slice(1).trim().split(/\s+/).map(Number)
-        const last = pts.at(-1) || [0, 0]
-        if (cmd[0] === 'M') {
-          pts.push([v[0], v[1]])
-        } else if (cmd[0] === 'H') {
-          pts.push([v[0], last[1]])
-        } else {
-          pts.push([last[0], v[0]])
-        }
-        return pts
-      }, [])
-  }
-  const BODY = polyFrom(LOGO.body)
-  function inPoly(x, y, P) {
+/* The bear, struck as dots: 16 x 12 cells of the logo; eyes and nose stay blank, the muzzle is struck lighter */
+const BEAR = (() => {
+  const body = LOGO.body
+    .slice(1, -1)
+    .split(/(?=[HV])/)
+    .reduce((pts, step, k) => {
+      if (k === 0) return [step.split(' ').map(Number)]
+      const [x, y] = pts.at(-1)
+      pts.push(step[0] === 'H' ? [+step.slice(1), y] : [x, +step.slice(1)])
+      return pts
+    }, [])
+  const inside = (x, y) => {
     let c = false
-    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-      const [xi, yi] = P[i],
-        [xj, yj] = P[j]
+    for (let i = 0, j = body.length - 1; i < body.length; j = i++) {
+      const [xi, yi] = body[i],
+        [xj, yj] = body[j]
       if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
         c = !c
       }
     }
     return c
   }
-  function polyArea(P) {
-    let a = 0
-    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-      a += (P[j][0] + P[i][0]) * (P[j][1] - P[i][1])
+  const box = (x, y, b) =>
+    x >= b[0] - 0.01 && x <= b[2] + 0.01 && y >= b[1] && y <= b[3]
+  const blank = [
+    [6, 9.1, 7.488, 11.95],
+    [10.875, 11.95, 13.125, 13.3],
+    [16.51, 9.1, 18, 11.95],
+  ]
+  const muzzle = [9.75, 11.95, 14.25, 15.05]
+  const dots = []
+  for (let j = 0; j < 12; j++) {
+    for (let i = 0; i < 16; i++) {
+      const x = 0.75 + 1.5 * i,
+        y = 3.75 + 1.5 * j
+      if (inside(x, y) && !blank.some((b) => box(x, y, b))) {
+        dots.push([i, j, box(x, y, muzzle) ? 0.6 : 1])
+      }
     }
-    return Math.abs(a / 2)
   }
-  const inR = (x, y, r) =>
-    x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]
-  const R_INK = [
-    [6, 9.1, 1.488, 2.85],
-    [10.875, 11.95, 2.25, 1.35],
-    [16.51, 9.1, 1.49, 2.85],
-  ]
-  const R_MUZ = [[9.75, 11.95, 4.5, 3.1]],
-    R_EAR = [
-      [4.5, 4.5, 3, 1.5],
-      [16.5, 4.5, 3, 1.5],
-    ]
-  function starfield(seed, n, box, col, k) {
-    const r = rng(seed)
-    let s = ''
-    col = col || STAR
-    k = k == null ? STAR_K : k
-    for (let i = 0; i < n; i++) {
-      s += `<circle cx="${f(box[0] + r() * box[2])}" cy="${f(box[1] + r() * box[3])}" r="${f(1.6 + r() * 2.4)}" fill="${col}" fill-opacity="${f((0.18 + r() * 0.4) * k)}"/>`
-    }
-    return s
+  return dots
+})()
+/* the line weight for marks that far apart */
+function weightFor(pitch, bold, line) {
+  if (pitch > bold) {
+    return BOLD
   }
-  function sparkle(x, y, r, fill, q) {
-    q = q || r * 0.22
-    return `<path d="M${f(x)} ${f(y - r)}L${f(x + q)} ${f(y - q)}L${f(x + r)} ${f(y)}L${f(x + q)} ${f(y + q)}L${f(x)} ${f(y + r)}L${f(x - q)} ${f(y + q)}L${f(x - r)} ${f(y)}L${f(x - q)} ${f(y - q)}Z" fill="${fill}"/>`
+  return pitch > line ? LINE : HAIR
+}
+/* x, y: the mark's top left; w: its width. 12 rows of 16 columns. */
+const hallmark = (x, y, w, fill) => {
+  const p = w / 16
+  let h = ''
+  for (const [i, j, k] of BEAR) {
+    h += circle(
+      x + (i + 0.5) * p,
+      y + (j + 0.5) * p,
+      p * 0.45 * k,
+      `fill="${fill}"`
+    )
   }
-  const moon = (id, cx, cy, r) =>
-    `<mask id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff"/><circle cx="${cx + r * 0.42}" cy="${cy - r * 0.3}" r="${r * 0.86}" fill="#000"/></mask><circle cx="${cx}" cy="${cy}" r="${r}" fill="${MOON}" fill-opacity=".92" mask="url(#${id})"/>`
-  /* the 24-unit pixel star (card back lattice) */
-  const PSTAR = [
-    [10, 10, 4, 4],
-    [11, 6, 2, 4],
-    [11, 14, 2, 4],
-    [6, 11, 4, 2],
-    [14, 11, 4, 2],
-  ]
-  const pstarRects = (fill) =>
-    PSTAR.map(
-      (q) =>
-        `<rect x="${q[0]}" y="${q[1]}" width="${q[2]}" height="${q[3]}" fill="${fill}"/>`
-    ).join('')
-  /* the rare holo mask: a 60-unit tile holding three pixel stars of three sizes */
-  const PSTAR3 = [
-    [4, 4, 1.5],
-    [34, 26, 1],
-    [14, 42, 0.5],
-  ]
-  const pstar3Rects = (fill) =>
-    PSTAR3.map(([ox, oy, k]) =>
-      PSTAR.map(
-        (q) =>
-          `<rect x="${f(ox + (q[0] - 6) * k)}" y="${f(oy + (q[1] - 6) * k)}" width="${f(q[2] * k)}" height="${f(q[3] * k)}" fill="${fill}"/>`
-      ).join('')
-    ).join('')
-  const pstarTile = () =>
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60" shape-rendering="crispEdges">${pstar3Rects('#000')}</svg>`
+  return h
+}
 
-  /* ---------- art recipe: one sky, one ground line at 78%, inks terracotta / ivory / gold (+ one cool accent on rare cards) ---------- */
-  const GY = Math.round(AWH * 0.78)
-  /* the bear as an actor: one bear pixel (1.5 logo units) = 12 card units = 1.2cqw */
-  const ACTOR = 192,
-    ACTOR_H = (ACTOR * 21) / 24
-  const ink2 = (c) => (c.tier === 1 ? COOL : STAMP || HI)
-  function skyBG(seed) {
-    return (
-      `<defs><linearGradient id="skyg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${SKY}" stop-opacity="${SKY_K}"/><stop offset="1" stop-color="${SKY}" stop-opacity="0"/></linearGradient></defs>` +
-      `<rect width="${AWW}" height="${GY}" fill="url(#skyg)"/>${starfield(seed, 34, [0, 0, AWW, GY - 24])}`
+/* The Dipper as the scene draws it, fitted about (cx, cy) in a box w wide: a dot a star, larger the
+   brighter, and the pole star alone with rays */
+const BRIGHT = { h: 0.02, d: 0.027, e: 0.027, z: 0.027, g: 0.036, b: 0.046 }
+function compass(p, L, fill) {
+  let s = ''
+  const waist = L * 0.1
+  for (let q = 0; q < 16; q++) {
+    /* a point of the star, long or short by turns, or the waist between two points */
+    const point = q % 4 === 0 ? L : L * 0.5
+    s +=
+      (q ? 'L' : 'M') + pt(P(p[0], p[1], q % 2 ? waist : point, (q / 16) * TAU))
+  }
+  return `<path d="${s}Z" fill="${fill}"/>`
+}
+function dipperMark(cx, cy, w, ink, pole) {
+  const at = (k) => [cx + (UMI[k][0] - 0.5) * w, cy + (UMI[k][1] - 0.43) * w]
+  const reach = (k) => (k === 'a' ? 0.075 : BRIGHT[k] + 0.024) * w
+  let h = ''
+  for (const [a, b] of UMI_LINES) {
+    const p = at(a),
+      q = at(b)
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1])
+    const ux = (q[0] - p[0]) / len,
+      uy = (q[1] - p[1]) / len
+    h += line(
+      [p[0] + ux * reach(a), p[1] + uy * reach(a)],
+      [q[0] - ux * reach(b), q[1] - uy * reach(b)],
+      `stroke="${ink}" stroke-width="${Math.max(w * 0.009, HAIR)}"`
     )
   }
-  /* the floor: a warm ground gradient under the line; artWindow adds a faint mirrored reflection of the art on top of it */
-  const ground = () =>
-    `<defs><linearGradient id="flg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${FL0}" stop-opacity="${FL0_K}"/><stop offset="1" stop-color="${FL1}" stop-opacity="${FL1_K}"/></linearGradient></defs>` +
-    `<rect y="${GY}" width="${AWW}" height="${AWH - GY}" fill="url(#flg)"/><line x1="0" y1="${GY}" x2="${AWW}" y2="${GY}" stroke="${A_INK}" stroke-opacity="${LINE_K}" stroke-width="2"/>`
-  const reflection =
-    () => `<defs><clipPath id="flc"><rect y="${GY}" width="${AWW}" height="${AWH - GY}"/></clipPath>
-    <linearGradient id="rfg" gradientUnits="userSpaceOnUse" x1="0" y1="${GY}" x2="0" y2="${AWH}"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <mask id="rfm" maskUnits="userSpaceOnUse" x="0" y="${GY}" width="${AWW}" height="${AWH - GY}"><rect y="${GY}" width="${AWW}" height="${AWH - GY}" fill="url(#rfg)"/></mask>
-    <filter id="rbl" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="2.5"/></filter></defs>
-  <g clip-path="url(#flc)" mask="url(#rfm)" opacity=".15"><use href="#artsrc" xlink:href="#artsrc" transform="matrix(1 0 0 -1 0 ${2 * GY})" filter="url(#rbl)"/></g>`
+  for (const k of Object.keys(BRIGHT)) {
+    h += circle(at(k)[0], at(k)[1], BRIGHT[k] * w, `fill="${ink}"`)
+  }
+  return h + compass(at('a'), w * 0.17, pole)
+}
 
-  /* ---------- art: all draw in a 920 x 650 box (the window shows y 5..645) ---------- */
-  function artMosaic() {
-    /* the logo built from whole-unit tiles standing on the ground line: about 1,200 tiles at most, one tile = k calls */
-    const S = 26,
-      ox = Math.round((AWW - 24 * S) / 2),
-      oy = GY - 21 * S,
-      area = polyArea(BODY)
-    const req = Math.max(1, R.requests | 0),
-      target = Math.min(1200, req)
-    const u = Math.max(8, Math.round(S * Math.sqrt(area / target)))
-    const P = { t0: '', t1: '', t2: '', e: '', m: '', ink: '', all: '' }
-    const x0 = ox,
-      y0 = oy + 3 * S
-    for (let ay = y0; ay < oy + 21 * S; ay += u) {
-      for (let ax = x0; ax < ox + 24 * S; ax += u) {
-        const lx = (ax + u / 2 - ox) / S,
-          ly = (ay + u / 2 - oy) / S
-        if (!inPoly(lx, ly, BODY)) continue
-        const cell = `M${ax} ${ay}h${u}v${u}h-${u}z`
-        let k
-        if (R_INK.some((q) => inR(lx, ly, q))) k = 'ink'
-        else if (R_MUZ.some((q) => inR(lx, ly, q))) k = 'm'
-        else if (R_EAR.some((q) => inR(lx, ly, q))) k = 'e'
-        else k = 't' + (hash(ax * 7 + ':' + ay) % 3)
-        P[k] += cell
-        P.all += cell
-      }
+/* ---------- emblems: (data, S skin, o {uid}) -> svg, drawn about C ---------- */
+const EM = {}
+
+/* 总调用: the year as one unbroken groove; the groove swings as far as that day's calls */
+EM.groove = (d, S) => {
+  const { x: cx, y: cy, R } = C
+  const start = dayNo(d.siteOpened),
+    end = dayNo(d.year + '-12-31'),
+    n = Math.max(end - start + 1, 1)
+  const by = new Map(d.daily.map((x) => [dayNo(x.date) - start, x.requests]))
+  const max = d.daily.reduce((top, x) => Math.max(top, x.requests), 1)
+  const env = (i) => {
+    const v = by.get(i) || 0
+    return v ? 0.15 + 0.85 * (v / max) : 0
+  }
+  /* a turn a week, or as many weeks as keep the groove to sixteen turns */
+  const per = 7 * Math.max(1, Math.ceil(n / 7 / 16)),
+    turns = Math.max(n / per, 1)
+  const rIn = R * 0.27,
+    rOut = R - 26
+  const pitch = (rOut - rIn) / turns
+  const amp = Math.min(pitch * 0.42, 16)
+  const wide = weightFor(pitch, 30, 13)
+  /* nine points to a swing of the groove */
+  const STEP = per / (49 * 9)
+  const at = (t, a) =>
+    P(
+      cx,
+      cy,
+      rIn + (rOut - rIn) * (t / n) + a * amp * Math.sin((t * TAU * 49) / per),
+      (t / per) * TAU
+    )
+  let dpath = ''
+  for (let t = 0; t <= n + 1e-9; t += STEP) {
+    const u = t - 0.5,
+      i = Math.floor(u),
+      s = u - i,
+      e = s * s * (3 - 2 * s)
+    dpath += (dpath ? 'L' : 'M') + pt(at(t, env(i) * (1 - e) + env(i + 1) * e))
+  }
+  let h = circle(
+    cx,
+    cy,
+    R,
+    `fill="none" stroke="${S.ink}" stroke-width="${LINE}"`
+  )
+  h += `<path d="${dpath}" fill="none" stroke="${S.ink}" stroke-width="${wide}" stroke-linejoin="round" stroke-linecap="round"/>`
+  /* the groove's two ends */
+  for (const t of [0, n]) {
+    const p = at(t, 0)
+    h += circle(p[0], p[1], wide * 1.5, `fill="${S.ink}"`)
+  }
+  /* the label and the spindle hole */
+  h += circle(cx, cy, R * 0.17, `fill="${S.accent}"`)
+  h += circle(cx, cy, 10, `fill="${S.hole}"`)
+  return h
+}
+
+/* 主力模型: a hundred marks round a ring, one for each hundredth of the year's tokens. A model's
+   marks stand together, the main model's first, long and gold; the smaller the model the shorter. */
+EM.share = (d, S) => {
+  const { x: cx, y: cy, R } = C
+  const total =
+    Math.max(
+      d.tokens,
+      d.models.reduce((s, m) => s + m.tokens, 0)
+    ) || 1
+  const parts = d.models.map((m) => (m.tokens / total) * 100)
+  const marks = parts.map(Math.floor)
+  if (marks.length) marks[0] = clamp(Math.round(parts[0]), 1, 100)
+  let left = 100 - marks.reduce((s, v) => s + v, 0)
+  const order = parts
+    .map((p, k) => [p - Math.floor(p), k])
+    .slice(1)
+    .sort((a, b) => b[0] - a[0])
+  for (const [rest, k] of order) {
+    if (left <= 0 || rest < 0.5) break
+    marks[k]++
+    left--
+  }
+  const LEN = [0.42, 0.25, 0.18, 0.12]
+  let h = '',
+    j = 0
+  const mark = (len, col, wide) => {
+    const a = ((j + 0.5) / 100) * TAU
+    h += line(
+      P(cx, cy, R * (1 - len), a),
+      P(cx, cy, R, a),
+      `stroke="${col}" stroke-width="${wide}"`
+    )
+    j++
+  }
+  marks.forEach((count, k) => {
+    for (let q = 0; q < count && j < 100; q++) {
+      mark(LEN[Math.min(k, 3)], k ? S.ink : S.accent, k ? LINE : BOLD)
     }
-    return (
-      skyBG(101) +
-      ground() +
-      `<defs><pattern id="bv" x="${x0}" y="${y0}" width="${u}" height="${u}" patternUnits="userSpaceOnUse"><path d="M0 0H${u}V2H2V${u}H0Z" fill="#fff" fill-opacity=".16"/><path d="M${u} 0V${u}H0V${u - 2}H${u - 2}V0Z" fill="#000" fill-opacity=".24"/></pattern></defs>
-    <g shape-rendering="crispEdges"><path d="${P.t0}" fill="${MAIN}"/><path d="${P.t1}" fill="${MAIN}" fill-opacity=".86"/><path d="${P.t2}" fill="${MAIN}" fill-opacity=".93"/>
-    <path d="${P.e}" fill="${MAIN_L}"/><path d="${P.m}" fill="${MAIN_C}"/><path d="${P.ink}" fill="${MAIN_K}"/><path d="${P.all}" fill="url(#bv)"/></g>`
+  })
+  /* what the listed models leave: the models too small to list */
+  while (j < 100) mark(0.07, S.ink2, LINE)
+  h += circle(
+    cx,
+    cy,
+    R * 0.5,
+    `fill="none" stroke="${S.ink3}" stroke-width="${HAIR}"`
+  )
+  return h
+}
+
+/* 最忙的一天: a mark a day across the year, as tall as that day's calls; the busiest day is the one
+   gold mark. A long year stands several days to a mark, each as tall as its busiest. */
+EM.wave = (d, S) => {
+  const { x: cx, y: cy, R } = C
+  const start = dayNo(d.siteOpened),
+    end = dayNo(d.year + '-12-31'),
+    n = Math.max(end - start + 1, 1)
+  const per = Math.ceil(n / 76),
+    cols = Math.ceil(n / per)
+  const vals = Array.from({ length: cols }, () => 0)
+  for (const x of d.daily) {
+    const k = Math.floor((dayNo(x.date) - start) / per)
+    if (k >= 0 && k < cols) vals[k] = Math.max(vals[k], x.requests)
+  }
+  const max = Math.max(...vals, 1)
+  const mine = clamp(
+    Math.floor((dayNo(d.busiestDay.date) - start) / per),
+    0,
+    cols - 1
+  )
+  const pitch = Math.min((2 * R) / cols, 26)
+  const wide = weightFor(pitch, 15, 7.5)
+  const x0 = cx - ((cols - 1) * pitch) / 2
+  let h = ''
+  vals.forEach((v, k) => {
+    if (k === mine) return
+    const half = v ? 5 + (R * 0.86 - 5) * (v / max) : 0
+    h += line(
+      [x0 + k * pitch, cy - half],
+      [x0 + k * pitch, cy + half],
+      `stroke="${v ? S.ink : S.ink2}" stroke-width="${wide}" stroke-linecap="round"`
+    )
+  })
+  h += line(
+    [x0 + mine * pitch, cy - R],
+    [x0 + mine * pitch, cy + R],
+    `stroke="${S.accent}" stroke-width="${Math.max(wide, BOLD)}" stroke-linecap="round"`
+  )
+  return h
+}
+
+/* 夜猫指数: a 24-hour dial of the year's hours around a moon lit as far as the night's share */
+EM.moon = (d, S) => {
+  const { x: cx, y: cy, R } = C
+  const max = Math.max(...d.hours, 1)
+  let h = circle(
+    cx,
+    cy,
+    R,
+    `fill="none" stroke="${S.ink}" stroke-width="${LINE}"`
+  )
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * TAU,
+      six = k % 6 === 0
+    h += line(
+      P(cx, cy, R - (six ? 34 : 18), a),
+      P(cx, cy, R, a),
+      `stroke="${S.ink}" stroke-width="${six ? BOLD : HAIR}"`
     )
   }
-  function artOrbit(c, bare) {
-    const cx = 330,
-      cy = GY - 186,
-      rot = -10,
-      rad = (rot * Math.PI) / 180,
-      cool = c.tier === 1
-    const col = (fam) =>
-      ({ claude: MAIN, gpt: A_ALT, image: HI, gemini: cool ? COOL : A_ALT })[
-        fam
-      ] || A_ALT
-    const others = (R.models || [])
-      .filter((x) => x.name !== main.name)
-      .sort((a, b) => b.tokens - a.tokens)
-      .slice(0, 15)
-    const chip = chipBox[1]
-    let s =
-      skyBG(hash(main.name)) +
-      `<defs><radialGradient id="og" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${HI}" stop-opacity=".2"/><stop offset="1" stop-color="${HI}" stop-opacity="0"/></radialGradient>
-    <radialGradient id="ob" cx=".38" cy=".34" r=".7"><stop offset="0" stop-color="${A_PAPER}"/><stop offset=".4" stop-color="${HI_L}"/><stop offset="1" stop-color="${HI}"/></radialGradient>
-    <clipPath id="ringBack"><rect x="0" y="0" width="${AWW}" height="${cy}"/></clipPath><clipPath id="ringFront"><rect x="0" y="${cy}" width="${AWW}" height="${AWH - cy}"/></clipPath></defs>`
-    s += `<circle cx="${cx}" cy="${cy}" r="220" fill="url(#og)"/>`
-    const RX = [165, 255, 345, 435, 525]
-    RX.forEach((rx) => {
-      s += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${f(rx * 0.3)}" transform="rotate(${rot} ${cx} ${cy})" fill="none" stroke="${A_INK}" stroke-opacity="${RING_K}" stroke-width="2"/>`
-    })
-    const mainT = Math.max(main.tokens || 0, 1),
-      labels = [],
-      sats = []
-    others.forEach((mo, j) => {
-      const rx = RX[Math.min(4, Math.floor(j / 3))],
-        ry = rx * 0.3,
-        r = Math.max(14, 56 * Math.sqrt(Math.max(mo.tokens, 0) / mainT))
-      let th = ((hash(mo.name) % 360) * Math.PI) / 180,
-        x = 0,
-        y = 0
-      for (let tries = 0; tries < 12; tries++) {
-        const ex = rx * Math.cos(th),
-          ey = ry * Math.sin(th)
-        x = cx + ex * Math.cos(rad) - ey * Math.sin(rad)
-        y = cy + ex * Math.sin(rad) + ey * Math.cos(rad)
-        const inWin = x > 40 + r && x < 880 - r && y > 30 + r && y < GY - 4 - r
-        const onChip =
-          chip &&
-          x + r > chip[0] - 10 &&
-          x - r < chip[0] + chip[2] + 10 &&
-          y + r > chip[1] - 10 &&
-          y - r < chip[1] + chip[3] + 10
-        if (inWin && !onChip) {
-          break
-        }
-        th += Math.PI / 6
-      }
-      const k = col(mo.family)
-      s += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r * 2.1)}" fill="${k}" fill-opacity=".12"/><circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${k}" fill-opacity=".92"/>`
-      sats.push({ x, y, r })
-      if (j < 2) {
-        labels.push({ x, y, r, name: prettyModel(mo.name) })
-      }
-    })
-    /* the main planet with a terracotta ring: back half, planet, front half */
-    const ring = `<ellipse cx="${cx}" cy="${cy}" rx="150" ry="34" transform="rotate(-16 ${cx} ${cy})" fill="none" stroke="${MAIN}" stroke-width="9" stroke-opacity=".9"/>`
-    s += `<g clip-path="url(#ringBack)">${ring}</g><circle cx="${cx}" cy="${cy}" r="86" fill="url(#ob)"/><g clip-path="url(#ringFront)">${ring}</g>`
-    s += ground()
-    /* label the two largest satellites only where the label box clears the planet and its ring, the chip, every satellite and the other label; otherwise drop it */
-    if (!bare) {
-      const taken = [[cx - 162, cy - 92, 324, 184]]
-      if (chip) {
-        taken.push([chip[0] - 12, chip[1] - 12, chip[2] + 24, chip[3] + 24])
-      }
-      const hit = (a, b) =>
-        a[0] < b[0] + b[2] &&
-        b[0] < a[0] + a[2] &&
-        a[1] < b[1] + b[3] &&
-        b[1] < a[1] + a[3]
-      labels.forEach((L) => {
-        const w = measure(L.name, 35, 500, NUM, 0) * 1.08,
-          g = L.r + 12
-        const d = g * 0.75,
-          cands = [
-            [L.x + g, L.y - 18],
-            [L.x - g - w, L.y - 18],
-            [L.x - w / 2, L.y - g - 36],
-            [L.x - w / 2, L.y + g],
-            [L.x + d, L.y - d - 36],
-            [L.x + d, L.y + d],
-            [L.x - d - w, L.y - d - 36],
-            [L.x - d - w, L.y + d],
-          ]
-        for (const [bx, by] of cands) {
-          const box = [bx - 4, by - 4, w + 8, 44]
-          if (bx < 24 || bx + w > 896 || by < 20 || by + 40 > GY - 6) {
-            continue
-          }
-          if (taken.some((q) => hit(box, q))) {
-            continue
-          }
-          if (
-            sats.some((q) =>
-              hit(box, [q.x - q.r - 4, q.y - q.r - 4, 2 * q.r + 8, 2 * q.r + 8])
-            )
-          ) {
-            continue
-          }
-          taken.push(box)
-          s += t(bx, by + 28, L.name, { size: 35, w: 500, fam: NUM, op: 0.85 })
-          break
-        }
-      })
-    }
-    return s
-  }
-  function artRidge(c, bare) {
-    const n = days.length
-    if (!n) {
-      return skyBG(77) + ground()
-    }
-    let xr = 880
-    const X = (i) => 40 + (xr - 40) * (n === 1 ? 0.5 : i / (n - 1))
-    const avg = (arr, i, k) => {
-      let s = 0,
-        c2 = 0
-      for (let j = i - k; j <= i + k; j++) {
-        if (j >= 0 && j < arr.length) {
-          s += arr[j]
-          c2++
-        }
-      }
-      return s / c2
-    }
-    const req = days.map((d) => d.requests)
-    const ridge = (hgt, k) => {
-      const v = k ? req.map((_, i) => avg(req, i, k)) : req
-      const mx = Math.max(1, ...v)
-      return { Y: (x) => GY - hgt * Math.pow(Math.max(x, 0) / mx, 0.6), v }
-    }
-    const back = ridge(200, 4),
-      mid = ridge(230, 2),
-      front = ridge(260, 0)
-    /* the bear stands on flat ground clear of every ridge and of the flag, preferring the stretch near the 12月 label.
-     When the series has no stretch that wide, the ridges end earlier and the bear stands on the flat ground after them. */
-    const pi = Math.max(
-      0,
-      days.findIndex((d) => d.date === R.busiestDay.date)
+  /* the hours the share counts, 0 to 5 o'clock: a second line inside the ring */
+  h += `<path d="${arc(cx, cy, R - 16, 0, (5 / 24) * TAU)}" fill="none" stroke="${S.ink}" stroke-width="${LINE}"/>`
+  const r0 = R * 0.52,
+    span = R * 0.32
+  d.hours.forEach((v, k) => {
+    const a = ((k + 0.5) / 24) * TAU
+    h += line(
+      P(cx, cy, r0, a),
+      P(cx, cy, r0 + 6 + span * (v / max), a),
+      `stroke="${S.ink}" stroke-width="${BOLD}"`
     )
-    const hAt = (x) => {
-      const u = n === 1 ? 0 : ((x - 40) / (xr - 40)) * (n - 1)
-      if (u < 0 || u > n - 1) {
-        return 0
-      }
-      const i0 = Math.floor(u),
-        i1 = Math.min(n - 1, i0 + 1),
-        k = u - i0
-      return Math.max(
-        ...[back, mid, front].map(
-          (r) => GY - (r.Y(r.v[i0]) * (1 - k) + r.Y(r.v[i1]) * k)
-        )
-      )
-    }
-    const dec = days.findIndex((d) => d.date.slice(5) === '12-01'),
-      decX = dec >= 0 ? X(dec) : AWW / 2
-    let best = null
-    for (let bx = ACTOR / 2 + 20; bx <= AWW - ACTOR / 2 - 20; bx += 4) {
-      if (Math.abs(bx - X(pi)) < ACTOR / 2 + 70) {
-        continue
-      }
-      let hm = 0
-      for (let x = bx - ACTOR / 2 + 4; x <= bx + ACTOR / 2 - 4; x += 4) {
-        hm = Math.max(hm, hAt(x))
-      }
-      const score = hm + Math.abs(bx - decX) * 0.02
-      if (!best || score < best.score) {
-        best = { bx, hm, score }
-      }
-    }
-    let bearX = best ? best.bx : 760
-    if (!best || best.hm > 24) {
-      xr = AWW - 40 - ACTOR - 40
-      bearX = xr + 20 + ACTOR / 2
-    }
-    const area = (r) =>
-      `M${f(X(0))} ${GY}` +
-      r.v.map((v, i) => `L${f(X(i))} ${f(r.Y(v))}`).join('') +
-      `L${f(X(n - 1))} ${GY}Z`
-    const line = (r) =>
-      r.v.map((v, i) => `${i ? 'L' : 'M'}${f(X(i))} ${f(r.Y(v))}`).join('')
-    const px = X(pi),
-      py = front.Y(req[pi] || 0)
-    const ch = chipBox[2]
-    let s =
-      skyBG(77) +
-      (px > 300 ? moon('rmoon', 92, 104, 32) : moon('rmoon', 470, 104, 32)) +
-      `<defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${MAIN}"/><stop offset="1" stop-color="${MAIN}" stop-opacity=".55"/></linearGradient>
-    <clipPath id="snow"><rect x="0" y="0" width="${AWW}" height="${f(py + 30)}"/></clipPath></defs>`
-    s += `<path d="${area(back)}" fill="${MAIN}" fill-opacity=".25"/><path d="${area(mid)}" fill="${MAIN}" fill-opacity=".5"/>`
-    s += `<path d="${area(front)}" fill="url(#rg)"/><path d="${area(front)}" fill="${A_PAPER}" fill-opacity=".92" clip-path="url(#snow)"/>`
-    s += `<path d="${line(front)}" fill="none" stroke="${A_PAPER}" stroke-opacity=".5" stroke-width="2.5" stroke-linejoin="round"/>`
-    s += ground()
-    let lastRight = -1e9
-    if (!bare) {
-      days.forEach((d, i) => {
-        if (d.date.slice(8) !== '01') return
-        const x = X(i),
-          lab = `${+d.date.slice(5, 7)}月`,
-          w = measure(lab, 36, 500, ZH)
-        if (x - w / 2 < 16 || x + w / 2 > 904 || x - w / 2 < lastRight + 24) {
-          return
-        }
-        lastRight = x + w / 2
-        s +=
-          `<line x1="${f(x)}" y1="${GY}" x2="${f(x)}" y2="${GY + 12}" stroke="${A_INK}" stroke-opacity=".5" stroke-width="2"/>` +
-          t(x, GY + 56, lab, { size: 36, w: 500, op: 0.85, anchor: 'middle' })
-      })
-    }
-    /* the flag on the peak, kept clear of the rank chip (top right) */
-    const top = py - 100,
-      fx = ch && px + 72 > ch[0] - 10 && top < ch[1] + ch[3] + 10 ? -1 : 1
-    s += `<line x1="${f(px)}" y1="${f(py)}" x2="${f(px)}" y2="${f(top)}" stroke="${A_INK}" stroke-width="4"/><path d="M${f(px)} ${f(top)}h${72 * fx}l${-14 * fx} 20l${14 * fx} 20h${-72 * fx}z" fill="${HI}" stroke="${A_PAPER}" stroke-opacity=".6" stroke-width="2"/>`
-    if (!bare) {
-      const lab = R.busiestDay.date.slice(5).replace('-', '·'),
-        lw = measure(lab, 40, 700, NUM, 0) * 1.05
-      const hitChip = (x, y) =>
-        ch &&
-        x + lw / 2 > ch[0] - 12 &&
-        x - lw / 2 < ch[0] + ch[2] + 12 &&
-        y > ch[1] - 12 &&
-        y - 34 < ch[1] + ch[3] + 12
-      const cands = [
-        [px + 36 * fx, top - 18],
-        [px - 40 * fx, top - 18],
-        [px + 120 * fx, top + 34],
-        [px - 90 * fx, top + 34],
-      ]
-      for (const [x0, y] of cands) {
-        const x = Math.min(Math.max(x0, 20 + lw / 2), 900 - lw / 2)
-        if (y - 34 < 16 || hitChip(x, y)) {
-          continue
-        }
-        s += t(x, y, lab, { size: 40, w: 700, fam: NUM, anchor: 'middle' })
-        break
-      }
-    }
-    s += bearOn(bearX, GY, ACTOR)
-    return s
+  })
+  const m = R * 0.42,
+    share = clamp(d.nightShare, 0.02, 1)
+  const rx = m * Math.abs(1 - 2 * share)
+  h +=
+    share >= 0.999
+      ? circle(cx, cy, m, `fill="${S.accent}"`)
+      : `<path d="M${f(cx)} ${f(cy - m)}A${f(m)} ${f(m)} 0 0 1 ${f(cx)} ${f(cy + m)}A${f(rx)} ${f(m)} 0 0 ${share < 0.5 ? 0 : 1} ${f(cx)} ${f(cy - m)}Z" fill="${S.accent}"/>`
+  h += circle(cx, cy, m, `fill="none" stroke="${S.ink}" stroke-width="${LINE}"`)
+  return h
+}
+
+/* 全年省下: the official price as a coin, what was paid as the hole punched in it */
+EM.saved = (d, S, o) => {
+  const { x: cx, y: cy, R } = C
+  const m = d.money
+  const ratio = clamp(m.spentCny / Math.max(m.officialCny, 0.01), 0.004, 0.92)
+  const body = R - 32
+  const r = body * Math.sqrt(ratio)
+  const [sx, sy] = P(cx, cy, Math.max(body - r - 36, 0), 42 * DEG)
+  const id = 'sv' + o.uid
+  const round = (x, y, q) =>
+    `M${f(x - q)} ${f(y)}a${f(q)} ${f(q)} 0 1 0 ${f(q * 2)} 0a${f(q)} ${f(q)} 0 1 0 ${f(-q * 2)} 0Z`
+  const coin = round(cx, cy, body) + round(sx, sy, r)
+  /* the reeded edge */
+  let h = ''
+  for (let k = 0; k < 120; k++) {
+    const a = (k / 120) * TAU
+    h += line(
+      P(cx, cy, R - 20, a),
+      P(cx, cy, R, a),
+      `stroke="${S.accent}" stroke-width="${BOLD}"`
+    )
   }
-  function artDial(c, bare) {
-    const cx = 460,
-      cy = 236,
-      r0 = 96,
-      r1 = 200,
-      rw = 212,
-      hours = R.hours || Array.from({ length: 24 }, () => 0),
-      max = Math.max(1, ...hours)
-    const night = c.tier === 1 ? COOL : A_ALT
-    const A = (h) => (h / 24) * Math.PI * 2 - Math.PI / 2,
-      P = (a, r) => `${f(cx + Math.cos(a) * r)} ${f(cy + Math.sin(a) * r)}`
-    let s =
-      skyBG(55) +
-      `<defs><radialGradient id="dg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${HI}" stop-opacity=".14"/><stop offset="1" stop-color="${HI}" stop-opacity="0"/></radialGradient>
-    <linearGradient id="pk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${HI_L}"/><stop offset="1" stop-color="${HI}"/></linearGradient></defs>
-    <circle cx="${cx}" cy="${cy}" r="260" fill="url(#dg)"/>` +
-      ground()
-    s += `<path d="M${cx} ${cy}L${P(A(0), rw)}A${rw} ${rw} 0 0 1 ${P(A(5), rw)}Z" fill="${SHADE}" fill-opacity="${f(0.3 * SHADE_K)}"/>`
-    s += `<circle cx="${cx}" cy="${cy}" r="${rw}" fill="none" stroke="${A_INK}" stroke-opacity="${f(RING_K * 1.2)}" stroke-width="2"/>`
-    for (let h = 0; h < 24; h++) {
-      const a = A(h),
-        L2 = h % 6 === 0 ? 18 : 9
-      s += `<line x1="${f(cx + Math.cos(a) * rw)}" y1="${f(cy + Math.sin(a) * rw)}" x2="${f(cx + Math.cos(a) * (rw + L2))}" y2="${f(cy + Math.sin(a) * (rw + L2))}" stroke="${A_INK}" stroke-opacity="${h % 6 === 0 ? 0.55 : 0.3}" stroke-width="2"/>`
+  h += `<path fill-rule="evenodd" d="${coin}" fill="${S.accent}"/>`
+  /* the face is turned on a lathe: fine rings about its centre */
+  let rings = ''
+  for (let q = 22; q < body - 10; q += 16) {
+    rings += circle(cx, cy, q, '')
+  }
+  h += `<clipPath id="${id}"><path clip-rule="evenodd" d="${coin}"/></clipPath>`
+  h += `<g clip-path="url(#${id})" fill="none" stroke="${S.turn}" stroke-width="${HAIR}">${rings}</g>`
+  h += circle(sx, sy, r, `fill="none" stroke="${S.ink}" stroke-width="${LINE}"`)
+  return h
+}
+
+/* 年度排名: a dot an account, the first place alone at the top and each row one wider; the
+   account's own dot is the gold one. A large site stands several accounts to a dot. */
+EM.rank = (d, S) => {
+  const { x: cx, y: cy, R } = C
+  const of = Math.max(d.ranks.tokens.of, 1),
+    place = clamp(d.ranks.tokens.place, 1, of)
+  /* 35 rows hold 630 dots */
+  const unit = Math.ceil(of / 630)
+  const dots = Math.ceil(of / unit),
+    mine = Math.ceil(place / unit) - 1
+  let rows = 1
+  while ((rows * (rows + 1)) / 2 < dots) rows++
+  const pitch = Math.min(116, (2 * R - 36) / Math.max(rows - 1, 1))
+  const rise = pitch * 0.866
+  const top = cy - ((rows - 1) * rise) / 2
+  const r = Math.max(pitch * 0.3, 2.5)
+  let h = '',
+    own = '',
+    k = 0
+  for (let row = 0; row < rows; row++) {
+    /* the last row may be short: it stands in the middle */
+    const held = Math.min(row + 1, dots - k)
+    for (let col = 0; col < held; col++, k++) {
+      const x = cx + (col - (held - 1) / 2) * pitch,
+        y = top + row * rise
+      if (k === mine) {
+        const big = Math.max(pitch * 0.44, 13)
+        own =
+          circle(x, y, big + 7, `fill="${S.hole}"`) +
+          circle(x, y, big, `fill="${S.accent}"`)
+      } else {
+        h += circle(x, y, r, `fill="${S.ink}"`)
+      }
     }
-    hours.forEach((v, i) => {
-      const a0 = A(i) + 0.025,
-        a1 = A(i + 1) - 0.025,
-        rr = r0 + (r1 - r0) * Math.sqrt(Math.max(v, 0) / max)
-      const nt = i < 5,
-        peak = i === R.peakHour
-      const barFill = (pk, n) => {
-        if (pk) return 'url(#pk)'
-        return n ? night : MAIN
+  }
+  return h + own
+}
+
+/* 年度称号: the Little Dipper on a dial about the pole */
+EM.ursa = (d, S) => {
+  const { x: cx, y: cy, R } = C
+  const rim = R - 16
+  let h = ''
+  for (const q of [0.3, 0.55, 0.8]) {
+    h += circle(
+      cx,
+      cy,
+      rim * q,
+      `fill="none" stroke="${S.ink3}" stroke-width="${HAIR}"`
+    )
+  }
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * TAU
+    h += line(
+      P(cx, cy, rim * 0.3, a),
+      P(cx, cy, rim, a),
+      `stroke="${S.ink3}" stroke-width="${HAIR}"`
+    )
+  }
+  h += circle(cx, cy, R, `fill="none" stroke="${S.ink}" stroke-width="${LINE}"`)
+  h += circle(
+    cx,
+    cy,
+    rim,
+    `fill="none" stroke="${S.ink}" stroke-width="${HAIR}"`
+  )
+  for (let t = 0; t < 72; t++) {
+    const a = (t / 72) * TAU,
+      hour = t % 6 === 0
+    h += line(
+      P(cx, cy, rim - (hour ? 26 : 12), a),
+      P(cx, cy, rim, a),
+      `stroke="${S.ink}" stroke-width="${hour ? LINE : HAIR}"`
+    )
+  }
+  return h + dipperMark(cx, cy + 6, R * 1.02, S.ink, S.ink)
+}
+
+/* ---------- the plate itself ---------- */
+/* u keeps the ids apart where several plates share one picture (the poster) */
+function defs(S, u) {
+  return `<defs>
+<linearGradient id="pl${u}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="${H}"><stop offset="0" stop-color="${S.plate[0]}"/><stop offset="1" stop-color="${S.plate[1]}"/></linearGradient>
+<linearGradient id="sheen${u}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0" gradientTransform="rotate(14 540 720)"><stop offset="0" stop-color="#000" stop-opacity=".2"/><stop offset=".16" stop-color="#fff" stop-opacity="0"/><stop offset=".22" stop-color="#fff" stop-opacity="0"/><stop offset=".36" stop-color="#fff" stop-opacity="${S.sheen}"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".26"/></linearGradient>
+<radialGradient id="vig${u}" gradientUnits="userSpaceOnUse" cx="460" cy="600" r="1000"><stop offset=".45" stop-color="${S.vig[0]}" stop-opacity="0"/><stop offset="1" stop-color="${S.vig[0]}" stop-opacity="${S.vig[1]}"/></radialGradient>
+<linearGradient id="foil" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1080" y2="560"><stop offset="0" stop-color="#94702E"/><stop offset=".24" stop-color="#C29B4D"/><stop offset=".44" stop-color="#E6CB88"/><stop offset=".5" stop-color="#F4E4B0"/><stop offset=".57" stop-color="#DEBF76"/><stop offset=".8" stop-color="#B58D43"/><stop offset="1" stop-color="#8C692A"/></linearGradient>
+<linearGradient id="sink${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".8"/><stop offset=".5" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="${S.edge[0]}"/></linearGradient>
+<filter id="bl${u}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.014 0.85" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  2.4 0 0 0 -1.2"/></filter>
+<filter id="bd${u}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.018 1.05" numOctaves="2" seed="19"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.4 0 0 0 -1.2"/></filter>
+<filter id="gr${u}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .06 0"/></filter>
+<filter id="eng${u}" x="-3%" y="-3%" width="106%" height="106%"><feOffset in="SourceAlpha" dx="-1.8" dy="-2.2" result="a"/><feFlood flood-color="${S.shade[0]}" flood-opacity="${S.shade[1]}"/><feComposite in2="a" operator="in" result="sh"/><feOffset in="SourceAlpha" dx="1.6" dy="2" result="b"/><feFlood flood-color="${S.lip[0]}" flood-opacity="${S.lip[1]}"/><feComposite in2="b" operator="in" result="hl"/><feMerge><feMergeNode in="sh"/><feMergeNode in="hl"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="cut${u}" x="-3%" y="-3%" width="106%" height="106%"><feOffset in="SourceAlpha" dx="-1.2" dy="-1.5" result="a"/><feFlood flood-color="${S.shade[0]}" flood-opacity="${S.shade[1]}"/><feComposite in2="a" operator="in" result="sh"/><feOffset in="SourceAlpha" dx="1.2" dy="1.5" result="b"/><feFlood flood-color="${S.lip[0]}" flood-opacity="${S.lip[1]}"/><feComposite in2="b" operator="in" result="hl"/><feMerge><feMergeNode in="sh"/><feMergeNode in="hl"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>`
+}
+function plate(S, u) {
+  let h = `<rect width="${W}" height="${H}" fill="url(#pl${u})"/>`
+  h += `<rect width="${W}" height="${H}" filter="url(#bl${u})" opacity="${S.brush[0]}"/><rect width="${W}" height="${H}" filter="url(#bd${u})" opacity="${S.brush[1]}"/>`
+  h += `<rect width="${W}" height="${H}" fill="url(#vig${u})"/><rect width="${W}" height="${H}" fill="url(#sheen${u})"/><rect width="${W}" height="${H}" filter="url(#gr${u})"/>`
+  /* the plate's chamfer, lit from the top left */
+  h += `<path d="M2.5 ${H}V2.5H${W}" fill="none" stroke="#fff" stroke-opacity="${S.edge[0]}" stroke-width="5"/><path d="M${W - 2.5} 0V${H - 2.5}H0" fill="none" stroke="#000" stroke-opacity="${S.edge[1]}" stroke-width="5"/>`
+  /* four countersunk holes */
+  for (const [x, y] of [
+    [56, 56],
+    [W - 56, 56],
+    [56, H - 56],
+    [W - 56, H - 56],
+  ]) {
+    h +=
+      circle(x, y, 21, `fill="url(#sink${u})"`) +
+      circle(x, y, 11, `fill="${S.hole}"`)
+  }
+  return h
+}
+const text = (x, y, s, family, weight, size, fill, more) =>
+  `<text x="${f(x)}" y="${f(y)}" font-family="${family}" font-weight="${weight}" font-size="${size}" fill="${fill}" ${more || ''}>${esc(s)}</text>`
+/* one picture: the card faces go in once, however many plates it holds */
+const picture = (w, h, body) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${FONT_CSS ? `<style>${FONT_CSS}</style>` : ''}${body}</svg>`
+
+/* a model's name too long for one line: its two halves, broken after the hyphen nearest the middle */
+function halves(name) {
+  let best = null
+  for (let i = 1; i < name.length - 1; i++) {
+    if (name[i - 1] !== '-') continue
+    const worst = Math.max(i, name.length - i)
+    if (!best || worst < best.worst) {
+      best = { worst, lines: [name.slice(0, i), name.slice(i)] }
+    }
+  }
+  return best && best.lines
+}
+
+/** The card builders for one report: plain data in, SVG strings out */
+export function createBuilders(R) {
+  const year = R.year || 2026
+  const models = [...(R.models || [])].sort((a, b) => b.tokens - a.tokens)
+  const main = R.mainModel || models[0] || { name: '—', tokens: 0, days: 0 }
+  if (!models.length) models.push(main)
+  const m = R.money || { spentCny: 0, officialCny: 0, savedCny: 0 }
+  const savedRatio = m.officialCny > 0 ? m.savedCny / m.officialCny : 0
+  const rk = R.ranks
+  /* the place among every account that called this year; a report without it gives the place among the active ones */
+  const all = R.ranksAll && R.ranksAll.tokens
+  const place = all || rk.tokens
+  const busiest = R.busiestDay
+  const busy = new Date(busiest.date + 'T00:00:00Z')
+  /* what the emblems read */
+  const d = {
+    year,
+    siteOpened: R.siteOpened || R.since,
+    daily: R.daily || [],
+    hours: Array.from({ length: 24 }, (_, k) => (R.hours && R.hours[k]) || 0),
+    peakHour: R.peakHour || 0,
+    nightShare: R.nightShare || 0,
+    busiestDay: busiest,
+    models,
+    tokens: R.tokens || 0,
+    money: m,
+    ranks: { tokens: place },
+  }
+  const title = R.title && R.title.id
+  const titleLine =
+    {
+      sprinter: `最忙那天冲了 ${nf.format(busiest.requests)} 次`,
+      nightShift: `${pct(R.nightShare)} 的调用在凌晨`,
+      weekend: `${pct(R.weekendShare)} 的调用在周末`,
+      taster: `用过 ${rk.models.value} 个模型`,
+      regular: `连续 ${R.streak} 天没断`,
+    }[title] || '这一年，小熊记得你'
+
+  const CARDS = [
+    {
+      name: '总调用',
+      emblem: 'groove',
+      hero: nf.format(R.requests),
+      unit: '次',
+      sub: `${big(R.tokens)} Token`,
+    },
+    {
+      name: '主力模型',
+      emblem: 'share',
+      hero: String(main.name),
+      model: true,
+      sub: `全年 ${pct(main.tokens / Math.max(R.tokens, 1))} 的 Token`,
+    },
+    {
+      name: '最忙的一天',
+      emblem: 'wave',
+      hero: nf.format(busiest.requests),
+      unit: '次',
+      sub: `${busy.getUTCMonth() + 1} 月 ${busy.getUTCDate()} 日 ${WEEK[busy.getUTCDay()]}`,
+    },
+    {
+      name: '夜猫指数',
+      emblem: 'moon',
+      hero: pct(R.nightShare),
+      unit: '在凌晨',
+      sub: `全天最忙 ${d.peakHour} 点`,
+    },
+    {
+      name: '全年省下',
+      /* the saving is worked out from the official prices, not billed */
+      note: '估算',
+      emblem: 'saved',
+      hero: yuan(m.savedCny),
+      pre: '¥',
+      sub: `比官方价省 ${pctBelow(savedRatio)}`,
+    },
+    {
+      name: '年度排名',
+      emblem: 'rank',
+      hero: String(place.place),
+      pre: '第',
+      unit: '名',
+      sub: `Token 用量，共 ${place.of} 位${all ? '' : '活跃'}用户`,
+    },
+    {
+      name: '年度称号',
+      emblem: 'ursa',
+      hero: (R.title && R.title.name) || '小熊伙伴',
+      zh: true,
+      sub: titleLine,
+      gold: true,
+    },
+  ].map((c) => ({ ...c, tier: c.gold ? 2 : 0, legend: !!c.gold }))
+  const LEG = 6
+  /* a card read out: its numbers are pixels of an image, so they are also this text */
+  const cardText = (i) => {
+    const c = CARDS[i]
+    const hero =
+      c.pre === '¥'
+        ? '¥' + c.hero
+        : [c.pre, c.hero, c.unit].filter(Boolean).join(' ')
+    return [c.note ? `${c.name}（${c.note}）` : c.name, hero, c.sub].join('，')
+  }
+  /* reveal order: the six dark plates as numbered, the gold one last */
+  const ORDER = [0, 1, 2, 3, 4, 5, LEG]
+
+  /* the hallmark, at the headline's foot in the corner of the square a crop keeps */
+  const bx = W - M - 96,
+    by = ROW.hero - 72
+  const room = bx - M - 44
+  /* the headline of card c */
+  function headline(c, S) {
+    const paint = `fill="${S.text}"`
+    if (c.model) {
+      /* a model's name in the numerals' face, as its id writes it: one line, or two where that sets it larger */
+      const sized = (s, top) => {
+        let size = top
+        while (size > 44 && width(s, NUM, NUM_W, size, 0) > room) size -= 4
+        return size
       }
-      const barOpacity = (pk, n) => {
-        if (pk) return 1
-        return n ? 0.8 : 0.6
+      let lines = [c.hero],
+        size = sized(c.hero, 188)
+      const two = halves(c.hero)
+      if (two) {
+        const longer = two[0].length > two[1].length ? two[0] : two[1]
+        const twoSize = sized(longer, 92)
+        if (twoSize > size) {
+          lines = two
+          size = twoSize
+        }
       }
-      s += `<path d="M${P(a0, r0)}L${P(a0, rr)}A${f(rr)} ${f(rr)} 0 0 1 ${P(a1, rr)}L${P(a1, r0)}A${r0} ${r0} 0 0 0 ${P(a0, r0)}Z" fill="${barFill(peak, nt)}" fill-opacity="${barOpacity(peak, nt)}"/>`
-    })
-    s += moon('dmoon', cx, cy, 34)
-    /* hour labels sit inside the ring, between the moon and the bars, so the chip never crowds them */
-    if (!bare) {
-      ;[
-        [0, '0'],
-        [6, '6'],
-        [12, '12'],
-        [18, '18'],
-      ].forEach(([h, lab]) => {
-        const a = A(h)
-        s += t(cx + Math.cos(a) * 66, cy + Math.sin(a) * 66 + 13, lab, {
-          size: 36,
-          w: 600,
-          fam: NUM,
-          op: 0.85,
-          anchor: 'middle',
+      return lines
+        .map((s, k) => {
+          const shown = fitted(s, NUM, NUM_W, size, 0, room)
+          const y = ROW.hero - (lines.length - 1 - k) * size * 1.08
+          return `<text x="${f(M - bearing(shown, NUM, NUM_W, size))}" y="${f(y)}" font-family="${NUM}" font-weight="${NUM_W}" font-size="${size}" ${paint}>${esc(shown)}</text>`
         })
-      })
+        .join('')
     }
-    return s
+    const fam = c.zh ? ZH : NUM,
+      wt = c.zh ? 900 : NUM_W,
+      track = c.zh ? 8 : -3
+    const sign = c.pre === '¥'
+    const small = `font-family="${ZH}" font-weight="700" font-size="${SIZE.unit}"`
+    const extra =
+      (c.unit ? width(c.unit, ZH, 700, SIZE.unit, 2) + 16 : 0) +
+      (c.pre && !sign ? width(c.pre, ZH, 700, SIZE.unit, 0) + 14 : 0)
+    /* the yuan sign stands at three fifths of the figures, its top level with theirs */
+    const signW = (size) =>
+      sign ? width('¥', NUM, NUM_W, size * 0.6, 0) + size * 0.03 : 0
+    let size = c.zh ? SIZE.zh : SIZE.hero
+    while (
+      size > 90 &&
+      width(c.hero, fam, wt, size, track) * 1.03 + extra + signW(size) > room
+    ) {
+      size -= 4
+    }
+    const big = `font-family="${fam}" font-weight="${wt}" font-size="${size}" letter-spacing="${track}"`
+    let lead = bearing(c.hero, fam, wt, size)
+    let t = ''
+    if (sign) {
+      const lift = f(size * 0.75 * 0.4)
+      lead = bearing('¥', NUM, NUM_W, size * 0.6)
+      t += `<tspan font-family="${NUM}" font-weight="${NUM_W}" font-size="${f(size * 0.6)}" dy="-${lift}">¥</tspan><tspan dx="${f(size * 0.03)}" dy="${lift}" ${big}>${esc(c.hero)}</tspan>`
+    } else if (c.pre) {
+      lead = bearing(c.pre, ZH, 700, SIZE.unit)
+      t += `<tspan ${small}>${esc(c.pre)}</tspan><tspan dx="14" ${big}>${esc(c.hero)}</tspan>`
+    } else {
+      t += `<tspan ${big}>${esc(c.hero)}</tspan>`
+    }
+    if (c.unit) {
+      t += `<tspan dx="16" ${small} letter-spacing="2">${esc(c.unit)}</tspan>`
+    }
+    return `<text x="${f(M - lead)}" y="${ROW.hero}" ${paint}>${t}</text>`
   }
-  function artJar(c, bare) {
-    /* a pixel honey jar filled to the saved share, the bear beside it, and the discount in a round stamp */
-    const g = 22,
-      rows = 12,
-      jx = 400,
-      jy = GY - (rows + 3) * g
-    const fill = Math.max(
-      savedRatio > 0 ? 1 : 0,
-      Math.round(rows * Math.min(1, savedRatio))
-    )
-    const px = (cx, cy, col, op) =>
-      `<rect x="${jx + cx * g}" y="${jy + cy * g}" width="${g}" height="${g}" fill="${col}"${op != null ? ` fill-opacity="${op}"` : ''}/>`
-    let s = skyBG(31) + ground()
-    s += `<g shape-rendering="crispEdges">`
-    for (let x = 1; x <= 7; x++) {
-      s += px(x, 0, MAIN)
-      s += px(x, 1, MAIN, 0.7)
-    }
-    for (let x = 2; x <= 6; x++) {
-      s += px(x, 2, A_INK, 0.14)
-    }
-    for (let r = 0; r < rows; r++) {
-      const y = 3 + r,
-        from = r === 0 || r === rows - 1 ? 1 : 0,
-        to = r === 0 || r === rows - 1 ? 7 : 8
-      const honey = r >= rows - fill,
-        topHoney = r === rows - fill
-      for (let x = from; x <= to; x++) {
-        if (honey) {
-          s +=
-            r > rows - 3
-              ? px(x, y, MAIN, 0.9)
-              : px(x, y, HI, topHoney ? 1 : 0.8)
-        } else {
-          s += px(x, y, A_INK, 0.08)
-        }
-        if (x === from || x === to) {
-          s += px(x, y, SHADE, f(0.18 * SHADE_K))
-        }
-      }
-    }
-    for (let r = 2; r < rows - 2; r++) {
-      s += px(1, 3 + r, A_PAPER, 0.22)
-    }
-    s += `</g>`
-    const lvlY = jy + (3 + rows - fill) * g
-    s += `<line x1="${jx + 9 * g + 8}" y1="${lvlY}" x2="${jx + 9 * g + 40}" y2="${lvlY}" stroke="${A_INK}" stroke-width="3"/>`
-    if (!bare) {
-      s += t(jx + 9 * g + 50, lvlY + 13, pctBelow(savedRatio), {
-        size: 36,
-        w: 700,
-        fam: NUM,
-      })
-    }
-    s += bearOn(200, GY, ACTOR)
-    const sx = 790,
-      sy = 176,
-      k = ink2(c)
-    s +=
-      `<g transform="rotate(-10 ${sx} ${sy})"><circle cx="${sx}" cy="${sy}" r="90" fill="${k}" fill-opacity=".1" stroke="${k}" stroke-width="4"/><circle cx="${sx}" cy="${sy}" r="77" fill="none" stroke="${k}" stroke-width="1.5" stroke-dasharray="4 6"/>` +
-      (bare ? sparkle(sx, sy, 30, k) : zheStamp(sx, sy, k)) +
-      `</g>`
-    return s
-  }
-  function zheStamp(sx, sy, k) {
-    if (!zheTiny) {
-      return t(sx, sy + 22, `${zhe.toFixed(1)} 折`, {
-        size: 60,
-        w: 700,
-        fam: NUM,
-        fill: k,
-        anchor: 'middle',
-        max: 140,
-        min: 40,
-      })
-    }
-    return (
-      t(sx, sy - 18, '不到', {
-        size: 30,
-        w: 600,
-        fam: ZH,
-        fill: k,
-        anchor: 'middle',
-      }) +
-      t(sx, sy + 38, '0.1 折', {
-        size: 52,
-        w: 700,
-        fam: NUM,
-        fill: k,
-        anchor: 'middle',
-        max: 140,
-        min: 36,
-      })
-    )
-  }
-  function artStairs(c, bare) {
-    const of = Math.max(1, rk.tokens.of | 0),
-      place = Math.max(1, Math.min(of, rk.tokens.place | 0))
-    const x0 = 60,
-      x1 = 860,
-      w = (x1 - x0) / of,
-      h = Math.min(30, 250 / of),
-      j = of - place
-    let s =
-      skyBG(66) +
-      ground() +
-      `<defs><linearGradient id="stn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${A_INK}" stop-opacity=".16"/><stop offset="1" stop-color="${A_INK}" stop-opacity=".05"/></linearGradient></defs>`
-    for (let k = 0; k < of; k++) {
-      const x = x0 + k * w,
-        y = GY - (k + 1) * h,
-        me = k === j
-      s +=
-        `<rect x="${f(x)}" y="${f(y)}" width="${f(w + 0.5)}" height="${f(GY - y)}" fill="${me ? MAIN : 'url(#stn)'}" fill-opacity="${me ? 0.6 : 1}"/>` +
-        `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x + w)}" y2="${f(y)}" stroke="${me ? MAIN : A_INK}" stroke-opacity="${me ? 1 : 0.3}" stroke-width="3"/>`
-    }
-    const topY = GY - of * h
-    if (j !== of - 1) {
-      s += sparkle(x1 - w / 2, topY - 28, 16, HI)
-    }
-    const bx = Math.min(
-        Math.max(x0 + j * w + w / 2, x0 + ACTOR / 2),
-        x1 - ACTOR / 2
-      ),
-      feet = GY - (j + 1) * h
-    s += bearOn(bx, feet, ACTOR)
-    if (j === of - 1) {
-      s += sparkle(bx + ACTOR / 2 + 20, feet - ACTOR_H + 20, 16, HI)
-    }
-    /* a rank medal on two ribbon tails, top left: the numeral is the Token place */
-    const ex = 112,
-      ey = 104,
-      mr = 58,
-      num = String(place)
-    s += `<defs><linearGradient id="md" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${HI_L}"/><stop offset=".45" stop-color="${HI}"/><stop offset="1" stop-color="${HI_D}"/></linearGradient></defs>`
-    s +=
-      `<path d="M${ex - 34} ${ey + 30}L${ex - 54} ${ey + 112}L${ex - 36} ${ey + 100}L${ex - 22} ${ey + 118}L${ex - 4} ${ey + 40}Z" fill="${MAIN}" fill-opacity=".75"/>` +
-      `<path d="M${ex + 34} ${ey + 30}L${ex + 54} ${ey + 112}L${ex + 36} ${ey + 100}L${ex + 22} ${ey + 118}L${ex + 4} ${ey + 40}Z" fill="${MAIN}"/>`
-    s +=
-      `<circle cx="${ex}" cy="${ey + 4}" r="${mr}" fill="${SHADE}" fill-opacity="${f(0.35 * SHADE_K)}"/><circle cx="${ex}" cy="${ey}" r="${mr}" fill="url(#md)"/>` +
-      `<circle cx="${ex}" cy="${ey}" r="${mr - 11}" fill="none" stroke="${HI_TXT}" stroke-opacity=".35" stroke-width="2.5"/>`
-    s +=
-      bare && num.length > 1
-        ? sparkle(ex, ey, 30, HI_TXT, 7)
-        : t(ex, ey + 29, num, {
-            size: num.length > 1 ? 64 : 80,
-            w: 800,
-            fam: NUM,
-            fill: HI_TXT,
-            anchor: 'middle',
-          })
-    return s
-  }
+  const wordmark = `小熊API ${year}`
 
-  /* ---------- 小熊座: the Little Dipper (7 stars = 7 cards) ---------- */
-  function dipper(x0, y0, s, o) {
-    const P = (k) => [x0 + UMI[k][0] * s, y0 + UMI[k][1] * s]
-    let lines = '',
-      stars = ''
-    UMI_LINES.forEach(([a, b]) => {
-      const p = P(a),
-        q = P(b)
-      lines += `M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}`
-    })
-    Object.keys(UMI).forEach((k) => {
-      const [x, y] = P(k)
-      let r = o.r
-      if (k === 'a') r = o.ra
-      else if (k === 'b') r = o.r * 1.25
-      stars += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}"/>`
-    })
-    return { lines, stars, P }
-  }
-
-  /* legend: circumpolar star trails around Polaris, one trail per active day */
-  const POL = [220, 300]
-  function legendGeo() {
-    if (artCache.legGeo) {
-      return artCache.legGeo
-    }
-    const [px, py] = POL
-    const act = days.filter((d) => d.requests > 0)
-    const maxR = Math.max(1, ...act.map((d) => d.requests)),
-      n = Math.max(1, act.length)
-    const r = rng(hash(R.name || 'x'))
-    const trails = act.map((d, i) => {
-      const rad = 100 + (i + 1) * (1220 / n),
-        span =
-          ((12 + (150 * Math.log1p(d.requests)) / Math.log1p(maxR)) * Math.PI) /
-          180
-      const a0 = r() * Math.PI * 2,
-        a1 = a0 + span
-      const p0 = [px + Math.cos(a0) * rad, py + Math.sin(a0) * rad],
-        p1 = [px + Math.cos(a1) * rad, py + Math.sin(a1) * rad]
-      return {
-        d: `M${f(p0[0])} ${f(p0[1])}A${f(rad)} ${f(rad)} 0 ${span > Math.PI ? 1 : 0} 1 ${f(p1[0])} ${f(p1[1])}`,
-        peak: d.date === R.busiestDay.date,
-        k: d.requests / maxR,
-      }
-    })
-    const dip = dipper(px, py, 520, { r: 9, ra: 14 })
-    return (artCache.legGeo = { px, py, trails, dip })
-  }
-  function polaris(fill) {
-    const [x, y] = POL
-    return (
-      `<circle cx="${x}" cy="${y}" r="110" fill="url(#pol)"/>` +
-      [90, 130, 175]
-        .map(
-          (r, k) =>
-            `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${TH.legend.polRing}" stroke-opacity="${[0.12, 0.08, 0.05][k]}" stroke-width="2"/>`
-        )
-        .join('') +
-      `<g transform="rotate(45 ${x} ${y})">${sparkle(x, y, 34, fill, 6)}</g>` +
-      sparkle(x, y, 70, fill, 9) +
-      `<circle cx="${x}" cy="${y}" r="8" fill="${TH.legend.core}"/>`
-    )
-  }
-  const INNER = `<rect x="22" y="22" width="956" height="1353" rx="${TH.rx - 17}"/>`
-  function legendBack(frozen) {
-    const G = legendGeo()
-    let s = `<rect width="1000" height="1397" fill="url(#night)"/>${starfield(hash(R.name || 'y') + 9, 60, [0, 0, 1000, 900], TH.legend.star, TH.legend.starK)}`
-    G.trails.forEach((tr, k) => {
-      s += `<path d="${tr.d}" fill="none" stroke="${TH.legend.trail(k, G.trails.length, tr.peak)}" stroke-opacity="${f(tr.peak ? 0.85 : 0.2 + 0.4 * tr.k)}" stroke-width="${tr.peak ? 6 : 3}" stroke-linecap="round"/>`
-    })
-    if (frozen) {
-      G.trails.forEach((tr) => {
-        s += `<path d="${tr.d}" fill="none" stroke="url(#gsh)" stroke-width="${tr.peak ? 6 : 3}" stroke-linecap="round" style="mix-blend-mode:screen"/>`
-      })
-    }
-    return s
-  }
-  function legendFrontArt() {
-    const G = legendGeo()
-    return (
-      `<path d="${G.dip.lines}" stroke="${TH.legend.dip}" stroke-opacity="${TH.legend.dipK}" stroke-width="3" fill="none"/><g fill="${TH.legend.dipStar}">${G.dip.stars}</g>` +
-      polaris(TH.legend.polaris)
-    )
-  }
-  /* the line work only, white on transparent: the mask for the etched-gold foil. Clipped to the inner frame, faded out from 52% to 62% of the height, and kept off the stamp. */
-  function etchSVG() {
-    const G = legendGeo()
-    let s = ''
-    G.trails.forEach((tr) => {
-      s += `<path d="${tr.d}" fill="none" stroke="#fff" stroke-width="${tr.peak ? 7 : 4}" stroke-linecap="round"/>`
-    })
-    s +=
-      `<path d="${G.dip.lines}" stroke="#fff" stroke-width="4" fill="none"/><g fill="#fff">${G.dip.stars}</g>` +
-      sparkle(POL[0], POL[1], 70, '#fff', 9)
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1397" preserveAspectRatio="none"><defs>
-    <linearGradient id="fd" x1="0" y1="0" x2="0" y2="1"><stop offset=".52" stop-color="#fff"/><stop offset=".62" stop-color="#000"/></linearGradient>
-    <mask id="mk" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1397"><rect width="1000" height="1397" fill="url(#fd)"/><rect x="700" y="715" width="280" height="110" fill="#000"/></mask>
-    <clipPath id="ic">${INNER}</clipPath></defs><g clip-path="url(#ic)" mask="url(#mk)">${s}</g></svg>`
-  }
-
-  /* ---------- the card frame: drawn from the theme ---------- */
-  function metalDef(id, tier) {
-    const q = METAL[tier]
-    return `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${q[0]}"/><stop offset=".35" stop-color="${q[1]}"/><stop offset=".5" stop-color="${q[2]}"/><stop offset=".7" stop-color="${q[1]}"/><stop offset="1" stop-color="${q[0]}"/></linearGradient>`
-  }
-  const lin2 = (id, a, b) =>
-    `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`
-  const NZ = `<filter id="nz" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>`
-  const COMMON_DEFS = (c, tier) => {
-    const P = TH.tier[tier]
-    return (
-      FONT_CSS +
-      metalDef('metal', tier) +
-      `<radialGradient id="gloss" cx=".22" cy=".08" r=".95"><stop offset="0" stop-color="${P.gloss || '#fff'}" stop-opacity="${P.glossK || 0}"/><stop offset="1" stop-color="${P.gloss || '#fff'}" stop-opacity="0"/></radialGradient>
-   <linearGradient id="holo" x1="0" y1="0" x2="1" y2=".6">${TH.holo.map((h, k) => `<stop offset="${f(k / (TH.holo.length - 1))}" stop-color="${h}"/>`).join('')}</linearGradient>
-   ${lin2('plate', P.plate[0], P.plate[1])}${lin2('stk', P.stock[0], P.stock[1])}${NZ}
-   <filter id="fglow" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="${TH.glowBlur || 9}"/></filter>
-   <clipPath id="cardclip"><rect width="1000" height="1397" rx="${TH.rx}"/></clipPath><clipPath id="inner">${INNER}</clipPath>
-   <pattern id="pst" width="60" height="60" patternUnits="userSpaceOnUse">${pstar3Rects('#fff')}</pattern>` +
-      (TH.defs ? TH.defs(tier) : '')
-    )
-  }
-  function stock(legend, tier) {
-    const P = legend ? TH.legend : TH.tier[tier]
-    return (
-      `<g clip-path="url(#cardclip)"><rect width="1000" height="1397" fill="${legend ? 'url(#lstk)' : 'url(#stk)'}"/>` +
-      (P.glossK
-        ? `<rect width="1000" height="1397" fill="url(#gloss)"/>`
-        : '') +
-      (P.noise
-        ? `<rect width="1000" height="1397" filter="url(#nz)" opacity="${P.noise}"/>`
-        : '') +
-      (P.extra ? P.extra(tier) : '') +
-      `</g>`
-    )
-  }
-  /* frames climb the rarity ladder; each theme lists its rings as {i: inset, w: width, c: colour, k: opacity, glow} */
-  const ring = (q) =>
-    `<rect x="${q.i}" y="${q.i}" width="${1000 - 2 * q.i}" height="${1397 - 2 * q.i}" rx="${f(q.rx != null ? q.rx : Math.max(4, TH.rx - q.i * 0.75))}" fill="none" stroke="${q.c}" stroke-opacity="${q.k == null ? 1 : q.k}" stroke-width="${q.w}"${q.glow ? ' filter="url(#fglow)"' : ''}/>`
-  const keylines = (tier) => (TH.tier[tier].frame || []).map(ring).join('')
-  const gem = (cx, cy, tier, s) => TH.gem(cx, cy, tier, s)
-  function nameplate(c, i, h, nameSize, translucent) {
-    const P = translucent ? TH.legend : TH.tier[c.tier],
-      open = P.plateFill === 'none'
-    const num = `${String(i + 1).padStart(3, '0')}/007`,
-      nw = measure(num, 35, 500, MONO, 0),
-      y = 40,
-      nx = open ? 48 : 68,
-      ex = open ? 888 : 876,
-      lx = open ? 904 : 892
-    return (
-      (open
-        ? ''
-        : `<rect x="40" y="${y}" width="920" height="${h}" rx="${Math.min(TH.plateRx, h / 2)}" fill="${translucent ? P.plateFill : 'url(#plate)'}"${P.plateK != null ? ` fill-opacity="${P.plateK}"` : ''}${P.plateLine ? ` stroke="${P.plateLine}" stroke-opacity="${P.plateLineK == null ? 1 : P.plateLineK}" stroke-width="${P.plateLineW || 2.5}"` : ''}/>`) +
-      (P.plateHi
-        ? `<line x1="58" y1="${y + 3}" x2="942" y2="${y + 3}" stroke="${P.plateHi}" stroke-opacity=".12" stroke-width="2"/>`
-        : '') +
-      (P.plateRule
-        ? `<line x1="48" y1="${y + h + 8}" x2="952" y2="${y + h + 8}" stroke="${P.plateRule}" stroke-opacity="${P.plateRuleK == null ? 1 : P.plateRuleK}" stroke-width="2"/>`
-        : '') +
-      t(nx, y + h / 2 + nameSize * 0.36, c.name, {
-        size: nameSize,
-        w: TH.nameW || 700,
-        lsEm: 0.02,
-        max: 800 - nw - 90,
-        min: 44,
-      }) +
-      t(ex, y + h / 2 + 12, num, {
-        size: 35,
-        w: 500,
-        fam: MONO,
-        op: 0.78,
-        anchor: 'end',
-      }) +
-      logoG(lx, y + h / 2 - 24, 48, P.logoMono || 'url(#metal)')
-    )
-  }
-  function heroLines(c, x, baseY, sz) {
-    const cjk = CJK.test(c.hero),
-      max = cjk ? Math.min(160, sz.max) : sz.max
-    const u = c.unit ? measure(c.unit, sz.unit, 600, ZH, 0) + 16 : 0
-    let s = '',
-      room = 904 - u
-    if (c.heroTop) {
-      /* a long model name: the family ("GPT") sits inline before the number as a baseline prefix at about 40% size */
-      let size = max,
-        ps,
-        pw,
-        hw
-      for (;;) {
-        ps = Math.max(sz.top, size * 0.4)
-        pw = measure(c.heroTop, ps, 600, NUM, 0)
-        hw = measure(c.hero, size, 700, NUM, -0.03 * size)
-        if (pw + size * 0.12 + hw <= room || size <= sz.min) {
-          break
-        }
-        size = Math.max(sz.min, size * 0.95)
-      }
-      s += t(x, baseY, c.heroTop, { size: ps, w: 600, fam: NUM, op: 0.78 })
-      const hx = x + pw + size * 0.12
-      const h = T(hx, baseY, c.hero, {
-        size,
-        w: 700,
-        fam: NUM,
-        lsEm: -0.03,
-        max: 904 + x - hx - u,
-        min: sz.min,
-      })
-      return (
-        s +
-        h.svg +
-        (c.unit
-          ? t(hx + h.w + 16, baseY, c.unit, { size: sz.unit, w: 600, op: 0.78 })
-          : '')
+  /* ---------- one card: all of a picture but its outer tag ---------- */
+  /* bare: the card's name, emblem and headline alone, as the poster's small plates show it */
+  function cardBody(i, u, bare) {
+    const c = CARDS[i]
+    const S = SKINS[c.gold ? 'gold' : 'night']
+    let h = defs(S, u) + plate(S, u)
+    if (bare) h += `<g transform="translate(0 70)">`
+    h += `<g filter="url(#eng${u})">${EM[c.emblem](d, S, { uid: u })}</g>`
+    h += `<g filter="url(#cut${u})">`
+    h += `<text x="${M}" y="${ROW.name}" font-family="${ZH}" font-weight="600" font-size="${SIZE.name}" fill="${S.text}" letter-spacing="5">${esc(c.name)}${c.note ? `<tspan dx="16" font-weight="500" font-size="36" letter-spacing="3" fill="${S.sub}">${esc(c.note)}</tspan>` : ''}</text>`
+    h += headline(c, S)
+    if (!bare) h += hallmark(bx, by, 96, S.ink)
+    h += `</g>`
+    if (bare) return h + `</g>`
+    if (c.gold) {
+      /* whose title it is */
+      h += text(
+        W - M,
+        ROW.name,
+        fitted(R.name, NAME, 500, 40, 2, 500),
+        NAME,
+        500,
+        40,
+        S.sub,
+        'letter-spacing="2" text-anchor="end"'
       )
     }
-    const h = T(x, baseY, c.hero, {
-      size: max,
-      w: 700,
-      fam: NUM,
-      lsEm: cjk ? 0 : -0.03,
-      max: room,
-      min: sz.min,
-    })
-    s +=
-      h.svg +
-      (c.unit
-        ? t(x + h.w + 16, baseY, c.unit, { size: sz.unit, w: 600, op: 0.78 })
-        : '')
-    return s
-  }
-  function svgWrap(inner, defs) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 1397" width="1000" height="1397"><defs>${defs}</defs>${inner}</svg>`
-  }
-  function artWindow(c, i, AW, variant, frozen) {
-    const bare = variant !== 'full',
-      key = 'art' + i + (bare ? 'b' : ''),
-      P = TH.tier[c.tier],
-      wr = TH.winRx
-    applyPalette(i)
-    const prev = TXT
-    TXT = A_INK
-    const art = artCache[key] || (artCache[key] = c.art(c, bare))
-    TXT = prev
-    return (
-      `<clipPath id="aw"><rect x="${AW[0]}" y="${AW[1]}" width="${AW[2]}" height="${AW[3]}" rx="${wr}"/></clipPath>` +
-      (P.bevel
-        ? `<rect x="${AW[0] - 6}" y="${AW[1] - 6}" width="${AW[2] + 12}" height="${AW[3] + 12}" rx="${wr + 6}" fill="${P.bevel}"/>`
-        : '') +
-      `<g clip-path="url(#aw)"><rect x="${AW[0]}" y="${AW[1]}" width="${AW[2]}" height="${AW[3]}" fill="${WIN}"/>
-     <g transform="translate(${AW[0]} ${AW[1] + (AW[3] - AWH) / 2})"><g id="artsrc">${art}</g>${reflection()}</g>` +
-      (frozen && c.tier === 1
-        ? `<mask id="pm"><rect x="${AW[0]}" y="${AW[1]}" width="${AW[2]}" height="${AW[3]}" fill="url(#pst)"/></mask><rect x="${AW[0]}" y="${AW[1]}" width="${AW[2]}" height="${AW[3]}" fill="url(#holo)" mask="url(#pm)" opacity="${TH.holoK || 0.3}"/>`
-        : '') +
-      (P.winInner
-        ? `<rect x="${AW[0]}" y="${AW[1]}" width="${AW[2]}" height="${AW[3]}" fill="none" stroke="${P.winInner}" stroke-opacity="${P.winInnerK}" stroke-width="4"/>`
-        : '') +
-      `</g>` +
-      (P.winLine
-        ? `<rect x="${AW[0]}" y="${AW[1]}" width="${AW[2]}" height="${AW[3]}" rx="${wr}" fill="none" stroke="${P.winLine}" stroke-opacity="${P.winLineK}" stroke-width="${P.winLineW || 2}"/>`
-        : '')
+    h += text(
+      M,
+      ROW.sub,
+      c.sub,
+      TXT,
+      500,
+      SIZE.sub,
+      S.sub,
+      'letter-spacing="1"'
     )
-  }
-  /* the art-space chip box: computed before the art so the art can avoid it */
-  function chipGeom(c, i) {
-    if (!c.chip || c.legend) {
-      return null
-    }
-    const w = measure(c.chip, 35, 500, ZH, 0) + 40
-    const box = [904 - w, 14, w, 46]
-    chipBox[i] = box
-    return box
-  }
-  function chip(c, box, AW) {
-    const x = AW[0] + box[0],
-      y = AW[1] + (AW[3] - AWH) / 2 + box[1],
-      C = TH.chip
-    return (
-      `<rect x="${f(x)}" y="${f(y)}" width="${f(box[2])}" height="${box[3]}" rx="23" fill="${C.bg}" fill-opacity="${C.bgK}" stroke="${C.line}" stroke-opacity="${C.lineK}" stroke-width="2"/>` +
-      t(x + box[2] / 2, y + 35, c.chip, {
-        size: 35,
-        w: 500,
-        anchor: 'middle',
-        op: C.txtK,
-        fill: C.txt,
-      })
+    h += text(
+      W - M,
+      ROW.sub,
+      wordmark,
+      TXT,
+      500,
+      SIZE.mark,
+      S.mark,
+      'letter-spacing="3" text-anchor="end"'
     )
+    return h
   }
-  /* footer: set code and star, then the rarity gem directly left of its word, the owner on the right */
-  function footer(c, y, tier) {
-    const a = T(48, y, `LB26 · ${c.star} ·`, {
-        size: 35,
-        w: 500,
-        fam: MONO,
-        op: 0.78,
-      }),
-      gx = 48 + a.w + 32
-    return (
-      a.svg +
-      gem(gx, y - 12, tier, 32) +
-      t(gx + 26, y, TIER[tier], { size: 35, w: 500, op: 0.9 }) +
-      t(952, y, R.name, {
-        size: 35,
-        w: 500,
-        fam: MONO,
-        op: 0.78,
-        anchor: 'end',
-        max: 380,
-        min: 35,
-      })
+  /* each picture is built once for a set of fonts */
+  let cache = {},
+    cachedWith = FONT_CSS
+  const once = (key, build) => {
+    if (cachedWith !== FONT_CSS) {
+      cache = {}
+      cachedWith = FONT_CSS
+    }
+    return (cache[key] ??= build())
+  }
+  const cardSVG = (i) => once('c' + i, () => picture(W, H, cardBody(i, i)))
+  /* card i's emblem alone, white on nothing: the mask of the light that runs along its lines */
+  const etchSVG = (i) =>
+    once('e' + i, () =>
+      picture(W, H, EM[CARDS[i].emblem](d, SKINS.etch, { uid: 'e' }))
     )
-  }
-  function cardSVG(i, variant, opt) {
-    opt = opt || {}
-    const c = CARDS[i],
-      tier = c.tier
-    const key = `${i}|${variant}|${opt.frozen ? 1 : 0}|${opt.stamp ? 1 : 0}`
-    if (artCache[key]) {
-      return artCache[key]
-    }
-    let defs = COMMON_DEFS(c, tier),
-      s = ''
-    TXT = (c.legend ? TH.legend : TH.tier[tier]).txt
-    if (c.legend) {
-      const LG = TH.legend
-      defs +=
-        lin2('lstk', LG.stock[0], LG.stock[1]) +
-        `<linearGradient id="night" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="${LG.night[0]}"/><stop offset=".5" stop-color="${LG.night[1]}"/><stop offset="1" stop-color="${LG.night[2]}"/></linearGradient>
-      <radialGradient id="pol" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${LG.polGlow}" stop-opacity="${LG.polGlowK == null ? 0.5 : LG.polGlowK}"/><stop offset="1" stop-color="${LG.polGlow}" stop-opacity="0"/></radialGradient>
-      <linearGradient id="gsh" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stop-color="${LG.gsh[0]}" stop-opacity="0"/><stop offset=".32" stop-color="${LG.gsh[1]}"/><stop offset=".5" stop-color="${LG.gsh[0]}" stop-opacity=".2"/><stop offset="1" stop-color="${LG.gsh[0]}" stop-opacity="0"/></linearGradient>
-      <linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LG.scrim}" stop-opacity="0"/><stop offset=".4" stop-color="${LG.scrim}" stop-opacity="0"/><stop offset=".6" stop-color="${LG.scrim}" stop-opacity="${LG.scrimK[0]}"/><stop offset="1" stop-color="${LG.scrim}" stop-opacity="${LG.scrimK[1]}"/></linearGradient>
-      <linearGradient id="tscrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LG.scrim}" stop-opacity="${LG.tscrimK == null ? 0.55 : LG.tscrimK}"/><stop offset="1" stop-color="${LG.scrim}" stop-opacity="0"/></linearGradient>
-      <linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LG.title[0]}"/><stop offset=".45" stop-color="${LG.title[1]}"/><stop offset="1" stop-color="${LG.title[2]}"/></linearGradient>
-      <linearGradient id="gth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="${LG.titleHiK == null ? 0.7 : LG.titleHiK}"/><stop offset=".4" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
-      <filter id="ds" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="${LG.shadow}" flood-opacity="${LG.shadowK}"/></filter>`
-      s +=
-        stock(true) +
-        `<g clip-path="url(#inner)">${legendBack(opt.frozen)}<rect width="1000" height="240" fill="url(#tscrim)"/><rect width="1000" height="1397" fill="url(#scrim)"/>${legendFrontArt()}</g>`
-      s += keylines(2) + nameplate(c, i, 92, 54, true)
-      s += t(48, 781, c.type, { size: 35, w: 500, op: 0.78 })
-      if (opt.stamp) {
-        const sw = measure(c.chip, 36, 600, MONO, 2.2) + 36
-        s +=
-          `<rect x="${f(952 - sw)}" y="740" width="${f(sw)}" height="58" rx="8" fill="${LG.stampBg}" fill-opacity="${LG.stampBgK}" stroke="${LG.stampLine}" stroke-width="3"/>` +
-          t(952 - sw / 2, 781, c.chip, {
-            size: 36,
-            w: 600,
-            fam: MONO,
-            fill: LG.stampTxt,
-            anchor: 'middle',
-            ls: 2.2,
-          })
-      }
-      /* embossed title: dark keyline + drop shadow, gold face, a top highlight */
-      const F = fit(c.hero, {
-          size: 280,
-          w: 700,
-          lsEm: 0.02,
-          max: 904,
-          min: 150,
-        }),
-        by = 1080
-      const ta = `x="48" y="${by}" font-family="${ZH}" font-size="${f(F.size)}" font-weight="700" letter-spacing="${f(F.ls)}"${F.squeeze ? ` textLength="904" lengthAdjust="spacingAndGlyphs"` : ''}`
-      defs += `<clipPath id="thalf"><rect x="0" y="${f(by - F.size * 0.95)}" width="1000" height="${f(F.size * 0.5)}"/></clipPath>`
-      s +=
-        (LG.titleKey
-          ? `<text ${ta} fill="${LG.titleKey}" stroke="${LG.titleKey}" stroke-width="10" stroke-linejoin="round" filter="url(#ds)">${esc(c.hero)}</text>`
-          : `<text ${ta} fill="url(#gt)" filter="url(#ds)">${esc(c.hero)}</text>`) +
-        `<text ${ta} fill="url(#gt)">${esc(c.hero)}</text>` +
-        (LG.titleHiK === 0
-          ? ''
-          : `<text ${ta} fill="url(#gth)" clip-path="url(#thalf)">${esc(c.hero)}</text>`)
-      s += t(48, 1185, c.sub, { size: 40, w: 500, max: 904, min: 36 })
-      s += t(48, 1245, c.flavor, {
-        size: 40,
-        w: 400,
-        fam: SERIF,
-        op: 0.78,
-        max: 904,
-        min: 36,
-      })
-      s +=
-        `<line x1="48" y1="1272" x2="952" y2="1272" stroke="${TXT}" stroke-opacity="${TH.ruleK}" stroke-width="2"/>` +
-        footer(c, 1320, tier)
-      return (artCache[key] = svgWrap(s, defs))
-    }
-    const AW = variant === 'full' ? [40, 150, 920, 640] : [40, 196, 920, 660]
-    const cb = variant === 'full' ? chipGeom(c, i) : null
-    s += stock(false, tier) + keylines(tier)
-    if (variant === 'thumb') {
-      s += nameplate(c, i, 132, 80, false).replace(
-        /<text[^>]*data-mono="1"[^]*?<\/text>/,
-        ''
+  /* a plate with no card on it */
+  const blank = (u, S, inner) =>
+    picture(
+      W,
+      H,
+      `${defs(S, u)}${plate(S, u)}<g filter="url(#cut${u})">${inner(S)}</g>`
+    )
+  /* the cards' back: the mark alone; the gold card's back is gold */
+  const backSVG = (gold) =>
+    once(gold ? 'backg' : 'back', () =>
+      blank(gold ? 'bg' : 'b', SKINS[gold ? 'gold' : 'night'], (S) =>
+        hallmark(330, 562, 420, S.ink)
       )
-      s += artWindow(c, i, AW, variant, opt.frozen)
-      s += heroLines(c, 48, 1110, { max: 200, min: 100, unit: 80, top: 80 })
-      s +=
-        t(48, 1306, `${String(i + 1).padStart(3, '0')}/007`, {
-          size: 80,
-          w: 500,
-          fam: MONO,
-          op: 0.78,
-        }) + gem(860, 1278, tier, 80)
-      return (artCache[key] = svgWrap(s, defs))
-    }
-    s += nameplate(c, i, 92, 54, false)
-    s += artWindow(c, i, AW, variant, opt.frozen)
-    if (cb) {
-      s += chip(c, cb, AW)
-    }
-    s += t(48, 846, c.type, { size: 35, w: 500, op: 0.78, max: 600, min: 35 })
-    s += heroLines(c, 48, 1018, { max: 190, min: 100, unit: 50, top: 42 })
-    s += t(48, 1086, c.sub, { size: 38, w: 400, op: 0.92, max: 904, min: 36 })
-    s += `<line x1="48" y1="1122" x2="952" y2="1122" stroke="${TXT}" stroke-opacity="${TH.ruleK}" stroke-width="2"/>`
-    s += t(48, 1188, c.flavor, {
-      size: 40,
-      w: 400,
-      fam: SERIF,
-      op: 0.78,
-      max: 904,
-      min: 36,
+    )
+  /* the two plates that open and close a nine-picture post */
+  const coverSVG = () =>
+    once('cover', () =>
+      blank(
+        'v',
+        SKINS.night,
+        (S) =>
+          hallmark(310, 300, 460, S.ink) +
+          text(
+            540,
+            962,
+            year,
+            NUM,
+            NUM_W,
+            250,
+            'url(#foil)',
+            'text-anchor="middle" letter-spacing="-2"'
+          ) +
+          text(
+            540,
+            1100,
+            fitted(R.name, NAME, 500, 66, 3, W - 2 * M),
+            NAME,
+            500,
+            66,
+            S.text,
+            'text-anchor="middle" letter-spacing="3"'
+          )
+      )
+    )
+  const endSVG = () =>
+    once('end', () =>
+      blank(
+        'n',
+        SKINS.night,
+        (S) =>
+          dipperMark(540, 520, 520, S.ink, 'url(#foil)') +
+          `<text x="540" y="968" text-anchor="middle" font-family="${ZH}" font-weight="700" font-size="124" fill="${S.text}"><tspan letter-spacing="8">小熊</tspan><tspan dx="6" letter-spacing="2">API</tspan></text>` +
+          text(
+            540,
+            1068,
+            'api.little-bear.app',
+            TXT,
+            500,
+            46,
+            'url(#foil)',
+            'text-anchor="middle" letter-spacing="2"'
+          )
+      )
+    )
+  /* all seven in one square picture: a grid of four by three, the gold plate over four cells,
+     the last two cells for whose year this is */
+  const posterSVG = () =>
+    once('poster', () => {
+      const S = SKINS.night
+      const side = 48,
+        gx = 20,
+        gy = (gx * 4) / 3,
+        s = (W - 2 * side - 3 * gx) / 4,
+        ch = (s * 4) / 3,
+        head = (W - 3 * ch - 2 * gy) / 2
+      const col = (k) => side + k * (s + gx),
+        row = (k) => head + k * (ch + gy)
+      const put = (i, x, y, w, bare) =>
+        `<g transform="translate(${f(x)} ${f(y)}) scale(${Math.round((w / W) * 100000) / 100000})"><rect x="8" y="16" width="${W - 16}" height="${H - 8}" fill="#000" opacity=".6" filter="url(#psh)"/>${cardBody(i, 'p' + i, bare)}</g>`
+      let b = put(LEG, col(0), row(0), 2 * s + gx)
+      b += put(0, col(2), row(0), s, true) + put(1, col(3), row(0), s, true)
+      b += put(2, col(2), row(1), s, true) + put(3, col(3), row(1), s, true)
+      b += put(4, col(0), row(2), s, true) + put(5, col(1), row(2), s, true)
+      const lx = col(2),
+        ly = row(2)
+      b += hallmark(lx, ly + 66, 96, S.ink)
+      b += text(
+        lx,
+        ly + 206,
+        wordmark,
+        TXT,
+        500,
+        44,
+        S.text,
+        'letter-spacing="3"'
+      )
+      b += text(
+        lx,
+        ly + 266,
+        fitted(R.name, NAME, 500, 44, 2, 2 * s + gx),
+        NAME,
+        500,
+        44,
+        S.text,
+        'letter-spacing="2"'
+      )
+      return picture(
+        W,
+        W,
+        `<defs><filter id="psh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="16"/></filter></defs><rect width="${W}" height="${W}" fill="#0B0B0D"/>${b}`
+      )
     })
-    s += footer(c, 1316, tier)
-    return (artCache[key] = svgWrap(s, defs))
-  }
-
-  /* ---------- card back: identical for all seven, rotationally symmetric ---------- */
-  function backSVG() {
-    if (artCache.back) {
-      return artCache.back
-    }
-    const B = TH.back,
-      cx = 500,
-      cy = 698.5,
-      rT = 250,
-      rB = 278
-    const dw = 300,
-      dx = cx - dw / 2,
-      dy = 92
-    const dp = dipper(dx, dy, dw, { r: 9, ra: 16 })
-    const corner = (x, y, sx, sy) =>
-      `<path d="M${x + sx * 14} ${y}h${sx * 70}M${x} ${y + sy * 14}v${sy * 70}" stroke="${B.corner}" stroke-width="2.5" fill="none"/><rect x="${x - 8}" y="${y - 8}" width="16" height="16" transform="rotate(45 ${x} ${y})" fill="${B.corner}"/>`
-    const dip = `<path d="${dp.lines}" stroke="${B.dip}" stroke-opacity="${B.dipK}" stroke-width="4" fill="none"/><g fill="${B.dipStar}" fill-opacity="${B.dipStarK}">${dp.stars}</g>`
-    const s = `<defs>${FONT_CSS}${metalDef('metal', B.metalTier || 0)}${lin2('bstk', B.stock[0], B.stock[1])}${NZ}
-    <pattern id="lat" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45 ${cx} ${cy})"><g transform="translate(18 18)">${pstarRects(B.lat)}</g></pattern>
-    <radialGradient id="bglow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${B.glow}" stop-opacity="${B.glowK}"/><stop offset="1" stop-color="${B.glow}" stop-opacity="0"/></radialGradient>
-    <clipPath id="cardclip"><rect width="1000" height="1397" rx="${TH.rx}"/></clipPath>${B.defs || ''}
-    <path id="arcT" d="M${cx - rT} ${cy}A${rT} ${rT} 0 0 1 ${cx + rT} ${cy}"/><path id="arcB" d="M${cx - rB} ${cy}A${rB} ${rB} 0 0 0 ${cx + rB} ${cy}"/></defs>
-    <g clip-path="url(#cardclip)"><rect width="1000" height="1397" fill="url(#bstk)"/><rect width="1000" height="1397" fill="url(#lat)" opacity="${B.latK}"/>
-    ${B.noise ? `<rect width="1000" height="1397" filter="url(#nz)" opacity="${B.noise}"/>` : ''}<circle cx="${cx}" cy="${cy}" r="460" fill="url(#bglow)"/>${B.under ? B.under(cx, cy) : ''}</g>
-    ${(B.frame || []).map(ring).join('')}
-    ${B.corner ? corner(66, 66, 1, 1) + corner(934, 66, -1, 1) + corner(66, 1331, 1, -1) + corner(934, 1331, -1, -1) : ''}
-    ${dip}<g transform="rotate(180 ${cx} ${cy})">${dip}</g>
-    ${B.medal(cx, cy)}
-    <text font-family="${MONO}" font-size="36" font-weight="500" fill="${B.txt}" fill-opacity="${B.txtK}" letter-spacing="8" text-anchor="middle"><textPath href="#arcT" xlink:href="#arcT" startOffset="50%">小熊API · 2026</textPath></text>
-    <text font-family="${MONO}" font-size="36" font-weight="500" fill="${B.txt}" fill-opacity="${B.txtK}" letter-spacing="8" text-anchor="middle"><textPath href="#arcB" xlink:href="#arcB" startOffset="50%">小熊座 · LB26</textPath></text>
-    ${logoG(cx - 140, cy - 140, 280)}`
-    return (artCache.back = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 1397" width="1000" height="1397">${s}</svg>`)
-  }
 
   return {
-    TH,
     R,
     CARDS,
     cardText,
     ORDER,
     LEG,
-    TIER,
-    serial,
     cardSVG,
-    backSVG,
     etchSVG,
-    logoSVG,
-    pstarTile,
-    legendGeo,
-    measure,
-    UMI,
-    UMI_LINES,
+    backSVG,
+    coverSVG,
+    endSVG,
+    posterSVG,
     STAR_OF,
-    fmt: { nf, bigS, yuan, pct },
-    ZH,
-    NUM,
-    MONO,
-    savedRatio,
+    UMI_LINES,
   }
 }
-
-export { logoSVG }

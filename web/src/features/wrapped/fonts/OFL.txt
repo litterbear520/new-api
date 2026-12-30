@@ -1,4 +1,18 @@
+The fonts in this folder are subsets of the following typefaces. A subset is a
+Modified Version under the license below, so each file carries its own name
+and none of the original names.
+
+gsflex-lb.woff2 (Google Sans Flex)
 Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)
+
+lbnum.woff2 (Bodoni Moda, weight 600, optical size 14: Basic Latin)
+Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
+
+lbtext.woff2 (Newsreader, weight 500: Basic Latin)
+Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
+
+lbsong.woff2 (Noto Serif SC, weights 500 to 900: the characters the cards use)
+(c) 2017-2024 Adobe (http://www.adobe.com/).
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

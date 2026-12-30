@@ -17,19 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-interface Builders {
-  CARDS: unknown[]
-  cardSVG: (i: number, mode: string) => string
-}
-
 // a fresh page each time: the font state lives in the modules
 async function fresh() {
   vi.resetModules()
   const font = await import('../card-font')
   const builders = await import('../scene/builders.js')
   const { makeReport } = await import('./fixture')
-  const card = () =>
-    (builders.createBuilders(makeReport({})) as Builders).cardSVG(0, 'full')
+  const card = () => builders.createBuilders(makeReport({})).cardSVG(0)
   return { ...font, card }
 }
 
@@ -41,18 +35,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the cards’ font', () => {
-  test('once loaded, each card carries it as a woff2 data URL', async () => {
+// the page's face and the cards' four
+const FILES = 4
+
+describe('the cards’ fonts', () => {
+  test('once loaded, each card carries its three faces as woff2 data URLs', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(new Uint8Array([119, 79, 70, 50])))
     )
     const { cardFontReady, card } = await fresh()
     await cardFontReady()
-    expect(card()).toContain('src:url(data:font/woff2;base64,d09GMg==)')
+    const faces = card().match(
+      /@font-face\{font-family:(\w+);src:url\(data:font\/woff2;base64,d09GMg==\)/g
+    )
+    expect(faces?.map((face) => face.split(/[:;]/)[1])).toEqual([
+      'LBNum',
+      'LBText',
+      'LBSong',
+    ])
   })
 
-  test('the page’s text gets the same bytes as a swap FontFace, one download', async () => {
+  test('the page’s text and the text measuring get the same bytes as swap FontFaces, one download each', async () => {
     const fetchFont = vi.fn(
       async () => new Response(new Uint8Array([119, 79, 70, 50]))
     )
@@ -77,11 +81,14 @@ describe('the cards’ font', () => {
     const { cardFontReady } = await fresh()
     await cardFontReady()
     await cardFontReady()
-    expect(fetchFont).toHaveBeenCalledTimes(1)
+    expect(fetchFont).toHaveBeenCalledTimes(FILES)
     expect(made).toEqual([
       { family: 'GSFlex', desc: { weight: '400 800', display: 'swap' } },
+      { family: 'LBNum', desc: { weight: '600', display: 'swap' } },
+      { family: 'LBText', desc: { weight: '500', display: 'swap' } },
+      { family: 'LBSong', desc: { weight: '500 900', display: 'swap' } },
     ])
-    expect(add).toHaveBeenCalledTimes(1)
+    expect(add).toHaveBeenCalledTimes(FILES)
     Reflect.deleteProperty(document, 'fonts')
   })
 
@@ -95,22 +102,72 @@ describe('the cards’ font', () => {
     expect(card()).not.toContain('@font-face')
   })
 
-  test('a font that comes after the wait is not used: no two cards differ', async () => {
-    let arrive: (r: Response) => void = () => undefined
+  test('one face missing leaves all four out: a card never mixes them with the system’s', async () => {
+    let asked = 0
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => new Promise<Response>((r) => (arrive = r)))
+      vi.fn(async () => {
+        asked += 1
+        return asked === 3
+          ? new Response('', { status: 404 })
+          : new Response(new Uint8Array([119, 79, 70, 50]))
+      })
+    )
+    const { cardFontReady, card } = await fresh()
+    await cardFontReady()
+    expect(card()).not.toContain('@font-face')
+  })
+
+  test('a font that comes after the wait is not used: no two cards differ', async () => {
+    const arrive: ((r: Response) => void)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((r) => arrive.push(r)))
     )
     const { cardFontReady, card } = await fresh()
     const wait = cardFontReady()
     await vi.advanceTimersByTimeAsync(2500)
     await wait
-    arrive(new Response(new Uint8Array([1, 2, 3])))
+    for (const r of arrive) r(new Response(new Uint8Array([1, 2, 3])))
     await vi.runAllTimersAsync()
     expect(card()).not.toContain('@font-face')
   })
 
-  test('the route’s early start and the scenes share one download, behind a preload link', async () => {
+  test('nor is it measured with: only the page’s own face is registered after the wait', async () => {
+    const arrive: ((r: Response) => void)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((r) => arrive.push(r)))
+    )
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        family: string
+        constructor(family: string) {
+          this.family = family
+        }
+        load() {
+          return Promise.resolve(this)
+        }
+      }
+    )
+    const add = vi.fn()
+    Object.defineProperty(document, 'fonts', {
+      value: { add },
+      configurable: true,
+    })
+    const { cardFontReady } = await fresh()
+    const wait = cardFontReady()
+    await vi.advanceTimersByTimeAsync(2500)
+    await wait
+    for (const r of arrive) r(new Response(new Uint8Array([1, 2, 3])))
+    await vi.runAllTimersAsync()
+    await vi.waitFor(() => expect(add).toHaveBeenCalled())
+    expect(add.mock.calls.map(([face]) => face.family)).toEqual(['GSFlex'])
+    Reflect.deleteProperty(document, 'fonts')
+  })
+
+  test('the route’s early start and the scenes share one download a file, each behind a preload link', async () => {
     const fetchFont = vi.fn(
       async () => new Response(new Uint8Array([119, 79, 70, 50]))
     )
@@ -118,17 +175,16 @@ describe('the cards’ font', () => {
     document.head.innerHTML = ''
     vi.resetModules()
     // the route starts it, before any scene is loaded
-    const { fetchCardFont } = await import('../font-fetch')
-    void fetchCardFont()
+    const { fetchCardFonts } = await import('../font-fetch')
+    void fetchCardFonts()
     const { cardFontReady } = await import('../card-font')
     const builders = await import('../scene/builders.js')
     const { makeReport } = await import('./fixture')
-    const card = () =>
-      (builders.createBuilders(makeReport({})) as Builders).cardSVG(0, 'full')
+    const card = () => builders.createBuilders(makeReport({})).cardSVG(0)
     await cardFontReady()
-    expect(fetchFont).toHaveBeenCalledTimes(1)
+    expect(fetchFont).toHaveBeenCalledTimes(FILES)
     const links = document.head.querySelectorAll('link[rel="preload"]')
-    expect(links).toHaveLength(1)
+    expect(links).toHaveLength(FILES)
     expect(links[0].getAttribute('as')).toBe('fetch')
     expect(links[0].getAttribute('crossorigin')).toBe('anonymous')
     expect(card()).toContain('src:url(data:font/woff2;base64,d09GMg==)')

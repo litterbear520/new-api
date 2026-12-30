@@ -40,7 +40,7 @@ export function packHTML() {
     <div class="pk-set">小熊座 · 2026 年度卡包</div>
     <div class="pk-ct">7 张 · 含 1 张传说</div>
     <div class="pk-seal"><b>传说</b><span>×1</span></div>
-  </div><div class="pk-crimp b"><span>LB26</span></div><div class="pk-sheen"></div></div>
+  </div><div class="pk-crimp b"></div><div class="pk-sheen"></div></div>
   <div class="pk-strip"><div class="pk-crimp t"></div><div class="pk-cyl"></div><div class="pk-sheen"></div></div>
   <div class="pk-seam"></div><div class="pk-glow"></div></div>`
 }

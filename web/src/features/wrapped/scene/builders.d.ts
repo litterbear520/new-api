@@ -18,18 +18,56 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { WrappedReport } from '../api'
 
+/** A card picture's size: every picture is CARD_W wide, a card CARD_H tall */
+export const CARD_W: number
+export const CARD_H: number
+
 /** The bear's pixel logo as an SVG string (class "logo") */
-export function logoSVG(): string
+export function logoSVG(mono?: string): string
 
 export const UMI: Record<string, [number, number]>
 export const UMI_LINES: [string, string][]
 export const STAR_OF: string[]
 
-/** The cards' font as a data URL (see card-font.ts); before it, the system fonts */
-export function setCardFont(url: string): void
+export type CardFontKey = 'num' | 'text' | 'song'
+/** The cards' four faces: the CSS family and weight each file is known by */
+export const CARD_FONTS: { key: CardFontKey; family: string; weight: string }[]
+/** The cards' faces as data URLs (see card-font.ts); before it, the system fonts */
+export function setCardFonts(urls: Partial<Record<CardFontKey, string>>): void
 
-/** The look (B 微光): every colour of the cards and the art */
-export const TH: Record<string, unknown>
+export interface Card {
+  name: string
+  /** What qualifies the name on the card: 估算 on 全年省下 */
+  note?: string
+  /** The headline: a number, a model's name or the year's title */
+  hero: string
+  sub: string
+  /** 0: a dark plate; 2: the gold one */
+  tier: 0 | 2
+  legend: boolean
+}
 
 /** The card builders for one report: plain data in, SVG strings out */
-export function createBuilders(report: WrappedReport): unknown
+export interface Builders {
+  R: WrappedReport
+  CARDS: Card[]
+  /** Card i read out */
+  cardText: (i: number) => string
+  /** The order the cards are turned in, the gold one last */
+  ORDER: number[]
+  /** The gold card's place */
+  LEG: number
+  cardSVG: (i: number) => string
+  /** Card i's emblem alone, as a mask */
+  etchSVG: (i: number) => string
+  /** gold: the gold card's back */
+  backSVG: (gold?: boolean) => string
+  /** The plates that open and close a nine-picture post */
+  coverSVG: () => string
+  endSVG: () => string
+  /** All seven in one square picture, CARD_W on a side */
+  posterSVG: () => string
+  STAR_OF: string[]
+  UMI_LINES: [string, string][]
+}
+export function createBuilders(report: WrappedReport): Builders

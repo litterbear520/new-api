@@ -16,18 +16,27 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 
 import type { PackScene } from '../scene/pack.js'
 import { QUIET } from './tint'
 
-/** A card by its place among the cards, the poster of all seven, or the card open in the focus view */
-export type SaveTarget = number | 'all' | 'open'
+/**
+ * A card by its place among the cards, the picture of all seven, the nine
+ * pictures of a nine-grid post, or the card open in the focus view
+ */
+export type SaveTarget = number | 'all' | 'nine' | 'open'
 
 const BLANK =
   'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+
+const one = (src: string, key?: string) => (
+  <span className='sv-pic'>
+    <img alt='' src={src} data-k={key} draggable={false} />
+  </span>
+)
 
 /** Escape closes the layer wherever the focus is, and nothing under it hears the key */
 function useEscape(on: boolean, close: () => void) {
@@ -46,9 +55,9 @@ function useEscape(on: boolean, close: () => void) {
 }
 
 /**
- * 保存图片, over the album: the poster of all seven cards and each card on
- * its own. A press saves that picture and the sheet stays, so several can be
- * saved in a row. Modal like the enlarged card; the page behind is made
+ * 保存图片, over the album: the two sets (all seven in one square picture,
+ * and the nine pictures of a nine-grid post) and each card on its own. A press
+ * saves that and the sheet stays, so several can be saved in a row. Modal like the enlarged card; the page behind is made
  * inert by PackScene.
  */
 export function SaveSheet(props: {
@@ -63,6 +72,7 @@ export function SaveSheet(props: {
 }) {
   const sheet = useRef<HTMLDivElement>(null)
   const [faces] = useState(() => props.scene.faces())
+  const [nine] = useState(() => props.scene.nineFaces())
   const [poster, setPoster] = useState<string | null>(null)
 
   useEffect(() => {
@@ -82,12 +92,7 @@ export function SaveSheet(props: {
   useEscape(!props.under, props.onClose)
 
   const busy = props.saving !== null
-  const tile = (
-    target: SaveTarget,
-    name: string,
-    src: string,
-    key?: string
-  ) => (
+  const tile = (target: SaveTarget, name: string, picture: ReactNode) => (
     <li key={target}>
       <button
         type='button'
@@ -99,9 +104,7 @@ export function SaveSheet(props: {
           if (!busy) props.onSave(target)
         }}
       >
-        <span className='sv-pic'>
-          <img alt='' src={src} data-k={key} draggable={false} />
-        </span>
+        {picture}
         <span className='sv-name' aria-live='polite'>
           {props.saved === target ? '已保存' : name}
         </span>
@@ -121,9 +124,28 @@ export function SaveSheet(props: {
     >
       <div className='sv-in' onClick={(event) => event.stopPropagation()}>
         <h2 id='wp-sv-h'>保存图片</h2>
+        <ul className='sv-grid sv-sets'>
+          {tile('all', '全套合图', one(poster ?? BLANK))}
+          {tile(
+            'nine',
+            '九宫格',
+            <span className='sv-pic sv-nine'>
+              {nine.map((face) => (
+                <img
+                  key={face.key}
+                  alt=''
+                  src={face.src}
+                  data-k={face.key}
+                  draggable={false}
+                />
+              ))}
+            </span>
+          )}
+        </ul>
         <ul className='sv-grid'>
-          {tile('all', '全套七张', poster ?? BLANK)}
-          {faces.map((face) => tile(face.i, face.name, face.src, face.key))}
+          {faces.map((face) =>
+            tile(face.i, face.name, one(face.src, face.key))
+          )}
         </ul>
       </div>
       <div className='fx-acts' onClick={(event) => event.stopPropagation()}>
@@ -140,13 +162,19 @@ export function SaveSheet(props: {
   )
 }
 
-/**
- * One picture at full size on a phone, to press long: a phone's browser, and
- * WeChat's above all, saves a picture that way and takes no download.
- */
-export function SavePicture(props: {
+/** A picture to press long: its data URL and what it shows */
+export interface ShownPicture {
   src: string
   name: string
+}
+
+/**
+ * Pictures at full size on a phone, to press long: a phone's browser, and
+ * WeChat's above all, saves a picture that way and takes no download. One
+ * picture fills the view; the nine of a post scroll.
+ */
+export function SavePicture(props: {
+  pictures: ShownPicture[]
   onClose: () => void
 }) {
   const close = useRef<HTMLButtonElement>(null)
@@ -159,6 +187,14 @@ export function SavePicture(props: {
     }
   }, [])
   useEscape(true, props.onClose)
+  const picture = (shown: ShownPicture) => (
+    <img
+      key={shown.name}
+      alt={shown.name}
+      src={shown.src}
+      onClick={(event) => event.stopPropagation()}
+    />
+  )
 
   return (
     <div
@@ -169,11 +205,11 @@ export function SavePicture(props: {
       onClick={props.onClose}
     >
       <h2 id='wp-sp-h'>长按保存</h2>
-      <img
-        alt={props.name}
-        src={props.src}
-        onClick={(event) => event.stopPropagation()}
-      />
+      {props.pictures.length === 1 ? (
+        picture(props.pictures[0])
+      ) : (
+        <div className='sp-many'>{props.pictures.map(picture)}</div>
+      )}
       <div className='fx-acts' onClick={(event) => event.stopPropagation()}>
         <GlassButton
           ref={close}

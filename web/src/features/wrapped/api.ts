@@ -210,6 +210,10 @@ interface ModelUse {
 export interface WrappedReport {
   name: string
   userNumber: number
+  /** The year the report is of; a report without it is 2026's */
+  year?: number
+  /** The day the site opened: the 总调用 card's groove starts there */
+  siteOpened?: string
   since: string
   lastRequest: string
   requests: number
@@ -240,6 +244,8 @@ export interface WrappedReport {
     | 'weekendShare',
     Rank
   >
+  /** The same places among every account that called, not only the active ones */
+  ranksAll?: { tokens: Rank }
   site: { share: number }
   title: { id: string; name: string } | null
 }

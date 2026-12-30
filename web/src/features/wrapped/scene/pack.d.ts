@@ -43,7 +43,7 @@ export interface PackOptions {
   /** Escape while the reward overlay is open */
   closeReward: () => void
   /**
-   * Settles once the card font is in or its wait is over (never rejects):
+   * Settles once the card fonts are in or their wait is over (never rejects):
    * the card faces are drawn after it, so all of them have the same type.
    * The pack shows at once.
    */
@@ -57,7 +57,7 @@ export interface CardFace {
   /** Its place among the cards: what save() takes */
   i: number
   name: string
-  /** Its whole face; blank while the card font is still loading */
+  /** Its whole face; blank while the card fonts are still loading */
   src: string
   /** For the picture's data-k: the scene fills a blank face in by it */
   key: string
@@ -70,20 +70,26 @@ export interface PackScene {
   skip: () => void
   again: () => void
   /**
-   * Downloads the poster of all seven cards, or card i alone: true once the
-   * PNG is handed to the browser
+   * Downloads the square picture of all seven cards or card i alone as a
+   * JPEG, or the nine pictures of a nine-grid post as one ZIP: true once the
+   * file is handed to the browser, false if it cannot be made or the scene
+   * is gone
    */
-  save: (i?: number) => Promise<boolean>
+  save: (target?: number | 'nine') => Promise<boolean>
   /**
-   * The same picture as a data URL, for a phone to show and press long;
-   * null if it cannot be drawn
+   * The same pictures as data URLs, for a phone to show and press long;
+   * null if one cannot be drawn or the scene is gone
    */
-  show: (i?: number) => Promise<string | null>
+  show: (
+    target?: number | 'nine'
+  ) => Promise<{ name: string; src: string }[] | null>
   /** The place of the card open in the focus view, or null */
   focused: () => number | null
-  /** The seven cards 保存图片 offers, the legend first */
+  /** The seven cards 保存图片 offers, the gold one first */
   faces: () => CardFace[]
-  /** The poster as an object URL to show small, or null if it cannot be drawn */
+  /** The nine pictures of a nine-grid post, small, in the order to post them */
+  nineFaces: () => Omit<CardFace, 'i'>[]
+  /** The picture of all seven as an object URL to show small, or null if it cannot be drawn */
   poster: () => Promise<string | null>
   closeFocus: () => void
   setRewardOpen: (open: boolean) => void

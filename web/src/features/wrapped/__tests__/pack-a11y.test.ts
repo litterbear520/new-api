@@ -22,9 +22,7 @@ import { createBuilders } from '../scene/builders.js'
 import { mountPack, type PackUi } from '../scene/pack.js'
 import { makeReport } from './fixture'
 
-const L = createBuilders(makeReport()) as {
-  cardText: (i: number) => string
-}
+const L = createBuilders(makeReport())
 
 beforeEach(() => {
   vi.useFakeTimers()

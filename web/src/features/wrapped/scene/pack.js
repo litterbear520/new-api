@@ -16,8 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createBuilders } from './builders.js'
+import { CARD_H, CARD_W, createBuilders } from './builders.js'
 import { cutPack, packHTML, UP } from './pack-face.js'
+import { zipStored } from './zip.js'
 
 /*
  * The 年度卡包 scene: the pack, the reveal, the constellation and the album,
@@ -26,8 +27,13 @@ import { cutPack, packHTML, UP } from './pack-face.js'
  * - it lives in `root`, the element React gives it, and leaves with destroy();
  * - the buttons are React's (glass): the scene says which show through
  *   onUi(), and React calls the returned commands;
- * - the reward overlay and the toast are React's too.
+ * - the reward overlay and the toast are React's too;
+ * - the cards are engraved plates (builders.js): a plate has no rarity tiers,
+ *   no holographic film and no glitter. The light on it is a glare under the
+ *   pointer and a glint that runs along the engraved lines.
  */
+/* a card's height over its width */
+const RATIO = CARD_H / CARD_W
 export function mountPack(root, opts) {
   const L = createBuilders(opts.report),
     R = L.R,
@@ -74,8 +80,6 @@ export function mountPack(root, opts) {
       /[&<>"]/g,
       (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]
     )
-  const ETCH = svgURL(L.etchSVG())
-  root.style.setProperty('--pstar', `url("${svgURL(L.pstarTile())}")`)
 
   /* ---------- bitmaps: every face is rasterised once at 2x and reused ---------- */
   const bmp = {},
@@ -101,9 +105,10 @@ export function mountPack(root, opts) {
   const BLANK =
     'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
   const waiting = new Map()
-  function face(key, build, wpx) {
+  /* small: [[key, width], ...], smaller bitmaps of the same picture */
+  function face(key, build, wpx, small) {
     if (!fontIn) {
-      waiting.set(key, [build, wpx])
+      waiting.set(key, [build, wpx, small])
       return BLANK
     }
     if (bmp[key]) {
@@ -111,10 +116,41 @@ export function mountPack(root, opts) {
     }
     const url = svgURL(build())
     if (!rq.some((q) => q.key === key)) {
-      rq.push({ key, url, wpx })
+      rq.push({ key, url, wpx, small })
       pump()
     }
     return url
+  }
+  /* A canvas at a smaller width, by halves: each half averages four pixels
+     into one, so fine grooves turn into an even tone. Drawn small in one
+     step, they turn into moire. */
+  function shrink(from, w) {
+    let cur = from
+    const step = (width) => {
+      const c = document.createElement('canvas')
+      c.width = width
+      c.height = Math.round((width * cur.height) / cur.width)
+      const g = c.getContext('2d')
+      g.imageSmoothingQuality = 'high'
+      g.drawImage(cur, 0, 0, c.width, c.height)
+      cur = c
+    }
+    while (cur.width / 2 >= w) {
+      step(Math.round(cur.width / 2))
+    }
+    if (cur.width > w) {
+      step(w)
+    }
+    return cur
+  }
+  async function keep(key, canvas) {
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'))
+    if (blob && !gone) {
+      bmp[key] = URL.createObjectURL(blob)
+      root.querySelectorAll(`img[data-k="${key}"]`).forEach((el) => {
+        el.src = bmp[key]
+      })
+    }
   }
   async function pump() {
     if (rbusy) {
@@ -127,14 +163,11 @@ export function mountPack(root, opts) {
         const im = await loadImg(q.url)
         const c = document.createElement('canvas')
         c.width = Math.round(q.wpx)
-        c.height = Math.round(q.wpx * 1.397)
+        c.height = Math.round(q.wpx * RATIO)
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
-        const blob = await new Promise((r) => c.toBlob(r, 'image/png'))
-        if (blob) {
-          bmp[q.key] = URL.createObjectURL(blob)
-          root.querySelectorAll(`img[data-k="${q.key}"]`).forEach((el) => {
-            el.src = bmp[q.key]
-          })
+        await keep(q.key, c)
+        for (const [key, w] of q.small || []) {
+          await keep(key, shrink(c, w))
         }
       } catch {
         /* keep the SVG */
@@ -148,27 +181,37 @@ export function mountPack(root, opts) {
   }
   const DPR = Math.min(3, Math.max(1, window.devicePixelRatio || 1))
   const FW = (() => {
-    const stageW = Math.min(480, innerWidth * 0.88, (innerHeight - 234) / 1.397)
+    const stageW = Math.min(480, innerWidth * 0.88, (innerHeight - 234) / RATIO)
     const albumW = albumFit(innerWidth, innerHeight).LW
     return Math.round(Math.min(2048, Math.max(360, stageW, albumW) * DPR))
   })()
+  /* A small card gets its own bitmap, shrunk from the large one. TBW: the
+     album's small cards and the sheet's; NW: the squares of the nine-picture
+     tile. Until it is made, the large one stands in. */
   const TBW = Math.round(
     Math.min(1024, Math.max(200, albumFit(innerWidth, innerHeight).TW) * DPR)
   )
+  const NW = Math.round(72 * DPR)
   const fullKey = (i) => 'f' + i,
-    thumbKey = (i) => 't' + i
-  const fullSrc = (i) => face(fullKey(i), () => L.cardSVG(i, 'full'), FW)
-  const thumbSrc = (i) =>
-    face(thumbKey(i), () => L.cardSVG(i, 'thumb', { frozen: true }), TBW)
-  const backSrc = () => face('back', () => L.backSVG(), FW)
+    thumbKey = (i) => 't' + i,
+    nineKey = (i) => 'n' + i
+  const fullSrc = (i) =>
+    face(fullKey(i), () => L.cardSVG(i), FW, [
+      [thumbKey(i), Math.min(TBW, FW)],
+      [nineKey(i), Math.min(NW, FW)],
+    ])
+  const thumbSrc = (i) => bmp[thumbKey(i)] || fullSrc(i)
+  /* the gold card's back is gold */
+  const backKey = (i) => (CARDS[i].legend ? 'backg' : 'back')
+  const backSrc = (i) => face(backKey(i), () => L.backSVG(CARDS[i].legend), FW)
   const fontWait = opts.fontReady
     ? opts.fontReady.then(() => {
         if (gone || fontIn) {
           return
         }
         fontIn = true
-        waiting.forEach(([build, wpx], key) => {
-          const src = face(key, build, wpx)
+        waiting.forEach(([build, wpx, small], key) => {
+          const src = face(key, build, wpx, small)
           root.querySelectorAll(`img[data-k="${key}"]`).forEach((el) => {
             el.src = src
           })
@@ -176,26 +219,6 @@ export function mountPack(root, opts) {
         waiting.clear()
       })
     : Promise.resolve()
-
-  /* glitter texture, rendered once, half density */
-  ;(function glitter() {
-    try {
-      const c = document.createElement('canvas')
-      c.width = c.height = 160
-      const g = c.getContext('2d')
-      let a = 12345
-      const r = () => (a = (a * 1103515245 + 12345) >>> 0) / 4294967296
-      for (let i = 0; i < 120; i++) {
-        const s = r() < 0.15 ? 2 : 1
-        const G2 = L.TH.glitter
-        g.fillStyle = `rgba(${G2[0]},${Math.round(G2[1] + r() * G2[2])},${Math.round(G2[3] + r() * G2[4])},${(0.35 + r() * 0.65).toFixed(2)})`
-        g.fillRect(Math.floor(r() * 160), Math.floor(r() * 160), s, s)
-      }
-      root.style.setProperty('--glitter', `url("${c.toDataURL('image/png')}")`)
-    } catch {
-      /* no glitter */
-    }
-  })()
 
   /* ---------- constellation ---------- */
   /* sizes in viewBox units per mode: big = 900 px behind the card (desktop), small = 180 px tall under it (phone), album = the 160 px header index */
@@ -334,18 +357,13 @@ export function mountPack(root, opts) {
   }
 
   /* ---------- cards ---------- */
-  function makeCard(i, solo, liveSVG) {
+  function makeCard(i, solo) {
     const c = CARDS[i],
       el = document.createElement('div')
     el.className = `card r${c.tier}${solo ? ' solo' : ''}${c.legend ? ' legend' : ''}`
-    el.innerHTML = `<i class="shadow"></i><div class="tilt"><div class="flip">${solo ? '' : `<div class="face back"><img alt="" data-k="back" src="${backSrc()}" draggable="false"><i class="tell"></i></div>`}
-    <div class="face front"><img alt="${esc(c.name)}"${liveSVG && fontIn ? ` src="${svgURL(L.cardSVG(i, 'full'))}"` : ` data-k="${fullKey(i)}" src="${fullSrc(i)}"`} draggable="false">${!solo && !c.legend ? '<i class="wipe"></i>' : ''}<i class="shine"></i>${c.tier === 1 ? '<i class="holo-idle"><b></b></i>' : ''}${c.legend ? '<i class="glit"></i>' : ''}<i class="glare"></i><i class="sweepband"></i>${c.legend ? `<i class="band"></i><span class="stamp">${L.serial}</span>` : ''}</div></div></div>`
-    if (c.legend) {
-      el.querySelector('.shine').style.setProperty('--etch', `url("${ETCH}")`)
-    }
-    if (solo && c.legend) {
-      el.classList.add('stamped')
-    }
+    el.dataset.i = i
+    el.innerHTML = `<i class="shadow"></i><div class="tilt"><div class="flip">${solo ? '' : `<div class="face back"><img alt="" data-k="${backKey(i)}" src="${backSrc(i)}" draggable="false"><i class="tell"></i></div>`}
+    <div class="face front"><img alt="${esc(c.name)}" data-k="${fullKey(i)}" src="${fullSrc(i)}" draggable="false"><i class="shine"></i><i class="glare"></i><i class="sweepband"></i>${c.legend ? '<i class="band"></i>' : ''}</div></div></div>`
     return el
   }
   /* A card is read out, and reached by Tab, only once it is face up and on
@@ -386,8 +404,6 @@ export function mountPack(root, opts) {
     stage.appendChild(el)
     return el
   })
-  /* queue the album thumbnails after the faces */
-  ;[0, 1, 2, 3, 4, 5].forEach(thumbSrc)
 
   /* ---------- layout ---------- */
   let VW, VH, W, H, SX, SY, PW, PH, SH
@@ -396,8 +412,8 @@ export function mountPack(root, opts) {
     VH = innerHeight
     /* desktop keeps 170 px below the card; phone also keeps room for the 180 px constellation under it */
     const avail = VH - 64 - (skyMode() === 'big' ? 170 : 270)
-    W = Math.round(Math.min(480, VW * 0.88, avail / 1.397))
-    H = Math.round(W * 1.397)
+    W = Math.round(Math.min(480, VW * 0.88, avail / RATIO))
+    H = Math.round(W * RATIO)
     SY = Math.round(64 + avail / 2)
     SX = VW / 2
     PW = Math.round(Math.min(380, VW * 0.66, (VH - 240) / 1.6))
@@ -440,6 +456,14 @@ export function mountPack(root, opts) {
       return
     }
     el.classList.add('live')
+    /* the glint's mask: the card's own emblem, made when the card first goes live (the fonts are in by then) */
+    const shine = el.querySelector('.shine')
+    if (shine && !shine.style.getPropertyValue('--etch')) {
+      shine.style.setProperty(
+        '--etch',
+        `url("${svgURL(L.etchSVG(+el.dataset.i))}")`
+      )
+    }
     lastMove = performance.now()
     st.x = st.tx = 50
     st.y = st.ty = 50
@@ -760,11 +784,6 @@ export function mountPack(root, opts) {
   function becomeTop(i) {
     const el = els[i]
     nextLabel('翻开')
-    if (CARDS[i].tier === 1) {
-      el.classList.remove('tell-rare')
-      void el.offsetWidth
-      el.classList.add('tell-rare')
-    }
     if (CARDS[i].legend) {
       legendTell()
     }
@@ -869,7 +888,6 @@ export function mountPack(root, opts) {
       el.classList.remove('tell-gold')
       later(() => {
         setLive(el)
-        el.classList.add('stamped')
         land()
         busy = false
         show('keepBtn')
@@ -901,7 +919,7 @@ export function mountPack(root, opts) {
     later(
       () => {
         el.classList.remove('pop')
-        el.classList.add('stamped', 'shake')
+        el.classList.add('shake')
       },
       120 + 1100 + 700
     )
@@ -962,8 +980,8 @@ export function mountPack(root, opts) {
         top = compact ? 76 + 107 + 16 : 88 + 143 + 20,
         bot = compact ? 108 : 130,
         AH = vh - top - bot
-      let LW = Math.floor(AH / 1.397),
-        TW = Math.floor((AH - 20) / 2 / 1.397)
+      let LW = Math.floor(AH / RATIO),
+        TW = Math.floor((AH - 20) / 2 / RATIO)
       const room = vw - 48 - 48 - 40
       if (LW + 3 * TW > room) {
         const k = room / (LW + 3 * TW)
@@ -1010,10 +1028,10 @@ export function mountPack(root, opts) {
     const thumbs = [0, 1, 2, 3, 4, 5]
       .map(
         (i, k) =>
-          `<button class="thumb rise" style="--d:${200 + k * 60}ms" data-i="${i}" aria-label="${esc(L.cardText(i))}"><img alt="" data-k="${thumbKey(i)}" src="${thumbSrc(i)}">${CARDS[i].tier === 1 ? '<i class="holo-idle"><b></b></i>' : ''}<i class="tsweep"></i></button>`
+          `<button class="thumb rise" style="--d:${200 + k * 60}ms" data-i="${i}" aria-label="${esc(L.cardText(i))}"><img alt="" data-k="${thumbKey(i)}" src="${thumbSrc(i)}"><i class="tsweep"></i></button>`
       )
       .join('')
-    album.innerHTML = `<div class="alb-wrap"><div class="alb-head rise"><div class="alb-ttl"><div class="over">小熊座 · LB26 · ${L.serial}</div><h1>2026 年度卡包 · 7/7</h1></div>${skySVG('alb-sky', true, 'album')}</div>
+    album.innerHTML = `<div class="alb-wrap"><div class="alb-head rise"><div class="alb-ttl"><h1>2026 年度卡包</h1></div>${skySVG('alb-sky', true, 'album')}</div>
     <div class="alb-body"><div class="alb-legend rise" style="--d:80ms"></div><div class="alb-thumbs">${thumbs}</div></div></div>`
     albumLegend = makeCard(LEG, true)
     albumLegend.classList.add('inflow')
@@ -1083,7 +1101,7 @@ export function mountPack(root, opts) {
     $('bloom').classList.remove('on')
     els.forEach((el) => {
       el.classList.add('hidden')
-      el.classList.remove('tell-gold', 'tell-rare')
+      el.classList.remove('tell-gold')
     })
     sky.classList.remove('on')
     pack.classList.add('gone')
@@ -1126,11 +1144,11 @@ export function mountPack(root, opts) {
     ui.focus = true
     emit()
     focusFrom = document.activeElement
-    const fw = Math.round(Math.min(440, VW * 0.88, (VH - 120) / 1.397))
-    const el = makeCard(i, true, true)
+    const fw = Math.round(Math.min(440, VW * 0.88, (VH - 120) / RATIO))
+    const el = makeCard(i, true)
     el.classList.add('inflow')
     el.style.width = fw + 'px'
-    el.style.height = Math.round(fw * 1.397) + 'px'
+    el.style.height = Math.round(fw * RATIO) + 'px'
     el.setAttribute('role', 'img')
     el.setAttribute('aria-label', L.cardText(i))
     el.tabIndex = -1
@@ -1202,7 +1220,7 @@ export function mountPack(root, opts) {
     els.forEach((el) => {
       el.className = el.className
         .replaceAll(
-          /\b(up|live|idle|sweep1|stamped|tell-gold|tell-rare|leaving|banding|slow|dip|pop|shake)\b/g,
+          /\b(up|live|idle|sweep1|tell-gold|leaving|banding|slow|dip|pop|shake)\b/g,
           ''
         )
         .trim()
@@ -1224,193 +1242,137 @@ export function mountPack(root, opts) {
     show('tearBtn')
   }
 
-  /* ---------- share PNG: a poster drawn from the same SVG fronts ---------- */
-  function rrect(ctx, x, y, w, h, r) {
-    ctx.beginPath()
-    ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h)
+  /* ---------- saved pictures: the plates themselves, from the same SVG ---------- */
+  /* JPEG at this quality is about a tenth of the PNG's size, and a plate has no transparency to keep */
+  const JPEG = 0.92
+  const drawn = new Map()
+  function jpeg(key, svg, w, h) {
+    if (!drawn.has(key)) {
+      const made = loadImg(svgURL(svg())).then((im) => {
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        c.getContext('2d').drawImage(im, 0, 0, w, h)
+        return new Promise((r) => c.toBlob(r, 'image/jpeg', JPEG))
+      })
+      drawn.set(key, made)
+      /* a picture that could not be drawn may be tried again */
+      made
+        .then((blob) => blob || drawn.delete(key))
+        .catch(() => drawn.delete(key))
+    }
+    return drawn.get(key)
   }
-  function drawCard(ctx, im, cx, cy, w, deg) {
-    const h = w * 1.397,
-      r = (w * L.TH.rx) / 1000
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.rotate((deg * Math.PI) / 180)
-    ctx.save()
-    ctx.shadowColor = L.TH.share.shadow
-    ctx.shadowBlur = w * 0.09
-    ctx.shadowOffsetY = w * 0.035
-    rrect(ctx, -w / 2, -h / 2, w, h, r)
-    ctx.fillStyle = L.TH.share.card
-    ctx.fill()
-    ctx.restore()
-    ctx.save()
-    rrect(ctx, -w / 2, -h / 2, w, h, r)
-    ctx.clip()
-    ctx.drawImage(im, -w / 2, -h / 2, w, h)
-    ctx.restore()
-    rrect(ctx, -w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1, r)
-    ctx.lineWidth = 1
-    ctx.strokeStyle = L.TH.share.edge
-    ctx.stroke()
-    ctx.restore()
+  const file = (what, type = 'jpg') => `小熊API-2026-${what}-${R.name}.${type}`
+  const cardPic = (i) => ({
+    name: CARDS[i].name,
+    file: file(CARDS[i].name),
+    blob: () => jpeg('c' + i, () => L.cardSVG(i), CARD_W, CARD_H),
+  })
+  /* twice the drawing's size: seven plates share it, and a small plate still reads when the picture is opened */
+  const posterPic = () => ({
+    name: '全套合图',
+    file: file('全套合图'),
+    blob: () => jpeg('poster', () => L.posterSVG(), CARD_W * 2, CARD_W * 2),
+  })
+  /* a nine-picture post, in the order to post it: the gold plate is the middle of the three rows of three */
+  const NINE = [
+    { key: 'cover', name: '封面', svg: () => L.coverSVG() },
+    ...[0, 1, 2, LEG, 3, 4, 5].map((i) => ({ i })),
+    { key: 'end', name: '封底', svg: () => L.endSVG() },
+  ]
+  const ninePics = () =>
+    NINE.map((p, k) => {
+      const one = p.svg
+        ? {
+            name: p.name,
+            blob: () => jpeg(p.key, p.svg, CARD_W, CARD_H),
+          }
+        : cardPic(p.i)
+      return { ...one, file: file(`九宫格${k + 1}-${one.name}`) }
+    })
+  /* What a target of 保存图片 is made of: card i alone, 'nine', or the
+     picture of all seven. Each with its name, its file name and its JPEG. */
+  function picturesOf(target) {
+    if (target === 'nine') {
+      return ninePics()
+    }
+    return Number.isInteger(target) && CARDS[target]
+      ? [cardPic(target)]
+      : [posterPic()]
   }
-  const Wc = 1080,
-    Hc = 1440
-  const loadLogo = () =>
-    loadImg(
-      svgURL(L.logoSVG().replace('class="logo" ', 'width="96" height="96" '))
-    )
-  const loadFace = (i) =>
-    loadImg(
-      svgURL(L.cardSVG(i, 'full', { frozen: true, stamp: CARDS[i].legend }))
-    )
-  /* the ground every saved picture stands on: the glow, the brand and the name */
-  function shareGround(logo) {
-    const c = document.createElement('canvas')
-    c.width = Wc
-    c.height = Hc
-    const ctx = c.getContext('2d')
-    const g = ctx.createRadialGradient(Wc / 2, 620, 60, Wc / 2, 680, 1000)
-    g.addColorStop(0, L.TH.share.bg[0])
-    g.addColorStop(0.5, L.TH.share.bg[1])
-    g.addColorStop(1, L.TH.share.bg[2])
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, Wc, Hc)
-    ctx.imageSmoothingEnabled = false
-    ctx.drawImage(logo, 60, 46, 44, 44)
-    ctx.imageSmoothingEnabled = true
-    ctx.fillStyle = L.TH.share.txt
-    ctx.textBaseline = 'middle'
-    ctx.font = `600 30px ${L.ZH}`
-    ctx.fillText('小熊API · 2026 年度卡包', 120, 69)
-    ctx.textAlign = 'right'
-    ctx.font = `500 26px ${L.MONO}`
-    ctx.globalAlpha = 0.78
-    ctx.fillText(R.name, Wc - 60, 69)
-    ctx.globalAlpha = 1
-    ctx.textAlign = 'left'
-    return [c, ctx]
-  }
-  function shareFoot(ctx) {
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'alphabetic'
-    ctx.fillStyle = L.TH.share.txt2
-    ctx.font = `500 22px ${L.MONO}`
-    ctx.fillText(
-      `小熊座 · LB26 · ${L.serial} · api.little-bear.app`,
-      Wc / 2,
-      1408
-    )
-  }
-  async function drawShare() {
-    const F = L.fmt
-    const [leg, logo, ...fan] = await Promise.all([
-      loadFace(LEG),
-      loadLogo(),
-      ...[0, 1, 2, 3, 4, 5].map(loadFace),
-    ])
-    const [c, ctx] = shareGround(logo)
-    const DX = [-330, -230, -130, 130, 230, 330],
-      DY = [70, 36, 12, 12, 36, 70],
-      ROT = [-12, -8, -4, 4, 8, 12]
-    for (const k of [0, 5, 1, 4, 2, 3]) {
-      drawCard(ctx, fan[k], 540 + DX[k], 640 + DY[k], 380, ROT[k])
+  async function blobsOf(target) {
+    await fontWait
+    const pics = picturesOf(target)
+    const blobs = []
+    for (const pic of pics) {
+      const blob = await pic.blob()
+      if (!blob) {
+        return null
+      }
+      blobs.push(blob)
       await yieldToMain()
     }
-    drawCard(ctx, leg, 540, 664, 760, -3)
-    await yieldToMain()
-    const stats = [
-      [F.nf.format(R.requests), '全年调用'],
-      [F.bigS(R.tokens), '总 Token'],
-      [F.yuan(R.money ? R.money.savedCny : 0), '省下（估算）'],
-    ]
-    stats.forEach(([v, lab], k) => {
-      const x = 180 + k * 360
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'alphabetic'
-      ctx.fillStyle = L.TH.share.txt
-      let size = 72
-      do {
-        ctx.font = `700 ${size}px ${L.NUM}`
-        size -= 4
-      } while (ctx.measureText(v).width > 320 && size > 30)
-      ctx.fillText(v, x, 1310)
-      ctx.font = `500 26px ${L.ZH}`
-      ctx.fillStyle = L.TH.share.txt2
-      ctx.fillText(lab, x, 1352)
-    })
-    shareFoot(ctx)
-    return c
+    return pics.map((pic, k) => ({ ...pic, blob: blobs[k] }))
   }
-  /* one card alone: upright and as large as the ground lets it be */
-  async function drawOne(i) {
-    const [face, logo] = await Promise.all([loadFace(i), loadLogo()])
-    const [c, ctx] = shareGround(logo)
-    drawCard(ctx, face, Wc / 2, 734, 820, 0)
-    shareFoot(ctx)
-    return c
-  }
-  /* What 保存图片 offers, the legend first: each card's place, name and
+  /* What 保存图片 offers, the gold plate first: each card's place, name and
      whole face. key goes on the <img> as data-k: a face asked for before the
-     font is in is blank, and the scene fills such pictures in by that key. */
+     fonts are in is blank, and the scene fills such pictures in by that key. */
   const faces = () =>
     [LEG, 0, 1, 2, 3, 4, 5].map((i) => ({
       i,
       name: CARDS[i].name,
-      src: fullSrc(i),
-      key: fullKey(i),
+      src: thumbSrc(i),
+      key: thumbKey(i),
     }))
-  /* The poster of all seven, drawn once: an object URL to show small, or
-     null when it could not be drawn. Saving it uses the same picture. */
-  let posterBlob = null,
-    posterURL = null
+  /* The nine of a post as small pictures, in their order */
+  const nineFaces = () =>
+    NINE.map((p) =>
+      p.svg
+        ? { name: p.name, src: face('n' + p.key, p.svg, NW), key: 'n' + p.key }
+        : {
+            name: CARDS[p.i].name,
+            src: bmp[nineKey(p.i)] || fullSrc(p.i),
+            key: nineKey(p.i),
+          }
+    )
+  /* The picture of all seven as an object URL to show small, or null when
+     it could not be drawn. Saving it uses the same picture. */
+  let posterURL = null
   async function poster() {
     try {
-      await fontWait
-      if (!posterBlob) {
-        const c = await drawShare()
-        posterBlob = await new Promise((r) => c.toBlob(r, 'image/png'))
-      }
-      if (posterBlob && !posterURL && !gone) {
-        posterURL = URL.createObjectURL(posterBlob)
+      const got = await blobsOf()
+      if (got && !posterURL && !gone) {
+        posterURL = URL.createObjectURL(got[0].blob)
       }
       return posterURL
     } catch {
       return null
     }
   }
-  /* The picture 保存图片 hands out, with its file name: the poster of all
-     seven, or card i alone. Null when it could not be drawn. */
-  async function picture(i) {
-    await fontWait
-    const one = Number.isInteger(i) && CARDS[i]
-    let blob = one ? null : posterBlob
-    if (!blob) {
-      const c = await (one ? drawOne(i) : drawShare())
-      blob = await new Promise((r) => c.toBlob(r, 'image/png'))
-      if (!one) {
-        posterBlob = blob
-      }
-    }
-    if (!blob) {
-      return null
-    }
-    const name = one
-      ? `小熊API-2026-${one.name}-${R.name}.png`
-      : `小熊API-2026-小熊座-${R.name}.png`
-    return { blob, name }
-  }
-  /* 保存图片 on a computer: resolves true once the PNG is handed to the
-     browser, false when it could not be drawn. */
-  async function save(i) {
+  /* 保存图片 on a computer: resolves true once the target's file is handed
+     to the browser, false when a picture could not be drawn or the scene is
+     gone. One picture is its JPEG; the nine go as one ZIP, because a browser
+     may refuse a run of downloads and tells the page nothing. */
+  async function save(target) {
     try {
-      const pic = await picture(i)
-      if (!pic) {
+      const pics = await blobsOf(target)
+      if (!pics || gone) {
         return false
       }
+      let out = pics[0]
+      if (pics.length > 1) {
+        const blob = await zipStored(
+          pics.map((pic) => ({ name: pic.file, blob: pic.blob }))
+        )
+        if (gone) {
+          return false
+        }
+        out = { blob, file: file('九宫格', 'zip') }
+      }
       const a = document.createElement('a')
-      a.href = URL.createObjectURL(pic.blob)
-      a.download = pic.name
+      a.href = URL.createObjectURL(out.blob)
+      a.download = out.file
       document.body.appendChild(a)
       a.click()
       a.remove()
@@ -1420,21 +1382,28 @@ export function mountPack(root, opts) {
       return false
     }
   }
-  /* 保存图片 on a phone: the same picture as a data URL, to show full size
+  /* 保存图片 on a phone: the same pictures as data URLs, to show full size
      and press long. In-app browsers (WeChat) take no download, and their
      long press saves a data URL where it may refuse a blob one. */
-  async function showPicture(i) {
+  async function showPictures(target) {
     try {
-      const pic = await picture(i)
-      if (!pic) {
+      const pics = await blobsOf(target)
+      if (!pics || gone) {
         return null
       }
-      return await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.addEventListener('load', () => resolve(reader.result))
-        reader.addEventListener('error', reject)
-        reader.readAsDataURL(pic.blob)
-      })
+      return await Promise.all(
+        pics.map(
+          (pic) =>
+            new Promise((resolve, reject) => {
+              const reader = new FileReader()
+              reader.addEventListener('load', () =>
+                resolve({ name: pic.name, src: reader.result })
+              )
+              reader.addEventListener('error', reject)
+              reader.readAsDataURL(pic.blob)
+            })
+        )
+      )
     } catch {
       return null
     }
@@ -1500,9 +1469,10 @@ export function mountPack(root, opts) {
     skip,
     again,
     save,
-    show: showPicture,
+    show: showPictures,
     focused: () => (focusOn ? focusI : null),
     faces,
+    nineFaces,
     poster,
     closeFocus,
     setRewardOpen,

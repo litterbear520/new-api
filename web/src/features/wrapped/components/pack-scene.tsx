@@ -32,7 +32,12 @@ import { AlbumBar } from './album-bar'
 import { BrandMark } from './brand'
 import { useRewardHistory } from './reward-history'
 import { RewardOverlay } from './reward-overlay'
-import { SavePicture, SaveSheet, type SaveTarget } from './save-sheet'
+import {
+  SavePicture,
+  SaveSheet,
+  type SaveTarget,
+  type ShownPicture,
+} from './save-sheet'
 import { PRIMARY, QUIET } from './tint'
 
 import '../scene/pack.css'
@@ -70,14 +75,14 @@ export function PackScene(props: {
   const [rewardOpen, openReward, closeReward] = useRewardHistory()
   const closing = useRef(closeReward)
   closing.current = closeReward
-  // what is being saved now: one card, the poster of all seven, or nothing
+  // what is being saved now: one card, one of the two sets, or nothing
   const [saving, setSaving] = useState<SaveTarget | null>(null)
   const [picking, setPicking] = useState(false)
   // the picture just saved (its button says 已保存 for a moment), and on a
-  // phone the picture shown to press long
+  // phone the pictures shown to press long
   const [saved, setSaved] = useState<SaveTarget | null>(null)
   const savedTimer = useRef(0)
-  const [shown, setShown] = useState<{ src: string; name: string } | null>(null)
+  const [shown, setShown] = useState<ShownPicture[] | null>(null)
   // the album stops rendering under the overlay once the overlay has faded in
   const [covered, setCovered] = useState(false)
   // the scene is drawn once from the first report; later answers only move the round
@@ -142,27 +147,28 @@ export function PackScene(props: {
     if (!s || saving !== null) return
     const open = target === 'open' ? s.focused() : null
     if (target === 'open' && open === null) return
-    const place = target === 'all' ? undefined : (open ?? (target as number))
+    let place: number | 'nine' | undefined
+    if (target === 'nine') place = 'nine'
+    else if (target !== 'all') place = open ?? (target as number)
     const turn = saveTurn.current
     setSaving(target)
     setSaved(null)
-    // a phone shows the picture to press long; a computer downloads it
+    // a phone shows the pictures to press long; a computer downloads them
     if (window.matchMedia(TOUCH).matches) {
-      const src = await s.show(place)
+      const pictures = await s.show(place)
+      // the page was left while the pictures were drawn: nothing to say
+      if (scene.current !== s) return
       setSaving(null)
       if (turn !== saveTurn.current) return
-      if (!src) {
+      if (!pictures) {
         toast.error('保存失败')
         return
       }
-      const name =
-        place === undefined
-          ? '全套七张'
-          : (s.faces().find((face) => face.i === place)?.name ?? '')
-      setShown({ src, name })
+      setShown(pictures)
       return
     }
     const ok = await s.save(place)
+    if (scene.current !== s) return
     setSaving(null)
     if (!ok) {
       toast.error('保存失败')
@@ -292,11 +298,7 @@ export function PackScene(props: {
           />
         )}
         {shown && (
-          <SavePicture
-            src={shown.src}
-            name={shown.name}
-            onClose={() => setShown(null)}
-          />
+          <SavePicture pictures={shown} onClose={() => setShown(null)} />
         )}
         <nav className='dock' aria-label='卡包操作' inert={away}>
           {hasPrimary && (
