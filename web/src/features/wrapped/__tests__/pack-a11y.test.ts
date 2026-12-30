@@ -83,19 +83,33 @@ async function album() {
 }
 
 describe('the album', () => {
-  test('保存图片 lists the legend first, then the six cards, each by its name', async () => {
+  test('保存图片 lists the nine of a post one by one: the cover, the cards with the legend in the middle, the closing plate', async () => {
     const a = await album()
     const faces = a.scene.faces()
-    expect(faces.map((face) => face.i)).toEqual([6, 0, 1, 2, 3, 4, 5])
+    expect(faces.map((face) => face.target)).toEqual([
+      'cover',
+      0,
+      1,
+      2,
+      6,
+      3,
+      4,
+      5,
+      'end',
+    ])
     expect(faces.map((face) => face.name)).toEqual([
-      '年度称号',
+      '封面',
       '全年 Token',
       '总调用',
       '主力模型',
+      '年度称号',
       '最晚一次',
       '全年省下',
       '年度排名',
+      '封底',
     ])
+    // each has its own key, for the scene to fill in a face drawn late
+    expect(new Set(faces.map((face) => face.key)).size).toBe(9)
     expect(faces.every((face) => face.src.length > 0)).toBe(true)
   })
 

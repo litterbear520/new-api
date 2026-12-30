@@ -1253,24 +1253,32 @@ export function mountPack(root, opts) {
   /* ---------- saved pictures: the plates themselves, from the same SVG ---------- */
   /* JPEG at this quality is about a tenth of the PNG's size, and a plate has no transparency to keep */
   const JPEG = 0.92
+  const toJpeg = (c) => new Promise((r) => c.toBlob(r, 'image/jpeg', JPEG))
+  const sheet = (w, h) => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    return c
+  }
+  /* A picture is made once. One that could not be made may be tried again. */
   const drawn = new Map()
-  function jpeg(key, svg, w, h) {
+  function once(key, make) {
     if (!drawn.has(key)) {
-      const made = loadImg(svgURL(svg())).then((im) => {
-        const c = document.createElement('canvas')
-        c.width = w
-        c.height = h
-        c.getContext('2d').drawImage(im, 0, 0, w, h)
-        return new Promise((r) => c.toBlob(r, 'image/jpeg', JPEG))
-      })
+      const made = make()
       drawn.set(key, made)
-      /* a picture that could not be drawn may be tried again */
       made
         .then((blob) => blob || drawn.delete(key))
         .catch(() => drawn.delete(key))
     }
     return drawn.get(key)
   }
+  const jpeg = (key, svg, w, h) =>
+    once(key, async () => {
+      const im = await loadImg(svgURL(svg()))
+      const c = sheet(w, h)
+      c.getContext('2d').drawImage(im, 0, 0, w, h)
+      return toJpeg(c)
+    })
   const file = (what, type = 'jpg') => `小熊API-2026-${what}-${R.name}.${type}`
   const cardPic = (i) => ({
     name: CARDS[i].name,
@@ -1289,21 +1297,60 @@ export function mountPack(root, opts) {
     ...[0, 1, 2, LEG, 3, 4, 5].map((i) => ({ i })),
     { key: 'end', name: '封底', svg: () => L.endSVG() },
   ]
+  /* the cover or the closing plate alone */
+  const platePic = (p) => ({
+    name: p.name,
+    file: file(p.name),
+    blob: () => jpeg(p.key, p.svg, CARD_W, CARD_H),
+  })
   const ninePics = () =>
     NINE.map((p, k) => {
-      const one = p.svg
-        ? {
-            name: p.name,
-            blob: () => jpeg(p.key, p.svg, CARD_W, CARD_H),
-          }
-        : cardPic(p.i)
+      const one = p.svg ? platePic(p) : cardPic(p.i)
       return { ...one, file: file(`九宫格${k + 1}-${one.name}`) }
     })
-  /* What a target of 保存图片 is made of: card i alone, 'nine', or the
-     picture of all seven. Each with its name, its file name and its JPEG. */
+  /* The nine whole plates on one picture, three by three in the order of
+     the post, on the black of 全套合图. A plate is two thirds of its saved
+     size: nine of them make a picture as heavy as four single ones. */
+  const GRID = { w: 720, h: 960, gap: 16, pad: 40 }
+  const gridPic = () => ({
+    name: '九宫格合图',
+    file: file('九宫格合图'),
+    blob: () =>
+      once('grid', async () => {
+        const { w, h, gap, pad } = GRID
+        const c = sheet(pad * 2 + w * 3 + gap * 2, pad * 2 + h * 3 + gap * 2)
+        const g = c.getContext('2d')
+        g.fillStyle = '#0B0B0D'
+        g.fillRect(0, 0, c.width, c.height)
+        for (const [k, p] of NINE.entries()) {
+          const svg = p.svg ? p.svg() : L.cardSVG(p.i)
+          const im = await loadImg(svgURL(svg))
+          const x = pad + (k % 3) * (w + gap)
+          const y = pad + Math.floor(k / 3) * (h + gap)
+          g.drawImage(im, x, y, w, h)
+          await yieldToMain()
+          /* the page was left: the other plates and the large JPEG are not made for nobody */
+          if (gone) {
+            return null
+          }
+        }
+        return toJpeg(c)
+      }),
+  })
+  /* What a target of 保存图片 is made of: card i, the cover ('cover') or the
+     closing plate ('end') alone, the nine of a post ('nine'), the nine on
+     one picture ('grid'), or the picture of all seven. Each with its name,
+     its file name and its JPEG. */
   function picturesOf(target) {
     if (target === 'nine') {
       return ninePics()
+    }
+    if (target === 'grid') {
+      return [gridPic()]
+    }
+    const plate = NINE.find((p) => p.svg && p.key === target)
+    if (plate) {
+      return [platePic(plate)]
     }
     return Number.isInteger(target) && CARDS[target]
       ? [cardPic(target)]
@@ -1323,21 +1370,39 @@ export function mountPack(root, opts) {
     }
     return pics.map((pic, k) => ({ ...pic, blob: blobs[k] }))
   }
-  /* What 保存图片 offers, the gold plate first: each card's place, name and
-     whole face. key goes on the <img> as data-k: a face asked for before the
-     fonts are in is blank, and the scene fills such pictures in by that key. */
+  /* The cover and the closing plate small, as the cards are: one bitmap
+     for the sheet's single pictures, a smaller one for its nine-picture tiles */
+  const plateKey = (p) => `t${p.key}`,
+    plateNineKey = (p) => `n${p.key}`
+  const plateSrc = (p) =>
+    face(plateKey(p), p.svg, Math.min(TBW, FW), [
+      [plateNineKey(p), Math.min(NW, FW)],
+    ])
+  /* What 保存图片 offers one by one: the nine of a post in their order, so
+     that each stands where the nine-picture tile shows it. target is what
+     save() takes: a card's place, 'cover' or 'end'. key goes on the <img> as
+     data-k: a face asked for before the fonts are in is blank, and the scene
+     fills such pictures in by that key. */
   const faces = () =>
-    [LEG, 0, 1, 2, 3, 4, 5].map((i) => ({
-      i,
-      name: CARDS[i].name,
-      src: thumbSrc(i),
-      key: thumbKey(i),
-    }))
+    NINE.map((p) =>
+      p.svg
+        ? { target: p.key, name: p.name, src: plateSrc(p), key: plateKey(p) }
+        : {
+            target: p.i,
+            name: CARDS[p.i].name,
+            src: thumbSrc(p.i),
+            key: thumbKey(p.i),
+          }
+    )
   /* The nine of a post as small pictures, in their order */
   const nineFaces = () =>
     NINE.map((p) =>
       p.svg
-        ? { name: p.name, src: face('n' + p.key, p.svg, NW), key: 'n' + p.key }
+        ? {
+            name: p.name,
+            src: bmp[plateNineKey(p)] || plateSrc(p),
+            key: plateNineKey(p),
+          }
         : {
             name: CARDS[p.i].name,
             src: bmp[nineKey(p.i)] || fullSrc(p.i),
@@ -1360,8 +1425,8 @@ export function mountPack(root, opts) {
   }
   /* 保存图片 on a computer: resolves true once the target's file is handed
      to the browser, false when a picture could not be drawn or the scene is
-     gone. One picture is its JPEG; the nine go as one ZIP, because a browser
-     may refuse a run of downloads and tells the page nothing. */
+     gone. One picture is its JPEG; the nine of a post go as one ZIP, because
+     a browser may refuse a run of downloads and tells the page nothing. */
   async function save(target) {
     try {
       const pics = await blobsOf(target)

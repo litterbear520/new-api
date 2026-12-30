@@ -26,8 +26,8 @@ import {
 } from '../components/save-sheet'
 import type { PackScene } from '../scene/pack.js'
 
-const NAMES = ['年度称号', '总调用', '主力模型']
-const PLACES = [6, 0, 1]
+const NAMES = ['封面', '总调用', '年度称号', '封底']
+const PLACES = ['cover', 0, 6, 'end'] as const
 
 function sheet(
   over: {
@@ -39,7 +39,7 @@ function sheet(
   const scene = {
     faces: () =>
       NAMES.map((name, k) => ({
-        i: PLACES[k],
+        target: PLACES[k],
         name,
         src: `face-${k}`,
         key: `t${PLACES[k]}`,
@@ -72,13 +72,14 @@ function sheet(
 afterEach(cleanup)
 
 describe('保存图片', () => {
-  test('offers the two sets and then each card by its name', () => {
+  test('offers the three sets and then each single picture by its name', () => {
     sheet()
     const dialog = screen.getByRole('dialog', { name: '保存图片' })
     const tiles = [...dialog.querySelectorAll('.sv-tile')]
     expect(tiles.map((tile) => tile.textContent)).toEqual([
       '全套合图',
       '九宫格',
+      '九宫格合图',
       ...NAMES,
     ])
     expect(document.activeElement).toBe(tiles[0])
@@ -90,32 +91,40 @@ describe('保存图片', () => {
       img.getAttribute('data-k')
     )
     const nine = ['ncover', 'n6', 'n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'nend']
-    const cards = ['t6', 't0', 't1']
-    expect(keys).toEqual([null, ...nine, ...cards])
+    const single = ['tcover', 't0', 't6', 'tend']
+    expect(keys).toEqual([null, ...nine, ...nine, ...single])
   })
 
-  test('the nine of a post show in their order, the cover first and the closing plate last', () => {
+  test('the nine of a post show in their order on both of their tiles, the cover first and the closing plate last', () => {
     sheet()
-    const nine = screen.getByRole('button', { name: '九宫格' })
-    const shown = [...nine.querySelectorAll('img')].map((img) =>
-      img.getAttribute('src')
-    )
-    expect(shown).toHaveLength(9)
-    expect(shown[0]).toBe('nine-ncover')
-    expect(shown[1]).toBe('nine-n6')
-    expect(shown[8]).toBe('nine-nend')
+    for (const name of ['九宫格', '九宫格合图']) {
+      const nine = screen.getByRole('button', { name })
+      const shown = [...nine.querySelectorAll('img')].map((img) =>
+        img.getAttribute('src')
+      )
+      expect(shown).toHaveLength(9)
+      expect(shown[0]).toBe('nine-ncover')
+      expect(shown[1]).toBe('nine-n6')
+      expect(shown[8]).toBe('nine-nend')
+    }
   })
 
   test('a press saves that card, and the sheet stays for the next', () => {
     const { onSave, onClose } = sheet()
-    fireEvent.click(screen.getByRole('button', { name: '主力模型' }))
-    expect(onSave).toHaveBeenLastCalledWith(1)
+    fireEvent.click(screen.getByRole('button', { name: '总调用' }))
+    expect(onSave).toHaveBeenLastCalledWith(0)
     fireEvent.click(screen.getByRole('button', { name: '年度称号' }))
     expect(onSave).toHaveBeenLastCalledWith(6)
+    fireEvent.click(screen.getByRole('button', { name: '封面' }))
+    expect(onSave).toHaveBeenLastCalledWith('cover')
+    fireEvent.click(screen.getByRole('button', { name: '封底' }))
+    expect(onSave).toHaveBeenLastCalledWith('end')
     fireEvent.click(screen.getByRole('button', { name: '全套合图' }))
     expect(onSave).toHaveBeenLastCalledWith('all')
     fireEvent.click(screen.getByRole('button', { name: '九宫格' }))
     expect(onSave).toHaveBeenLastCalledWith('nine')
+    fireEvent.click(screen.getByRole('button', { name: '九宫格合图' }))
+    expect(onSave).toHaveBeenLastCalledWith('grid')
     expect(onClose).not.toHaveBeenCalled()
   })
 
@@ -131,7 +140,7 @@ describe('保存图片', () => {
     const { onSave } = sheet({ saving: 0 })
     const busy = screen.getByRole('button', { name: '总调用' })
     expect(busy.getAttribute('aria-busy')).toBe('true')
-    for (const name of ['总调用', '主力模型', '全套合图', '九宫格']) {
+    for (const name of ['总调用', '封面', '全套合图', '九宫格', '九宫格合图']) {
       const tile = screen.getByRole('button', { name })
       expect(tile.getAttribute('aria-disabled')).toBe('true')
       // a disabled button would drop the keyboard's focus
@@ -142,13 +151,15 @@ describe('保存图片', () => {
   })
 
   test('the tile of the picture just saved says 已保存', () => {
-    sheet({ saved: 1 })
+    sheet({ saved: 'end' })
     const tiles = [...document.querySelectorAll('.sv-tile')]
     expect(tiles.map((tile) => tile.textContent)).toEqual([
       '全套合图',
       '九宫格',
-      '年度称号',
+      '九宫格合图',
+      '封面',
       '总调用',
+      '年度称号',
       '已保存',
     ])
   })

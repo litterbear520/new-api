@@ -52,10 +52,17 @@ export interface PackOptions {
   start?: 'pack' | 'album'
 }
 
-/** One card as 保存图片 lists it */
+/**
+ * One picture, or one set of pictures, that 保存图片 saves: a card by its
+ * place among the cards, the cover, the closing plate, the nine pictures of
+ * a nine-grid post, or those nine on one picture
+ */
+export type SavedPicture = number | 'cover' | 'end' | 'nine' | 'grid'
+
+/** One single picture as 保存图片 lists it: a card, the cover or the closing plate */
 export interface CardFace {
-  /** Its place among the cards: what save() takes */
-  i: number
+  /** What save() takes for it */
+  target: number | 'cover' | 'end'
   name: string
   /** Its whole face; blank while the card fonts are still loading */
   src: string
@@ -70,25 +77,25 @@ export interface PackScene {
   skip: () => void
   again: () => void
   /**
-   * Downloads the square picture of all seven cards or card i alone as a
-   * JPEG, or the nine pictures of a nine-grid post as one ZIP: true once the
-   * file is handed to the browser, false if it cannot be made or the scene
-   * is gone
+   * Downloads one picture as a JPEG (with no target, the square picture of
+   * all seven cards), or the nine pictures of a nine-grid post as one ZIP:
+   * true once the file is handed to the browser, false if it cannot be made
+   * or the scene is gone
    */
-  save: (target?: number | 'nine') => Promise<boolean>
+  save: (target?: SavedPicture) => Promise<boolean>
   /**
    * The same pictures as data URLs, for a phone to show and press long;
    * null if one cannot be drawn or the scene is gone
    */
   show: (
-    target?: number | 'nine'
+    target?: SavedPicture
   ) => Promise<{ name: string; src: string }[] | null>
   /** The place of the card open in the focus view, or null */
   focused: () => number | null
-  /** The seven cards 保存图片 offers, the gold one first */
+  /** The nine single pictures 保存图片 offers, in the order of a nine-grid post */
   faces: () => CardFace[]
-  /** The nine pictures of a nine-grid post, small, in the order to post them */
-  nineFaces: () => Omit<CardFace, 'i'>[]
+  /** The same nine smaller, for the tiles that show all nine at once */
+  nineFaces: () => Omit<CardFace, 'target'>[]
   /** The picture of all seven as an object URL to show small, or null if it cannot be drawn */
   poster: () => Promise<string | null>
   closeFocus: () => void

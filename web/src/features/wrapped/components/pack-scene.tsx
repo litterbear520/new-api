@@ -27,6 +27,7 @@ import {
   mountPack,
   type PackScene as Scene,
   type PackUi,
+  type SavedPicture,
 } from '../scene/pack.js'
 import { AlbumBar } from './album-bar'
 import { BrandMark } from './brand'
@@ -145,11 +146,13 @@ export function PackScene(props: {
   const save = async (target: SaveTarget) => {
     const s = scene.current
     if (!s || saving !== null) return
-    const open = target === 'open' ? s.focused() : null
-    if (target === 'open' && open === null) return
-    let place: number | 'nine' | undefined
-    if (target === 'nine') place = 'nine'
-    else if (target !== 'all') place = open ?? (target as number)
+    // with no place, the scene saves the picture of all seven
+    let place: SavedPicture | undefined
+    if (target === 'open') {
+      const open = s.focused()
+      if (open === null) return
+      place = open
+    } else if (target !== 'all') place = target
     const turn = saveTurn.current
     setSaving(target)
     setSaved(null)

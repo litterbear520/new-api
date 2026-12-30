@@ -20,14 +20,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 
-import type { PackScene } from '../scene/pack.js'
+import type { PackScene, SavedPicture } from '../scene/pack.js'
 import { QUIET } from './tint'
 
 /**
- * A card by its place among the cards, the picture of all seven, the nine
- * pictures of a nine-grid post, or the card open in the focus view
+ * What a press saves: one of the scene's pictures, the picture of all seven,
+ * or the card open in the focus view
  */
-export type SaveTarget = number | 'all' | 'nine' | 'open'
+export type SaveTarget = SavedPicture | 'all' | 'open'
 
 const BLANK =
   'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
@@ -55,10 +55,11 @@ function useEscape(on: boolean, close: () => void) {
 }
 
 /**
- * 保存图片, over the album: the two sets (all seven in one square picture,
- * and the nine pictures of a nine-grid post) and each card on its own. A press
- * saves that and the sheet stays, so several can be saved in a row. Modal like the enlarged card; the page behind is made
- * inert by PackScene.
+ * 保存图片, over the album: the three sets (all seven in one square picture,
+ * the nine pictures of a nine-grid post, and those nine on one picture), then
+ * each of the nine on its own. A press saves that and the sheet stays, so
+ * several can be saved in a row. Modal like the enlarged card; the page
+ * behind is made inert by PackScene.
  */
 export function SaveSheet(props: {
   scene: PackScene
@@ -92,6 +93,20 @@ export function SaveSheet(props: {
   useEscape(!props.under, props.onClose)
 
   const busy = props.saving !== null
+  // the nine at once: as the squares of a post, or whole on one picture
+  const all = (className: string) => (
+    <span className={className}>
+      {nine.map((face) => (
+        <img
+          key={face.key}
+          alt=''
+          src={face.src}
+          data-k={face.key}
+          draggable={false}
+        />
+      ))}
+    </span>
+  )
   const tile = (target: SaveTarget, name: string, picture: ReactNode) => (
     <li key={target}>
       <button
@@ -126,25 +141,12 @@ export function SaveSheet(props: {
         <h2 id='wp-sv-h'>保存图片</h2>
         <ul className='sv-grid sv-sets'>
           {tile('all', '全套合图', one(poster ?? BLANK))}
-          {tile(
-            'nine',
-            '九宫格',
-            <span className='sv-pic sv-nine'>
-              {nine.map((face) => (
-                <img
-                  key={face.key}
-                  alt=''
-                  src={face.src}
-                  data-k={face.key}
-                  draggable={false}
-                />
-              ))}
-            </span>
-          )}
+          {tile('nine', '九宫格', all('sv-pic sv-nine'))}
+          {tile('grid', '九宫格合图', all('sv-pic sv-whole'))}
         </ul>
         <ul className='sv-grid'>
           {faces.map((face) =>
-            tile(face.i, face.name, one(face.src, face.key))
+            tile(face.target, face.name, one(face.src, face.key))
           )}
         </ul>
       </div>

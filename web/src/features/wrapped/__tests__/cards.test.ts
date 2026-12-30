@@ -710,6 +710,118 @@ describe('the 主力模型 plate', () => {
     )
   })
 
+  /** The maker's mark before the headline: its path, where it stands, its size, and where the name starts */
+  const mark = (svg: string) => {
+    const m = svg.match(
+      /<path d="([^"]+)" fill-rule="evenodd" fill="([^"]+)" transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)"\/>(<text x="([\d.-]+)" y="([\d.]+)"[^>]* fill="([^"]+)")/
+    )
+    return (
+      m && {
+        d: m[1],
+        fill: m[2],
+        x: +m[3],
+        y: +m[4],
+        size: +m[5] * 24,
+        nameX: +m[7],
+        nameY: +m[8],
+        nameFill: m[9],
+      }
+    )
+  }
+
+  test('a model whose maker is known wears the maker’s mark before its name, in the name’s colour', () => {
+    const makers = {
+      openai: [
+        'gpt-5.5',
+        'GPT-6.2-sol',
+        'chatgpt-5o-latest',
+        'codex-mini',
+        'o3',
+      ],
+      claude: [
+        'claude-opus-4-8',
+        'bear-opus-4-8',
+        'bear-sonnet-5',
+        'bear-haiku-5',
+        'opus-4.8',
+      ],
+      gemini: ['gemini-3-pro-preview'],
+      deepseek: ['deepseek-chat'],
+      zhipu: ['glm-5'],
+    }
+    const paths = new Set<string>()
+    for (const names of Object.values(makers)) {
+      const drawn = names.map((name) => mark(model(name).svg))
+      for (const m of drawn) {
+        expect(m).not.toBeNull()
+        if (!m) continue
+        expect(m.d).toBe(drawn[0]?.d)
+        expect(m.fill).toBe(m.nameFill)
+        // it stands on the left margin, and the name starts clear of it
+        expect(m.x).toBe(84)
+        expect(m.size).toBeGreaterThanOrEqual(64)
+        expect(m.size).toBeLessThanOrEqual(108)
+        expect(m.nameX).toBeGreaterThan(m.x + m.size + 8)
+        expect(m.y).toBeLessThan(m.nameY)
+      }
+      paths.add(drawn[0]?.d ?? '')
+    }
+    // five makers, five different marks
+    expect(paths.size).toBe(5)
+    // beside a short name it stands on the name's own line, not below its baseline
+    const short = mark(model('gpt-5.5').svg)
+    expect((short?.y ?? 0) + (short?.size ?? 0)).toBeLessThanOrEqual(
+      short?.nameY ?? 0
+    )
+  })
+
+  test('a model of any other maker has no mark, and its name starts on the margin as before', () => {
+    for (const name of [
+      'qwen-max-latest',
+      'grok-5',
+      'omni-moderation',
+      'kimi-k3',
+      'bear-draw',
+      '',
+    ]) {
+      const svg = model(name).svg
+      expect(mark(svg)).toBeNull()
+      expect(svg).not.toContain('fill-rule="evenodd"')
+    }
+  })
+
+  test('a long name beside its mark is set smaller or on two lines, and starts after the mark on each', () => {
+    for (const name of [
+      'claude-opus-4-8-20261101-thinking',
+      'gemini-3-pro-preview-image-generation',
+      'deepseek-reasoner-v4-long-context-preview-2026',
+    ]) {
+      const svg = model(name).svg
+      const m = mark(svg)
+      expect(m).not.toBeNull()
+      if (!m) continue
+      const head = svg.slice(svg.indexOf('fill-rule="evenodd"'))
+      const lines = [
+        ...head.matchAll(/<text x="([\d.-]+)" y="([\d.]+)"[^>]*>/g),
+      ].slice(0, 2)
+      // two lines: the mark is as tall as both, and both start after it
+      expect(lines[1][1]).toBe(lines[0][1])
+      expect(+lines[1][2]).toBeGreaterThan(+lines[0][2])
+      expect(+lines[0][1]).toBeGreaterThan(m.x + m.size + 8)
+      expect(m.y).toBeLessThan(+lines[0][2])
+      expect(m.y + m.size).toBeGreaterThan(+lines[0][2])
+      expect(svg).not.toMatch(broken)
+    }
+  })
+
+  test('the small plate of the picture of all seven wears the same mark', () => {
+    const main = { name: 'gpt-5.5', family: 'x', tokens: 9, days: 3 }
+    const b = createBuilders(makeReport({ models: [main], mainModel: main }))
+    const own = mark(b.cardSVG(2))
+    expect(own).not.toBeNull()
+    expect(b.posterSVG()).toContain(`<path d="${own?.d}" fill-rule="evenodd"`)
+  })
+
   test('the main model’s share of the tokens is its count of the hundred marks, and stands in figures in the ring', () => {
     const models = [
       { name: 'a', family: 'x', tokens: 62, days: 3 },
@@ -868,6 +980,16 @@ describe('the pictures for a post', () => {
     expect(poster.match(/<linearGradient id="plp\d"/g)).toHaveLength(7)
     expect(poster).toContain('viewBox="0 0 1080 1080"')
     expect(poster).toContain('>api.little-bear.app</text>')
+    // whose year it is stands against the picture's right edge: the name, the brand and the
+    // address end there (a plate's own words end at its margin, 996 on its own drawing)
+    const edge = 1080 - 48
+    const ends = [
+      ...poster.matchAll(/<text x="([\d.]+)"[^>]*text-anchor="end"[^>]*>/g),
+    ]
+      .map((m) => +m[1])
+      .filter((x) => x >= edge)
+    expect(ends).toHaveLength(3)
+    expect(Math.max(...ends)).toBeLessThanOrEqual(edge + 3)
   })
 
   test('the cover says the year, the account and how its year began; the closing plate the title and the site', () => {

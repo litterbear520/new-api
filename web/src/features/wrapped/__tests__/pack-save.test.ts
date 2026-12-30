@@ -54,6 +54,7 @@ beforeEach(() => {
   )
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     drawImage() {},
+    fillRect() {},
   } as unknown as CanvasRenderingContext2D)
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) =>
     cb(new Blob(['jpeg']))
@@ -99,6 +100,102 @@ describe('保存图片 on a computer', () => {
     expect(clicks[0].name).toMatch(/年度称号.*\.jpg$/)
   })
 
+  test('the cover and the closing plate are each one JPEG, named as the plate', async () => {
+    const scene = album()
+    for (const [target, name] of [
+      ['cover', '封面'],
+      ['end', '封底'],
+    ] as const) {
+      clicks = []
+      const saved = scene.save(target)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await saved).toBe(true)
+      expect(clicks).toHaveLength(1)
+      expect(clicks[0].name).toBe(
+        `小熊API-2026-${name}-${makeReport().name}.jpg`
+      )
+    }
+  })
+
+  test('the nine on one picture are one JPEG: nine plates drawn three by three on one sheet', async () => {
+    const scene = album()
+    // the album draws its own small bitmaps too: only the large sheet is the picture
+    const sheets = new Set<HTMLCanvasElement>()
+    const places: number[][] = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      function (this: HTMLCanvasElement) {
+        const large = this.width > 2048
+        if (large) sheets.add(this)
+        return {
+          drawImage: (_im: unknown, ...at: number[]) => {
+            if (large) places.push(at)
+          },
+          fillRect() {},
+        } as unknown as CanvasRenderingContext2D
+      }
+    )
+    const saved = scene.save('grid')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await saved).toBe(true)
+    expect(clicks).toHaveLength(1)
+    expect(clicks[0].name).toMatch(/九宫格合图.*\.jpg$/)
+    expect([...sheets].map((c) => [c.width, c.height])).toEqual([[2272, 2992]])
+    expect(places).toHaveLength(9)
+    // every plate whole, at the plate's own proportions, inside the sheet
+    for (const [x, y, w, h] of places) {
+      expect(w / h).toBe(3 / 4)
+      expect(x).toBeGreaterThanOrEqual(40)
+      expect(y).toBeGreaterThanOrEqual(40)
+      expect(x + w).toBeLessThanOrEqual(2272 - 40)
+      expect(y + h).toBeLessThanOrEqual(2992 - 40)
+    }
+    // three rows of three, left to right and top to bottom
+    expect(new Set(places.map(([x]) => x)).size).toBe(3)
+    expect(new Set(places.map(([, y]) => y)).size).toBe(3)
+    expect(places[0][0]).toBeLessThan(places[1][0])
+    expect(places[2][1]).toBeLessThan(places[3][1])
+  })
+
+  test('leaving while the nine on one picture is drawn stops the drawing: no more plates, no picture', async () => {
+    const scene = album()
+    // the album's own small bitmaps are done first
+    await vi.advanceTimersByTimeAsync(5000)
+    let decoded = 0
+    let left = -1
+    vi.stubGlobal(
+      'Image',
+      class {
+        decode() {
+          decoded++
+          // the page is left while the third plate is decoded
+          if (decoded === 3) {
+            left = decoded
+            scene.destroy()
+          }
+          return Promise.resolve()
+        }
+      }
+    )
+    const encoded = vi.mocked(HTMLCanvasElement.prototype.toBlob)
+    encoded.mockClear()
+    const saved = scene.save('grid')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await saved).toBe(false)
+    expect(left).toBe(3)
+    expect(decoded).toBe(3)
+    expect(encoded).not.toHaveBeenCalled()
+    expect(clicks).toHaveLength(0)
+  })
+
+  test('a phone gets the nine on one picture as one picture to press long', async () => {
+    const scene = album()
+    const shown = scene.show('grid')
+    await vi.advanceTimersByTimeAsync(5000)
+    const pictures = await shown
+    expect(pictures?.map((picture) => picture.name)).toEqual(['九宫格合图'])
+    expect(pictures?.[0].src).toMatch(/^data:/)
+  })
+
   test('the nine of a nine-grid post are one ZIP: one download, so none can go missing', async () => {
     const scene = album()
     const saved = scene.save('nine')
@@ -141,18 +238,46 @@ describe('保存图片 on a computer', () => {
 })
 
 describe('the nine pictures of a nine-grid post', () => {
+  const NINE = [
+    '封面',
+    '全年 Token',
+    '总调用',
+    '主力模型',
+    '年度称号',
+    '最晚一次',
+    '全年省下',
+    '年度排名',
+    '封底',
+  ]
+
   test('come in the order they are posted, the gold plate in the middle', () => {
     const scene = album()
-    expect(scene.nineFaces().map((face) => face.name)).toEqual([
-      '封面',
-      '全年 Token',
-      '总调用',
-      '主力模型',
-      '年度称号',
-      '最晚一次',
-      '全年省下',
-      '年度排名',
-      '封底',
+    expect(scene.nineFaces().map((face) => face.name)).toEqual(NINE)
+  })
+
+  test('are each offered alone too, in the same order, and each saves under its own name', async () => {
+    const scene = album()
+    const faces = scene.faces()
+    expect(faces.map((face) => face.name)).toEqual(NINE)
+    expect(faces.map((face) => face.target)).toEqual([
+      'cover',
+      0,
+      1,
+      2,
+      6,
+      3,
+      4,
+      5,
+      'end',
     ])
+    for (const face of faces) {
+      clicks = []
+      const saved = scene.save(face.target)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await saved).toBe(true)
+      expect(clicks.map((click) => click.name)).toEqual([
+        `小熊API-2026-${face.name}-${makeReport().name}.jpg`,
+      ])
+    }
   })
 })
