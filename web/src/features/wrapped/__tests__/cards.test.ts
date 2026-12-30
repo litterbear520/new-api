@@ -49,9 +49,48 @@ const rank = (place: number, of: number, value = 1) => ({
 const words = (svg: string) =>
   svg.replace(/<style>.*?<\/style>/s, '').replaceAll(/<[^>]+>/g, '')
 const fields = (c: { cells: { k: string }[] }) => c.cells.map((x) => x.k)
+/** The rows the rules of a card's band of fields stand on. Words set over the emblem are drawn
+    in a group moved up by 608. */
+const rules = (svg: string) => {
+  const at = svg.indexOf('<g transform="translate(0 -608)">')
+  const end = at < 0 ? -1 : svg.indexOf('</g>', at)
+  return [...svg.matchAll(/<path d="M84 ([\d.]+)L996 \1"/g)].map(
+    (m) => +m[1] - (m.index > at && m.index < end ? 608 : 0)
+  )
+}
+/** A window's outline: the first clip path of a card's picture */
+const windowOf = (svg: string) =>
+  svg.match(/<clipPath id="pc\d+"><path d="([^"]+)"\/>/)?.[1]
+/** The rows a window's outline reaches from and to. An arc counts by its ends, and a half
+    circle drawn sideways also by its top and bottom. */
+const rows = (d: string) => {
+  let x = 0
+  let y = 0
+  const ys: number[] = []
+  for (const [, op, rest] of d.matchAll(/([MLHVQa])([^MLHVQaZ]*)/g)) {
+    const n = rest
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number)
+    if (op === 'H') x = n[0]
+    else if (op === 'V') y = n[0]
+    else if (op === 'a') {
+      if (Math.abs(n[5]) === 2 * n[0]) ys.push(y - n[1], y + n[1])
+      x += n[5]
+      y += n[6]
+    } else {
+      // M and L end where they say; Q's first pair is the corner it rounds
+      for (let k = 0; k < n.length; k += 2) ys.push(n[k + 1])
+      x = n.at(-2) ?? x
+      y = n.at(-1) ?? y
+    }
+    ys.push(y)
+  }
+  return [Math.min(...ys), Math.max(...ys)]
+}
 
 describe('the seven plates', () => {
-  test('six dark plates and the gold one, turned last', () => {
+  test('seven plates, the gold one turned last', () => {
     const b = createBuilders(makeReport())
     expect(b.CARDS.map((c) => c.name)).toEqual([
       '全年 Token',
@@ -68,6 +107,77 @@ describe('the seven plates', () => {
     ])
     expect(b.ORDER).toEqual([0, 1, 2, 3, 4, 5, 6])
     expect(b.LEG).toBe(6)
+  })
+
+  test('each plate is of a metal of its own, and the cards’ backs stay black', () => {
+    const b = createBuilders(makeReport())
+    const metal = (svg: string) =>
+      svg.match(
+        /<linearGradient id="pl\w+"[^>]*><stop offset="0" stop-color="([^"]+)"/
+      )?.[1]
+    const metals = b.CARDS.map((_, i) => metal(b.cardSVG(i)))
+    expect(metals).toEqual([
+      '#2B55C4',
+      '#1C7D61',
+      '#93502A',
+      '#51349A',
+      '#AC262B',
+      '#E1E4E9',
+      metal(b.backSVG(true)),
+    ])
+    expect(metals).not.toContain(metal(b.backSVG()))
+    expect(metal(b.coverSVG())).toBe(metal(b.backSVG()))
+    expect(metal(b.endSVG())).toBe(metal(b.backSVG()))
+  })
+
+  test('the cover carries a rivet of each card’s metal, in the order the cards turn', () => {
+    const b = createBuilders(makeReport())
+    const rivets = [
+      ...b
+        .coverSVG()
+        .matchAll(
+          /<radialGradient id="sw\d"[^>]*><stop offset="0" stop-color="([^"]+)"/g
+        ),
+    ].map((m) => m[1])
+    expect(rivets).toEqual([
+      '#2B55C4',
+      '#1C7D61',
+      '#93502A',
+      '#51349A',
+      '#AC262B',
+      '#E1E4E9',
+      '#E3C06C',
+    ])
+  })
+
+  test('all but the red plate hold the emblem in a window sunk into the plate, of a shape of its own', () => {
+    const b = createBuilders(makeReport())
+    const windows = b.CARDS.map((_, i) => windowOf(b.cardSVG(i)))
+    expect(windows[4]).toBeUndefined()
+    const cut = windows.filter((d): d is string => !!d)
+    expect(cut).toHaveLength(6)
+    // no two outlines are drawn with the same commands
+    expect(new Set(cut.map((d) => d.replaceAll(/[-\d.\s]+/g, ''))).size).toBe(6)
+    // the red plate's waves run under its whole face
+    expect(b.cardSVG(4)).toContain('<use href="#wv4"')
+  })
+
+  test('a window stands inside the square a nine-picture post shows and clear of the fields’ rules', () => {
+    const lowRank = { ranksAll: { tokens: rank(31, 35) } }
+    for (const over of [{}, lowRank]) {
+      const b = createBuilders(makeReport(over))
+      b.CARDS.forEach((_, i) => {
+        const svg = b.cardSVG(i)
+        const d = windowOf(svg)
+        if (!d) return
+        const [top, bottom] = rows(d)
+        expect(top).toBeGreaterThanOrEqual(200)
+        expect(bottom).toBeLessThanOrEqual(1240)
+        for (const rule of rules(svg)) {
+          expect(rule < top - 20 || rule > bottom + 20).toBe(true)
+        }
+      })
+    }
   })
 
   test('an ordinary year draws every picture with whole numbers in it', () => {
@@ -137,6 +247,23 @@ describe('the seven plates', () => {
     )
   })
 
+  test('the number is struck with a lip of light on the dark plates, and plainly on silver and gold', () => {
+    const b = createBuilders(makeReport())
+    const lipped = (i: number) =>
+      new RegExp(`<g filter="url\\(#eng${i}\\)"><text[^>]*>No\\.<`).test(
+        b.cardSVG(i)
+      )
+    expect([0, 1, 2, 3, 4, 5, 6].map(lipped)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+    ])
+  })
+
   test('every plate says whose it is and carries the account’s number struck in four figures', () => {
     const b = createBuilders(makeReport({ name: '测试小熊', userNumber: 12 }))
     for (let i = 0; i < 7; i++) {
@@ -159,22 +286,36 @@ describe('the seven plates', () => {
       true,
       false,
     ])
-    // the emblem and its mask move down together
-    expect(b.cardSVG(0)).toContain('transform="translate(0 426)"')
-    expect(b.etchSVG(0)).toContain('transform="translate(0 426)"')
-    expect(b.cardSVG(1)).not.toContain('translate(0 426)')
+  })
+
+  test('an emblem and the mask of its light stand in the same place, at the same size', () => {
+    for (const over of [{}, { ranksAll: { tokens: rank(31, 35) } }]) {
+      const b = createBuilders(makeReport(over))
+      b.CARDS.forEach((_, i) => {
+        const stand = b.etchSVG(i).match(/<g (transform="[^"]+")>/)?.[1]
+        expect(stand).toBeTruthy()
+        expect(b.cardSVG(i)).toContain(`filter="url(#eng${i})" ${stand}>`)
+      })
+      // 总调用 stands where every emblem is drawn; 主力模型 lower and smaller, inside its window
+      expect(b.etchSVG(1)).toContain('transform="translate(0 0) scale(1)"')
+      expect(b.etchSVG(2)).toContain(
+        'transform="translate(86.4 507.28) scale(0.84)"'
+      )
+    }
   })
 
   test('all but the maker’s and the owner’s lines sit inside the square a nine-picture post shows', () => {
     // rows 180 to 1260 of the 1440; the lowest thing in it is the band's bottom rule
+    const b = createBuilders(makeReport())
     for (let i = 0; i < 7; i++) {
-      const svg = createBuilders(makeReport()).cardSVG(i)
-      const rules = [...svg.matchAll(/<path d="M84 ([\d.]+)L996 \1"/g)].map(
-        (m) => +m[1]
-      )
-      expect(rules).toHaveLength(2)
+      // 全年 Token sets its fields in a column, with no band
+      expect(rules(b.cardSVG(i))).toHaveLength(i === 0 ? 0 : 2)
+      for (const rule of rules(b.cardSVG(i))) {
+        expect(rule).toBeGreaterThan(180)
+        expect(rule).toBeLessThan(1260)
+      }
     }
-    const upright = createBuilders(makeReport()).cardSVG(1)
+    const upright = b.cardSVG(1)
     expect(upright).toContain('<path d="M84 1098L996 1098"')
     expect(upright).toContain('<path d="M84 1226L996 1226"')
   })
@@ -215,6 +356,51 @@ describe('the 全年 Token plate', () => {
       cacheTokens: 0,
     })
     expect(c.text).toBe('全年 Token，754,698，输入 724,510，输出 30,188')
+  })
+})
+
+describe('the 全年 Token plate’s fields', () => {
+  const column = (svg: string) =>
+    [
+      ...svg.matchAll(
+        /<text x="84" y="([\d.]+)" fill="[^"]+"><tspan font-family="[^"]+" font-weight="600" font-size="(\d+)">([^<]+)</g
+      ),
+    ].map((m) => ({ y: +m[1], size: +m[2], v: m[3] }))
+
+  test('stand one under another beside the dial, inside the square a post shows', () => {
+    const c = card('全年 Token')
+    expect(fields(c)).toEqual(['输入', '输出', '缓存命中'])
+    const col = column(c.svg)
+    expect(col).toHaveLength(3)
+    expect(col[0].y).toBeGreaterThan(642)
+    expect(col[2].y).toBeLessThan(1240)
+    expect(col[1].y - col[0].y).toBe(196)
+    expect(col[2].y - col[1].y).toBe(196)
+    // the dial stands to the right of them, in a slot that runs out under the frame
+    expect(windowOf(c.svg)).toMatch(/^M1160 /)
+    expect(c.svg).toContain('scale(1.1)')
+  })
+
+  test('are of one size, and a long figure sets all three smaller', () => {
+    const short = column(
+      card('全年 Token', {
+        tokens: 1_500,
+        promptTokens: 1_200,
+        completionTokens: 300,
+        cacheTokens: 600,
+      }).svg
+    )
+    expect(short.map((x) => x.size)).toEqual([58, 58, 58])
+    const long = column(
+      card('全年 Token', {
+        tokens: 271_562_507,
+        promptTokens: 268_303_757,
+        completionTokens: 3_258_750,
+      }).svg
+    )
+    expect(long.map((x) => x.v)).toContain('3,258,750')
+    expect(new Set(long.map((x) => x.size)).size).toBe(1)
+    expect(long[0].size).toBeLessThan(short[0].size)
   })
 })
 
@@ -285,6 +471,19 @@ describe('the 最晚一次 plate', () => {
     expect(needle).toHaveLength(5)
     expect((+needle[1] + +needle[3]) / 2).toBeCloseTo(tip[0], 0)
     expect((+needle[2] + +needle[4]) / 2).toBeCloseTo(tip[1], 0)
+  })
+
+  test('the clock stands between the time and the fields, which close the plate', () => {
+    for (const c of [
+      card('最晚一次'),
+      card('夜猫指数', { latestCall: undefined }),
+    ]) {
+      expect(rules(c.svg)).toEqual([1098, 1226])
+      const [top, bottom] = rows(windowOf(c.svg) ?? '')
+      // under the headline's baseline at 438, over the band
+      expect(top).toBeGreaterThan(438 + 20)
+      expect(bottom).toBeLessThan(1098 - 20)
+    }
   })
 
   test('a report built before the latest call was counted shows the night’s share', () => {
@@ -358,6 +557,25 @@ describe('the 全年省下 plate', () => {
     const emblem = words(b.etchSVG(4))
     expect(emblem).toBe('小熊通宝')
   })
+
+  test('the hole has a dark floor on the face and stays open in the mask of the light', () => {
+    const b = createBuilders(makeReport())
+    const floor =
+      /<path d="M[\d.]+ [\d.]+h[\d.]+v[\d.]+h-[\d.]+Z" fill="([^"]+)"\/>/
+    expect(b.cardSVG(4).match(floor)?.[1]).toBe('#1E0406')
+    expect(b.etchSVG(4)).not.toMatch(floor)
+    expect(b.etchSVG(4)).toContain('fill-rule="evenodd"')
+  })
+
+  test('the mask of the light cuts the legend out of the coin, so the light leaves it dark', () => {
+    const mask = createBuilders(makeReport()).etchSVG(4)
+    const cut = mask.match(/<mask id="legend"[^>]*>(.*?)<\/mask>/s)?.[1] ?? ''
+    expect(words(cut)).toBe('小熊通宝')
+    expect(cut.match(/<text [^>]*fill="#000"/g)).toHaveLength(4)
+    expect(mask.replace(/<mask.*?<\/mask>/s, '')).not.toContain('<text')
+    expect(mask).toMatch(/<path fill-rule="evenodd"[^>]* mask="url\(#legend\)"/)
+    expect(createBuilders(makeReport()).cardSVG(4)).not.toContain('<mask')
+  })
 })
 
 describe('the 年度排名 plate', () => {
@@ -368,13 +586,67 @@ describe('the 年度排名 plate', () => {
     expect(all.text).toMatch(/^年度排名（Token 用量），第 9 名，共 134 位，/)
   })
 
-  test('draws a dot an account, the account’s own in gold', () => {
-    const b = createBuilders(makeReport({ ranksAll: { tokens: rank(5, 40) } }))
-    const emblem = b.etchSVG(b.CARDS.findIndex((c) => c.name === '年度排名'))
+  test('in the lower half draws a dot an account, the account’s own in gold, under a pediment', () => {
+    const b = createBuilders(makeReport({ ranksAll: { tokens: rank(25, 40) } }))
+    const i = b.CARDS.findIndex((c) => c.name === '年度排名')
+    const emblem = b.etchSVG(i)
     // 39 others, and the account's own dot with the ring that sets it apart
     expect(emblem.match(/<circle/g)).toHaveLength(41)
-    // the four ahead of it are solid, the 35 behind it are rings
-    expect(emblem.match(/<circle [^>]*fill="none"/g)).toHaveLength(35)
+    // the 24 ahead of it are solid, the 15 behind it are rings
+    expect(emblem.match(/<circle [^>]*fill="none"/g)).toHaveLength(15)
+    const svg = b.cardSVG(i)
+    expect(svg).toMatch(/<circle [^>]*fill="url\(#foil\)"/)
+    // the headline says the place, and the window is the three-cornered one
+    expect(words(svg)).toContain('第25名')
+    expect(windowOf(svg)).toContain('Q')
+  })
+
+  test('in the upper half the place itself is the emblem, as large as the plate takes it, and no headline repeats it', () => {
+    const one = card('年度排名', { ranksAll: { tokens: rank(2, 35) } })
+    expect(one.svg).toContain('font-size="560" fill="#1D2026">2</text>')
+    expect(words(one.svg).match(/共 35 位/g)).toHaveLength(1)
+    expect(words(one.svg)).not.toContain('第2名')
+    expect(rules(one.svg)).toEqual([300, 428])
+    expect(one.svg).not.toMatch(/<circle [^>]*fill="url\(#foil\)"/)
+    // read out as before
+    expect(one.text).toMatch(/^年度排名（Token 用量），第 2 名，共 35 位，/)
+    // two figures are set smaller; the half way place is still the upper half
+    const two = card('年度排名', { ranksAll: { tokens: rank(17, 35) } })
+    expect(two.svg).toContain('font-size="360" fill="#1D2026">17</text>')
+    const low = card('年度排名', { ranksAll: { tokens: rank(18, 35) } })
+    expect(low.svg).not.toContain('font-size="360"')
+    expect(words(low.svg)).toContain('第18名')
+  })
+
+  test('the light runs round the window of a place worn large, not over its figures', () => {
+    const b = createBuilders(makeReport({ ranksAll: { tokens: rank(2, 35) } }))
+    const i = b.CARDS.findIndex((c) => c.name === '年度排名')
+    const mask = b.etchSVG(i)
+    expect(words(mask)).toBe('')
+    expect(mask).not.toContain('<text')
+    // the rim is the window's own outline, moved with the emblem as the face's window is
+    const rim = mask.match(/<path d="([^"]+)" fill="none" stroke="#fff"/)?.[1]
+    const down = Number(
+      mask.match(/<g transform="translate\(0 ([\d.-]+)\)/)?.[1]
+    )
+    expect(rows(rim ?? '').map((y) => y + down)).toEqual(
+      rows(windowOf(b.cardSVG(i)) ?? '')
+    )
+  })
+
+  test('a place of four figures keeps the pyramid: it would not fit the window', () => {
+    const fits = card('年度排名', { ranksAll: { tokens: rank(999, 2000) } })
+    expect(fits.svg).toContain('font-size="240" fill="#1D2026">999</text>')
+    const b = createBuilders(
+      makeReport({ ranksAll: { tokens: rank(1000, 2000) } })
+    )
+    const i = b.CARDS.findIndex((c) => c.name === '年度排名')
+    expect(b.CARDS[i].great).toBeUndefined()
+    expect(b.cardSVG(i)).not.toContain('font-size="240"')
+    expect(words(b.cardSVG(i))).toContain('第1000名')
+    expect(windowOf(b.cardSVG(i))).toContain('Q')
+    expect(b.posterSVG()).not.toMatch(broken)
+    expect(words(b.posterSVG())).toContain('第1000名')
   })
 
   test('the first and the last place both draw', () => {
@@ -406,6 +678,22 @@ describe('the 年度排名 plate', () => {
       ranksAll: { tokens: rank(31, 35), requests: rank(28, 35) },
     })
     expect(fields(low)).toEqual(['用户', '首次', '模型'])
+  })
+})
+
+describe('the 总调用 plate', () => {
+  test('a day without a call is a dark socket in the window’s floor', () => {
+    const quiet = card('总调用', {
+      daily: [{ date: '2026-12-24', requests: 9, tokens: 100 }],
+      activeDays: 1,
+    })
+    const sockets = quiet.svg.match(
+      /<circle [^>]*fill="#03130E" fill-opacity=".7"/g
+    )
+    expect(sockets?.length).toBeGreaterThan(50)
+    // the mask of the light keeps the pilot holes
+    const b = createBuilders(makeReport())
+    expect(b.etchSVG(1)).not.toContain('fill-opacity=".7"')
   })
 })
 

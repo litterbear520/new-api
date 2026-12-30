@@ -64,9 +64,18 @@ export interface Card {
   cells: CardField[]
   /** The words stand over the emblem, not under it */
   flip?: boolean
-  /** 0: a dark plate; 2: the gold one */
+  /** 0: a coloured plate; 2: the gold one */
   tier: 0 | 2
   legend: boolean
+  /** The plate's metal, a key of the builders' skins: cobalt, emerald, bronze, violet, ruby, silver
+   *  (silverLow for a place in the lower half) or goldDial */
+  metal: string
+  /** The fields stand one under another beside the emblem, with no band */
+  column?: boolean
+  /** The fields stand under the emblem and the headline over it */
+  split?: boolean
+  /** The place itself is the emblem, and no headline repeats it */
+  great?: boolean
 }
 
 /** The card builders for one report: plain data in, SVG strings out */

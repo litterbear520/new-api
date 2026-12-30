@@ -18,13 +18,19 @@ For commercial licensing, please contact support@quantumnous.com
 */
 /*
  * The 年度卡包's cards: one account's report in, SVG strings out. Each card is
- * one picture of 1080 x 1440 and the picture is a nameplate: six dark anodised
- * plates and one gold plate. From the top: the maker's line, an emblem
- * engraved from the account's own numbers, the card's name, its headline, a
- * band of three stamped fields (a name over its value) and the owner's line.
+ * one picture of 1080 x 1440 and the picture is a nameplate, each card of a
+ * metal of its own: cobalt, emerald, bronze, violet, red, silver and gold;
+ * the cover, the back plate and the cards' backs are black (the gold card's
+ * back is gold). From the top: the
+ * maker's line, an emblem engraved from the account's own numbers, the card's
+ * name, its headline, a band of three stamped fields (a name over its value)
+ * and the owner's line. The emblem stands in a window sunk into the plate,
+ * of a shape of its own on each card, and the window's floor is worked as a
+ * watch dial is; the words stay on the brushed face. Three cards set their
+ * words another way (see CARDS).
  * A nine-picture post shows each picture as its centre square (rows 180 to
- * 1260): the emblem, the name, the headline and the fields all sit inside
- * that square. No DOM besides an optional canvas for measuring text.
+ * 1260): the emblem, its window, the name, the headline and the fields all
+ * sit inside that square. No DOM besides an optional canvas for measuring text.
  */
 export const CARD_W = 1080
 export const CARD_H = 1440
@@ -122,8 +128,99 @@ const SKINS = {
     accent: '#fff',
     turn: 'rgba(0,0,0,.3)',
     hole: '#fff',
+    mask: true,
   },
 }
+
+/* ---------- a metal of its own for each card ---------- */
+/* A coloured plate is worked like a watch dial where its emblem stands:
+   finish: how the metal is worked there, a key of FINISH;
+   inlay: the window sunk round the emblem that holds the finish, a key of INLAY; without one the finish covers the plate;
+   well: the window's floor, from light to dark;
+   em: the emblem moved by (x, y) and scaled to stand in its window. */
+/* the dark metals keep the night plate's ivory engraving and gold inlay; their screws are steel */
+const deep = (plate, hole, more) => ({
+  ...SKINS.night,
+  plate,
+  hole,
+  screw: ['#D9DCE1', '#5C6069'],
+  brush: [0.2, 0.3],
+  sheen: 0.17,
+  vig: ['#000', 0.42],
+  ...more,
+})
+Object.assign(SKINS, {
+  cobalt: deep(['#2B55C4', '#101F5A'], '#050A1E', {
+    finish: 'sunray',
+    inlay: 'slot',
+    well: ['#2046B4', '#11256C'],
+    em: [158, -48, 1.1],
+  }),
+  emerald: deep(['#1C7D61', '#09382B'], '#03130E', {
+    finish: 'hobnail',
+    inlay: 'panel',
+    well: ['#115541', '#04241B'],
+  }),
+  bronze: deep(['#93502A', '#421C0A'], '#1A0A03', {
+    finish: 'perlage',
+    inlay: 'oct',
+    well: ['#7A3B1C', '#321406'],
+    em: [0, 0, 0.84],
+  }),
+  violet: deep(['#51349A', '#190F3D'], '#0A0518', {
+    finish: 'stars',
+    inlay: 'arch',
+    well: ['#1F1450', '#07041A'],
+    em: [0, -164, 0.86],
+  }),
+  /* the red plate has no window: its waves run under the whole face */
+  ruby: deep(['#AC262B', '#520C11'], '#1E0406', {
+    finish: 'waves',
+    brush: [0, 0],
+    sheen: 0.22,
+  }),
+  /* silver, engraved dark as the gold plate is; plain: its serial is struck without the lip of light */
+  silver: {
+    ...SKINS.gold,
+    plate: ['#E1E4E9', '#A7ACB6'],
+    ink: '#1D2026',
+    ink2: 'rgba(29,32,38,.64)',
+    ink3: 'rgba(29,32,38,.36)',
+    accent: 'url(#foil)',
+    turn: 'rgba(8,16,48,.4)',
+    coin: 'rgba(52,32,6,.82)',
+    text: '#1D2026',
+    sub: '#2A2E36',
+    mark: 'rgba(29,32,38,.64)',
+    hole: '#0E1014',
+    screw: ['#F6F7F9', '#868C96'],
+    struck: 'rgba(20,22,28,.95)',
+    shade: ['#1D2026', 0.5],
+    lip: ['#fff', 0.9],
+    vig: ['#343944', 0.4],
+    brush: [0.5, 0.2],
+    sheen: 0.42,
+    finish: 'snail',
+    inlay: 'hex',
+    well: ['#D3D7DD', '#9CA1AB'],
+    em: [0, -28, 1],
+    plain: true,
+  },
+})
+Object.assign(SKINS, {
+  /* the silver plate of an account in the lower half of the ranking: the pyramid of places under a pediment */
+  silverLow: { ...SKINS.silver, inlay: 'tri', em: [0, 22, 0.86] },
+  /* the gold plate as 年度称号 wears it: a sunray in its dial */
+  goldDial: {
+    ...SKINS.gold,
+    finish: 'sunray',
+    inlay: 'dial',
+    well: ['#DDB75F', '#B0883A'],
+    em: [0, -6, 0.97],
+    struck: 'rgba(44,26,4,.96)',
+    plain: true,
+  },
+})
 
 /* ---------- type ---------- */
 /* The three card faces (fonts/OFL.txt). An SVG drawn as an image cannot load
@@ -655,13 +752,26 @@ EM.days = (d, S) => {
         `fill="${S.ink}"`
       )
     } else {
-      /* a day without a call: the pilot hole alone */
-      h += circle(
-        x,
-        y,
-        Math.max(pitch * 0.08, 3),
-        `fill="none" stroke="${S.ink3}" stroke-width="${HAIR}"`
-      )
+      /* a day without a call: a dark socket in a worked floor, the pilot hole alone elsewhere */
+      h += S.inlay
+        ? circle(
+            x,
+            y,
+            Math.max(pitch * 0.12, 4),
+            `fill="${S.hole}" fill-opacity=".7"`
+          ) +
+          circle(
+            x,
+            y,
+            Math.max(pitch * 0.12, 4),
+            `fill="none" stroke="${S.ink2}" stroke-width="${HAIR}"`
+          )
+        : circle(
+            x,
+            y,
+            Math.max(pitch * 0.08, 3),
+            `fill="none" stroke="${S.ink3}" stroke-width="${HAIR}"`
+          )
     }
   }
   /* each month's name over the week its first day falls in; the opening month, which starts part
@@ -780,7 +890,10 @@ EM.saved = (d, S) => {
   const sq = (q) =>
     `M${f(cx - q)} ${f(cy - q)}h${f(2 * q)}v${f(2 * q)}h${f(-2 * q)}Z`
   const disc = `M${f(cx - body)} ${f(cy)}a${f(body)} ${f(body)} 0 1 0 ${f(body * 2)} 0a${f(body)} ${f(body)} 0 1 0 ${f(-body * 2)} 0Z`
-  h += `<path fill-rule="evenodd" d="${disc}${sq(side / 2)}" fill="${S.accent}"/>`
+  /* The hole's dark floor hides the plate's waves. The mask leaves the hole open and cuts the legend
+     out of the coin (see below), or the light would fill the hole and wash the legend out. */
+  if (!S.mask) h += `<path d="${sq(side / 2)}" fill="${S.hole}"/>`
+  h += `<path fill-rule="evenodd" d="${disc}${sq(side / 2)}" fill="${S.accent}"${S.mask ? ' mask="url(#legend)"' : ''}/>`
   /* the raised rims: round the edge and round the hole */
   h += circle(
     cx,
@@ -799,10 +912,13 @@ EM.saved = (d, S) => {
     [reach, 0],
     [-reach, 0],
   ]
+  let legend = ''
   ;[...'小熊通宝'].forEach((ch, k) => {
-    h += `<text x="${f(cx + seat[k][0])}" y="${f(cy + seat[k][1] + size * 0.36)}" text-anchor="middle" font-family="${ZH}" font-weight="900" font-size="${f(size)}" fill="${S.coin || S.turn}">${ch}</text>`
+    legend += `<text x="${f(cx + seat[k][0])}" y="${f(cy + seat[k][1] + size * 0.36)}" text-anchor="middle" font-family="${ZH}" font-weight="900" font-size="${f(size)}" fill="${S.mask ? '#000' : S.coin || S.turn}">${ch}</text>`
   })
-  return h
+  return S.mask
+    ? `<mask id="legend" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${legend}</mask>${h}`
+    : h + legend
 }
 
 /* 年度排名: a dot an account, the first place alone at the top and each row one wider; the
@@ -850,6 +966,28 @@ EM.rank = (d, S) => {
     }
   }
   return h + own
+}
+
+/* 年度排名, the other way: the place itself, as large as the plate takes it */
+EM.place = (d, S) => {
+  const { x: cx, y: cy } = C
+  /* The mask leaves the figures out: light over dark figures on pale metal would wash the place
+     away. The light runs round the window's rim instead. */
+  if (S.mask) {
+    return `<path d="${INLAY.hex(cx, cy)}" fill="none" stroke="${S.ink}" stroke-width="10"/>`
+  }
+  const of = Math.max(d.ranks.tokens.of, 1),
+    place = String(clamp(d.ranks.tokens.place, 1, of))
+  const size = [0, 560, 360, 240][Math.min(place.length, 3)]
+  const zh = place.length > 1 ? 64 : 84
+  const mid = cy - 54
+  const base = mid + size * 0.34
+  const half = width(place, NUM, NUM_W, size, 0) / 2
+  let h = `<text x="${f(cx)}" y="${f(base)}" text-anchor="middle" font-family="${NUM}" font-weight="${NUM_W}" font-size="${size}" fill="${S.ink}">${place}</text>`
+  const small = `font-family="${ZH}" font-weight="700" font-size="${zh}" fill="${S.ink}"`
+  h += `<text x="${f(cx - half - 26)}" y="${f(base)}" text-anchor="end" ${small}>第</text><text x="${f(cx + half + 26)}" y="${f(base)}" ${small}>名</text>`
+  h += `<text x="${f(cx)}" y="${f(mid + 262)}" text-anchor="middle" font-family="${ZH}" font-weight="600" font-size="52" letter-spacing="4" fill="${S.sub || S.ink}">共 ${of} 位</text>`
+  return h
 }
 
 /* 年度称号: the sky about the pole on a 24-hour dial. The pole star stands in the middle and the
@@ -945,9 +1083,155 @@ function defs(S, u, k = 4) {
 <filter id="cut${u}" x="-3%" y="-3%" width="106%" height="106%"><feOffset in="SourceAlpha" dx="-1.2" dy="-1.5" result="a"/><feFlood flood-color="${S.shade[0]}" flood-opacity="${S.fine ? S.fine[0] : S.shade[1]}"/><feComposite in2="a" operator="in" result="sh"/><feOffset in="SourceAlpha" dx="${S.fine ? 0.8 : 1.2}" dy="${S.fine ? 1 : 1.5}" result="b"/><feFlood flood-color="${S.lip[0]}" flood-opacity="${S.fine ? S.fine[1] : S.lip[1]}"/><feComposite in2="b" operator="in" result="hl"/><feMerge><feMergeNode in="sh"/><feMergeNode in="hl"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>`
 }
-function plate(S, u, k = 4) {
+/* ---------- inlays: a window sunk into the plate round the emblem, worked in its own finish ---------- */
+const poly = (cx, cy, r, n, turn = 0) =>
+  `${Array.from({ length: n }, (_, k) => `${k ? 'L' : 'M'}${pt(P(cx, cy, r, turn + (k / n) * TAU))}`).join('')}Z`
+const INLAY = {
+  /* (cx, cy): the middle of the emblem. A card with its emblem below has from 642 to 1236 for the
+     window, which keeps it clear of the fields' rule and inside the square a nine-picture post shows */
+  /* milled in from the right-hand frame, its round end about the dial */
+  slot: (cx, cy) =>
+    `M${W + 80} ${f(cy - 340)}H${f(cx)}a340 340 0 0 0 0 680H${W + 80}Z`,
+  panel: (cx, cy) => {
+    const w = 456,
+      t = 298,
+      b = 290,
+      q = 40
+    return `M${f(cx - w + q)} ${f(cy - t)}H${f(cx + w - q)}a${q} ${q} 0 0 1 ${q} ${q}V${f(cy + b - q)}a${q} ${q} 0 0 1 -${q} ${q}H${f(cx - w + q)}a${q} ${q} 0 0 1 -${q} -${q}V${f(cy - t + q)}a${q} ${q} 0 0 1 ${q} -${q}Z`
+  },
+  oct: (cx, cy) => poly(cx, cy, 312, 8, TAU / 16),
+  arch: (cx, cy) =>
+    `M${f(cx - 290)} ${f(cy + 290)}V${f(cy)}a290 290 0 0 1 580 0V${f(cy + 290)}Z`,
+  hex: (cx, cy) => poly(cx, cy - 54, 380, 6, 0),
+  /* a pediment over the pyramid of places */
+  tri: (cx, cy) =>
+    rounded(
+      [
+        [cx, cy - 310],
+        [cx + 334, cy + 268],
+        [cx - 334, cy + 268],
+      ],
+      54
+    ),
+  dial: (cx, cy) =>
+    `M${f(cx - 298)} ${f(cy)}a298 298 0 1 0 596 0a298 298 0 1 0 -596 0Z`,
+}
+/* a seeded run of numbers from 0 to 1, the same on every draw */
+const rng = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+/* ---------- finishes: how a plate's face was worked, each about the emblem's middle (cx, cy);
+   u: the picture's own tag for what a finish defines ---------- */
+const FINISH = {
+  /* brushed outward from the middle, as a dial is: two bright lobes turn with the light */
+  sunray(cx, cy) {
+    const r = rng(11),
+      N = 420,
+      far = 2100
+    let h = ''
+    for (let k = 0; k < N; k++) {
+      const a0 = (k / N) * TAU,
+        a1 = ((k + 1.2) / N) * TAU
+      const v = Math.cos(2 * (a0 - 0.95)) * 0.15 + (r() - 0.5) * 0.16
+      h += `<path d="M${f(cx)} ${f(cy)}L${pt(P(cx, cy, far, a0))}L${pt(P(cx, cy, far, a1))}Z" fill="${v > 0 ? '#fff' : '#000'}" fill-opacity="${f(Math.abs(v))}"/>`
+    }
+    return h
+  },
+  /* clous de Paris: small four-sided studs in rows */
+  hobnail(_cx, _cy, u) {
+    const q = 34
+    return `<defs><pattern id="hob${u}" width="${q}" height="${q}" patternUnits="userSpaceOnUse" patternTransform="rotate(45 540 720)"><path d="M0 0H${q}L${q / 2} ${q / 2}Z" fill="#fff" fill-opacity=".13"/><path d="M0 0L${q / 2} ${q / 2}L0 ${q}Z" fill="#fff" fill-opacity=".04"/><path d="M${q} 0V${q}L${q / 2} ${q / 2}Z" fill="#000" fill-opacity=".1"/><path d="M0 ${q}L${q / 2} ${q / 2}L${q} ${q}Z" fill="#000" fill-opacity=".2"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#hob${u})"/>`
+  },
+  /* perlage: small turned spots in rows, each over the last */
+  perlage(_cx, _cy, u) {
+    const q = 46,
+      r = 30,
+      g = 0.22
+    const h = `<defs><linearGradient id="dent${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${g}"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${g}"/></linearGradient></defs>`
+    const rise = q * 0.8
+    let tile = ''
+    for (let gy = -1; gy <= 3; gy++) {
+      for (let gx = -1; gx <= 2; gx++) {
+        tile += `<circle cx="${f((gx + (((gy % 2) + 2) % 2) / 2) * q)}" cy="${f(gy * rise)}" r="${r}" fill="url(#dent${u})" stroke="#000" stroke-opacity=".16" stroke-width="1.5"/>`
+      }
+    }
+    return `${h}<defs><pattern id="prl${u}" width="${q}" height="${f(2 * rise)}" patternUnits="userSpaceOnUse">${tile}</pattern></defs><rect width="${W}" height="${H}" fill="url(#prl${u})"/>`
+  },
+  /* aventurine: flecks that catch the light in a dark glass */
+  stars() {
+    const r = rng(37)
+    const tint = ['#FFFFFF', '#FFE9B8', '#CFE0FF', '#F6D58A']
+    let h = ''
+    for (let k = 0; k < 900; k++) {
+      const big = r() < 0.06
+      h += `<circle cx="${f(r() * W)}" cy="${f(r() * H)}" r="${f(big ? 2.2 + r() * 1.6 : 0.7 + r() * 1.3)}" fill="${tint[Math.floor(r() * 4)]}" fill-opacity="${f(big ? 0.55 + r() * 0.4 : 0.12 + r() * 0.5)}"/>`
+    }
+    return h
+  },
+  /* flinqué: waves cut round the middle under clear enamel */
+  waves(cx, cy, u) {
+    const n = 36,
+      steps = n * 10
+    let d = ''
+    for (let k = 0; k <= steps; k++) {
+      const a = (k / steps) * TAU
+      const rad = 100 + 2.6 * Math.sin(n * a)
+      d += `${k ? 'L' : 'M'}${f(rad * Math.sin(a))} ${f(-rad * Math.cos(a))}`
+    }
+    let h = `<defs><path id="wv${u}" d="${d}Z" fill="none" vector-effect="non-scaling-stroke"/></defs>`
+    let k = 0
+    for (let rad = 60; rad < 1700; rad *= 1.052, k++) {
+      h += `<use href="#wv${u}" transform="translate(${f(cx)} ${f(cy)}) scale(${f(rad / 100)})" stroke="${k % 2 ? '#fff' : '#000'}" stroke-opacity="${k % 2 ? 0.12 : 0.24}" stroke-width="2.6"/>`
+    }
+    return h
+  },
+  /* turned on a lathe: fine rings round the middle, and the light falls across them in two lobes */
+  snail(cx, cy) {
+    const r = rng(53)
+    let h = ''
+    for (let rad = 4; rad < 1500; rad += 5) {
+      const v = (r() - 0.5) * 0.22
+      h += circle(
+        cx,
+        cy,
+        rad,
+        `fill="none" stroke="${v > 0 ? '#fff' : '#000'}" stroke-opacity="${f(Math.abs(v))}" stroke-width="5"`
+      )
+    }
+    const N = 120,
+      far = 2100
+    for (let k = 0; k < N; k++) {
+      const a0 = (k / N) * TAU,
+        a1 = ((k + 1.05) / N) * TAU
+      const v = Math.cos(2 * (a0 - 0.95)) * 0.16
+      h += `<path d="M${f(cx)} ${f(cy)}L${pt(P(cx, cy, far, a0))}L${pt(P(cx, cy, far, a1))}Z" fill="${v > 0 ? '#fff' : '#000'}" fill-opacity="${f(Math.abs(v))}"/>`
+    }
+    return h
+  },
+}
+function plate(S, u, k = 4, cy = C.y, cx = C.x) {
   let h = `<rect width="${W}" height="${H}" fill="url(#pl${u})"/>`
+  if (S.finish && !S.inlay) {
+    h += `<clipPath id="pc${u}"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#pc${u})">${FINISH[S.finish](cx, cy, u)}</g>`
+  }
   h += `<rect width="${W}" height="${H}" filter="url(#bl${u})" opacity="${S.brush[0]}"/><rect width="${W}" height="${H}" filter="url(#bd${u})" opacity="${S.brush[1]}"/>`
+  if (S.inlay) {
+    const d = INLAY[S.inlay](cx, cy)
+    const [c0, c1] = S.well || S.plate
+    h += `<clipPath id="pc${u}"><path d="${d}"/></clipPath><linearGradient id="wl${u}" gradientUnits="userSpaceOnUse" x1="0" y1="${f(cy - 340)}" x2="${W}" y2="${f(cy + 340)}"><stop offset="0" stop-color="${c0}"/><stop offset="1" stop-color="${c1}"/></linearGradient>`
+    /* the wall of the window: the side toward the light is in shade, the far side is lit */
+    h += `<linearGradient id="ww${u}" gradientUnits="userSpaceOnUse" x1="${f(cx - 300)}" y1="${f(cy - 300)}" x2="${f(cx + 300)}" y2="${f(cy + 300)}"><stop offset="0" stop-color="#000" stop-opacity=".78"/><stop offset=".44" stop-color="#000" stop-opacity=".22"/><stop offset=".56" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".5"/></linearGradient><filter id="ws${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="13"/></filter>`
+    const open = S.inlay === 'slot'
+    if (open) {
+      h += `<clipPath id="pf${u}"><rect width="${W - 41}" height="${H}"/></clipPath><g clip-path="url(#pf${u})">`
+    }
+    h += `<g clip-path="url(#pc${u})"><rect width="${W}" height="${H}" fill="url(#wl${u})"/>${FINISH[S.finish](cx, cy, u)}<path d="${d}" fill="none" stroke="#000" stroke-opacity=".62" stroke-width="34" transform="translate(10 12)" filter="url(#ws${u})"/><path d="${d}" fill="none" stroke="url(#ww${u})" stroke-width="20"/></g>`
+    h += `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="3"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2.5" transform="translate(-2 -2.5)"/>`
+    if (open) h += '</g>'
+  }
   h += `<rect width="${W}" height="${H}" fill="url(#vig${u})"/><rect width="${W}" height="${H}" fill="url(#sheen${u})"/><rect width="${W}" height="${H}" filter="url(#gr${u})"/>`
   /* the plate's chamfer, lit from the top left */
   const b = 10
@@ -1250,6 +1534,31 @@ export function createBuilders(R) {
       gold: true,
     },
   ].map((c) => ({ ...c, tier: c.gold ? 2 : 0, legend: !!c.gold }))
+  /* Each card's metal, and the three whose words are set another way:
+     column: the fields stand one under another beside the emblem;
+     split: the fields stand under the emblem, the headline over it;
+     great: the place itself is the emblem, and no headline repeats it. */
+  ;[
+    'cobalt',
+    'emerald',
+    'bronze',
+    'violet',
+    'ruby',
+    'silver',
+    'goldDial',
+  ].forEach((metal, i) => {
+    CARDS[i].metal = metal
+  })
+  CARDS[0].column = true
+  CARDS[3].split = true
+  /* an account in the upper half of the ranking wears its place as large as the plate takes it;
+     a place of four figures or more does not fit the window and keeps the pyramid */
+  if (
+    d.ranks.tokens.place * 2 <= Math.max(d.ranks.tokens.of, 1) &&
+    d.ranks.tokens.place < 1000
+  ) {
+    Object.assign(CARDS[5], { emblem: 'place', great: true })
+  } else CARDS[5].metal = 'silverLow'
   const LEG = 6
   const cellText = (c) => [c.k, (c.pre || '') + c.v + (c.u || '')].join(' ')
   /* a card read out: its numbers are pixels of an image, so they are also this text */
@@ -1456,6 +1765,33 @@ export function createBuilders(R) {
     })
     return h
   }
+  /* The fields one under another beside the emblem, about the line y = mid: a name over a figure */
+  function column(cells, x, wide, mid, pitch, S) {
+    const rule = `fill="none" stroke="${S.ink2}" stroke-width="${HAIR}"`
+    const size = Math.min(
+      ...cells.map((c) => figureSize(c, wide - 24)),
+      SIZE.value
+    )
+    const top = mid - ((cells.length - 1) * pitch) / 2
+    let h = ''
+    cells.forEach((c, k) => {
+      const y = top + k * pitch
+      if (k) h += line([x, y - pitch / 2], [x + wide - 60, y - pitch / 2], rule)
+      const [fam, wt, ls, track] = labelFace(c)
+      h += text(
+        x,
+        y - 18,
+        fitted(c.k, fam, wt, ls, track, wide - 24),
+        fam,
+        wt,
+        ls,
+        S.sub,
+        `letter-spacing="${track}"`
+      )
+      h += `<text x="${f(x)}" y="${f(y + 44)}" fill="${S.text}">${figure(c, size, wide - 24)}</text>`
+    })
+    return h
+  }
   const wordmark = `${year} 年度回顾`
   /* the maker's line across the top of a plate, the quietest on it; no: the card's number of seven */
   const maker = (S, no) =>
@@ -1472,25 +1808,32 @@ export function createBuilders(R) {
     if (!R.userNumber) return ''
     const marks = [...String(R.userNumber).padStart(4, '0')]
     const pitch = 25
-    let h = text(
-      x - marks.length * pitch - 4,
-      y,
-      'No.',
-      NUM,
-      NUM_W,
-      SIZE.line,
-      S.struck,
-      'text-anchor="end" letter-spacing="1"'
-    )
-    marks.forEach((ch, k) => {
-      /* the same account's punches fall the same way on every plate */
-      const seed = (R.userNumber * 31 + k * 17) % 13
-      const cx = x - (marks.length - 1 - k) * pitch
-      const turn = ((seed % 7) - 3) * 0.7,
-        dy = ((seed % 5) - 2) * 0.8
-      h += `<text x="${f(cx)}" y="${f(y + dy)}" text-anchor="middle" transform="rotate(${f(turn)} ${f(cx)} ${y})" font-family="${NUM}" font-weight="${NUM_W}" font-size="${SIZE.line}" fill="${S.struck}">${esc(ch)}</text>`
-    })
-    return `<g filter="url(#eng${u})">${h}</g>`
+    const struck = (fill) => {
+      let h = text(
+        x - marks.length * pitch - 4,
+        y,
+        'No.',
+        NUM,
+        NUM_W,
+        SIZE.line,
+        fill,
+        'text-anchor="end" letter-spacing="1"'
+      )
+      marks.forEach((ch, k) => {
+        /* the same account's punches fall the same way on every plate */
+        const seed = (R.userNumber * 31 + k * 17) % 13
+        const cx = x - (marks.length - 1 - k) * pitch
+        const turn = ((seed % 7) - 3) * 0.7,
+          dy = ((seed % 5) - 2) * 0.8
+        h += `<text x="${f(cx)}" y="${f(y + dy)}" text-anchor="middle" transform="rotate(${f(turn)} ${f(cx)} ${y})" font-family="${NUM}" font-weight="${NUM_W}" font-size="${SIZE.line}" fill="${fill}">${esc(ch)}</text>`
+      })
+      return h
+    }
+    /* on a pale plate the lip of light beside each thin stroke washes the figures out: a faint lip under them instead */
+    if (S.plain) {
+      return `<g transform="translate(1.2 1.6)" opacity=".5">${struck('#fff')}</g><g stroke="${S.struck}" stroke-width="1.1">${struck(S.struck)}</g>`
+    }
+    return `<g filter="url(#eng${u})">${struck(S.struck)}</g>`
   }
   /* the owner's line across the foot: whose plate, and the account's number */
   const owner = (S, u, name = R.name) =>
@@ -1503,29 +1846,44 @@ export function createBuilders(R) {
       SIZE.line,
       S.sub,
       'letter-spacing="2"'
-    ) + serial(W - M - 10, ROW.foot, S, u)
+    ) + (S.plain ? '' : serial(W - M - 10, ROW.foot, S, u))
 
+  /* Where card i's emblem stands and how large: its middle (ex, ey) and the transform that puts it there.
+     A poster's small plate (bare) keeps the emblem in the middle, and lower where the place is the emblem. */
+  const standing = (i, bare) => {
+    const c = CARDS[i]
+    const [mx, my, ms] = SKINS[c.metal].em || [0, 0, 1]
+    const low = c.great ? 190 : 44
+    const ex = C.x + (bare ? 0 : mx),
+      ey = C.y + (bare ? low : (c.flip ? DROP : 0) + my)
+    return {
+      ex,
+      ey,
+      stand: `transform="translate(${f(ex - C.x * ms)} ${f(ey - C.y * ms)}) scale(${ms})"`,
+    }
+  }
   /* ---------- one card: all of a picture but its outer tag ---------- */
   /* bare: the card's name, emblem and headline alone and larger, as the poster's small plates show it */
   function cardBody(i, u, bare) {
     const c = CARDS[i]
-    const S = SKINS[c.gold ? 'gold' : 'night']
+    const S = SKINS[c.metal]
     const k = PLACE[i]
     const flip = c.flip && !bare
-    let h = defs(S, u, k) + plate(S, u, k)
+    const { ex, ey, stand } = standing(i, bare)
+    let h = defs(S, u, k) + plate(S, u, k, ey, ex)
     const named = `<text x="${M}" y="${ROW.name}" font-family="${ZH}" font-weight="700" font-size="${SIZE.name}" fill="${S.text}" letter-spacing="5">${esc(c.name)}${c.note && !c.noteRight ? `<tspan dx="16" font-weight="500" font-size="${SIZE.line}" letter-spacing="3" fill="${S.sub}">${esc(c.note)}</tspan>` : ''}</text>`
     if (bare) {
       /* the words a third larger, the band's room theirs */
       const z = 1.36,
-        base = 1296
+        base = c.great ? 1296 + (ROW.hero - ROW.name) * 1.36 : 1296
       return (
         `${
           h
-        }<g transform="translate(0 44)" filter="url(#eng${u})">${EM[c.emblem](d, S, { uid: u })}</g>` +
-        `<g filter="url(#cut${u})" transform="translate(${f(M * (1 - z))} ${f(base - ROW.hero * z)}) scale(${z})">${named}${headline(c, S, room / z)}</g>`
+        }<g ${stand} filter="url(#eng${u})">${EM[c.emblem](d, S, { uid: u })}</g>` +
+        `<g filter="url(#cut${u})" transform="translate(${f(M * (1 - z))} ${f(base - ROW.hero * z)}) scale(${z})">${named}${c.great ? '' : headline(c, S, room / z)}</g>`
       )
     }
-    h += `<g filter="url(#eng${u})"${flip ? ` transform="translate(0 ${DROP})"` : ''}>${EM[c.emblem](d, S, { uid: u })}</g>`
+    h += `<g filter="url(#eng${u})" ${stand}>${EM[c.emblem](d, S, { uid: u })}</g>`
     h += `<g filter="url(#cut${u})">`
     h += `<g${flip ? ` transform="translate(0 ${LIFT})"` : ''}>`
     h += named
@@ -1547,8 +1905,8 @@ export function createBuilders(R) {
     }
     /* what stands at the far end of the headline's line */
     const aside = c.aside ? width(c.aside, ZH, 600, SIZE.unit, 2) : 0
-    h += headline(c, S, room - (aside ? aside + 40 : 0))
-    if (c.aside) {
+    if (!c.great) h += headline(c, S, room - (aside ? aside + 40 : 0))
+    if (c.aside && !c.great) {
       h += text(
         W - M,
         ROW.hero,
@@ -1560,11 +1918,16 @@ export function createBuilders(R) {
         'letter-spacing="2" text-anchor="end"'
       )
     }
-    h += band(c.cells, M, W - M, ROW.band, S)
+    if (!c.column && !c.split) {
+      h += band(c.cells, M, W - M, ROW.band - (c.great ? 190 : 0), S)
+    }
     h += `</g>`
+    if (c.split) h += band(c.cells, M, W - M, ROW.band, S)
+    if (c.column) h += column(c.cells, M, 262, ey, 196, S)
     h += maker(S, `${String(ORDER.indexOf(i) + 1).padStart(2, '0')}/07`)
     h += owner(S, u)
-    return `${h}</g>`
+    /* a pale plate's serial lies outside the cut of the words: see serial */
+    return `${h}</g>${S.plain ? serial(W - M - 10, ROW.foot, S, u) : ''}`
   }
   /* each picture is built once for a set of fonts */
   let cache = {},
@@ -1583,15 +1946,16 @@ export function createBuilders(R) {
       picture(
         W,
         H,
-        `<g${CARDS[i].flip ? ` transform="translate(0 ${DROP})"` : ''}>${EM[CARDS[i].emblem](d, SKINS.etch, { uid: 'e' })}</g>`
+        `<g ${standing(i).stand}>${EM[CARDS[i].emblem](d, SKINS.etch, { uid: 'e' })}</g>`
       )
     )
   /* a plate with no card on it; k: its place among the nine */
-  const blank = (u, S, inner, k) =>
+  /* over: what lies on the plate and is not cut into it */
+  const blank = (u, S, inner, k, over = '') =>
     picture(
       W,
       H,
-      `${defs(S, u, k)}${plate(S, u, k)}<g filter="url(#cut${u})">${inner(S)}</g>`
+      `${defs(S, u, k)}${plate(S, u, k)}<g filter="url(#cut${u})">${inner(S)}</g>${over}`
     )
   /* the cards' back: the mark alone; the gold card's back is gold */
   const backSVG = (gold) =>
@@ -1600,6 +1964,20 @@ export function createBuilders(R) {
         hallmark(330, 562, 420, S.ink)
       )
     )
+  /* the cover names the set: a rivet of each card's metal, in the order the cards turn */
+  const rivets = (y) => {
+    const r = 15,
+      pitch = 52
+    const x0 = 540 - 3 * pitch
+    let h = ''
+    ORDER.forEach((i, k) => {
+      const m = SKINS[CARDS[i].metal]
+      const x = x0 + k * pitch
+      h += `<radialGradient id="sw${k}" cx=".36" cy=".32" r=".8"><stop offset="0" stop-color="${m.plate[0]}"/><stop offset="1" stop-color="${m.plate[1]}"/></radialGradient>`
+      h += `${circle(x + 1.5, y + 2.5, r + 3, 'fill="#000" fill-opacity=".75"')}${circle(x, y, r, `fill="url(#sw${k})"`)}<path d="M${f(x - r * 0.62)} ${f(y - r * 0.2)}A${f(r * 0.66)} ${f(r * 0.66)} 0 0 1 ${f(x + r * 0.2)} ${f(y - r * 0.62)}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>`
+    })
+    return h
+  }
   /* the two plates that open and close a nine-picture post */
   const first = called(R.firstRequest)
   /* the first: whose year it is, and how it began */
@@ -1653,7 +2031,8 @@ export function createBuilders(R) {
             owner(S, 'v', `${dot(R.since || d.siteOpened)} – 12.31`)
           )
         },
-        0
+        0,
+        rivets(992)
       )
     )
   /* the last: the year's title over the year in six lines */

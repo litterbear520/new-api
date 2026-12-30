@@ -217,6 +217,10 @@ export function mountPack(root, opts) {
           })
         })
         waiting.clear()
+        /* a card that went live during the wait gets its glint now */
+        if (live) {
+          etch(live)
+        }
       })
     : Promise.resolve()
 
@@ -456,18 +460,22 @@ export function mountPack(root, opts) {
       return
     }
     el.classList.add('live')
-    /* the glint's mask: the card's own emblem, made when the card first goes live (the fonts are in by then) */
+    etch(el)
+    lastMove = performance.now()
+    st.x = st.tx = 50
+    st.y = st.ty = 50
+    st.gl = st.tgl = 0
+  }
+  /* The glint's mask: the card's own emblem, made once for a card. It waits for the card fonts as the
+     faces do: a mask set in other type would light letters beside the ones the face shows. */
+  function etch(el) {
     const shine = el.querySelector('.shine')
-    if (shine && !shine.style.getPropertyValue('--etch')) {
+    if (fontIn && shine && !shine.style.getPropertyValue('--etch')) {
       shine.style.setProperty(
         '--etch',
         `url("${svgURL(L.etchSVG(+el.dataset.i))}")`
       )
     }
-    lastMove = performance.now()
-    st.x = st.tx = 50
-    st.y = st.ty = 50
-    st.gl = st.tgl = 0
   }
   function unlive(el) {
     el.classList.remove('live', 'idle', 'sweep1')

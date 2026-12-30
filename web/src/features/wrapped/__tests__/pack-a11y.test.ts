@@ -215,6 +215,42 @@ describe('the card font', () => {
   })
 })
 
+describe('the light on a card opened before the font is in', () => {
+  test('its mask waits for the font as the face does, and is made when the font comes', async () => {
+    let settle: () => void = () => undefined
+    const fontReady = new Promise<void>((r) => (settle = r))
+    const p = pack({ start: 'album', fontReady })
+    await vi.advanceTimersByTimeAsync(3000)
+    p.root.querySelector<HTMLElement>('.thumb[data-i="5"]')?.click()
+    expect(p.scene.focused()).toBe(5)
+    const mask = () =>
+      p.root
+        .querySelector<HTMLElement>('[data-wp="focus"] .shine')
+        ?.style.getPropertyValue('--etch')
+    expect(mask()).toBe('')
+    settle()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mask()).toContain('url(')
+  })
+
+  test('a card closed during the wait gets its mask when it is opened again', async () => {
+    let settle: () => void = () => undefined
+    const fontReady = new Promise<void>((r) => (settle = r))
+    const p = pack({ start: 'album', fontReady })
+    await vi.advanceTimersByTimeAsync(3000)
+    p.root.querySelector<HTMLElement>('.thumb[data-i="5"]')?.click()
+    p.scene.closeFocus()
+    settle()
+    await vi.advanceTimersByTimeAsync(1000)
+    p.root.querySelector<HTMLElement>('.thumb[data-i="4"]')?.click()
+    expect(
+      p.root
+        .querySelector<HTMLElement>('[data-wp="focus"] .shine')
+        ?.style.getPropertyValue('--etch')
+    ).toContain('url(')
+  })
+})
+
 describe('an account that has picked', () => {
   test('opens on the album, not on the sealed pack', async () => {
     const p = pack({ start: 'album' })
